@@ -1,0 +1,33 @@
+
+from django.db import models
+
+
+class Inventory(models.Model):
+
+    inventory_id = models.AutoField(primary_key=True)
+
+    rate = models.OneToOneField(
+        'materials.MaterialRate',
+        on_delete=models.PROTECT,
+        related_name='inventory'
+    )
+
+    available_quantity = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        default=0
+    )
+
+    last_updated = models.DateTimeField(
+        auto_now=True
+    )
+
+    def __str__(self):
+        return (
+            f"{self.rate.material.material_name} "
+            f"- Grade {self.rate.quality_grade}"
+        )
+
+    class Meta:
+        verbose_name = "Inventory"
+        verbose_name_plural = "Inventory"
