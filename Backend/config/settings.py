@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     'organizations',
     'accounts',
     'materials',
+    'waste_collection',
 ]
 
 MIDDLEWARE = [
@@ -131,6 +132,10 @@ STATIC_URL = 'static/'
 STATICFILES_DIRS = [
     BASE_DIR.parent / 'Frontend' / 'static',
 ]
+
+# Uploaded media files
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
 
 
 # Email
