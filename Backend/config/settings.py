@@ -47,6 +47,8 @@ INSTALLED_APPS = [
     'waste_collection',
     'inventory',
     'orders',
+    'interactions',
+    'reports',
 ]
 
 MIDDLEWARE = [
