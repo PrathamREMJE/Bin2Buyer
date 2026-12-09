@@ -1,0 +1,15 @@
+
+{
+  "name": "bin2buyer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Waste Collection and Buyer Management System",
+  "scripts": {
+    "dev:css": "npx @tailwindcss/cli -i ./Frontend/static/css/input.css -o ./Frontend/static/css/output.css --watch",
+    "build:css": "npx @tailwindcss/cli -i ./Frontend/static/css/input.css -o ./Frontend/static/css/output.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}

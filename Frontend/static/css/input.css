@@ -1,0 +1,14 @@
+
+@import "tailwindcss";
+
+/* Scan Django templates for Tailwind classes */
+@source "../../templates";
+
+/* Bin2Buyer theme */
+@theme {
+    --color-brand: #075C46;
+    --color-brand-light: #12B886;
+    --color-brand-dark: #064432;
+    --color-ink: #17212B;
+    --color-page: #F4F8F5;
+}
