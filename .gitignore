@@ -24,3 +24,6 @@ staticfiles/
 .DS_Store
 Thumbs.db
 Backend/media/
+
+# Node.js dependencies
+node_modules/

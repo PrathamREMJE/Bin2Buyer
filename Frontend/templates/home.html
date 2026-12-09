@@ -1,12 +1,358 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Bin2Buyer</title>
-</head>
-<body>
-    <h1>Welcome to Bin2Buyer</h1>
-    <p>Waste collected. Value connected.</p>
-</body>
-</html>
+
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Bin2Buyer | Waste collected. Value connected.{% endblock %}
+
+{% block content %}
+
+<!-- NAVBAR -->
+<header class="sticky top-0 z-50 border-b border-gray-100 bg-white/95 backdrop-blur">
+    <nav class="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
+
+        <a href="{% url 'home' %}" class="flex items-center gap-2">
+            <img src="{% static 'images/bin2buyer-logo.webp' %}"
+                 alt="Bin2Buyer Logo"
+                 class="h-12 w-auto object-contain">
+        </a>
+
+        <div class="hidden items-center gap-8 text-sm font-medium text-gray-600 md:flex">
+            <a href="#home" class="transition hover:text-brand">Home</a>
+            <a href="#about" class="transition hover:text-brand">About</a>
+            <a href="#materials" class="transition hover:text-brand">Materials</a>
+            <a href="#how-it-works" class="transition hover:text-brand">How It Works</a>
+        </div>
+
+        <div class="hidden items-center gap-3 md:flex">
+            <a href="{% url 'login' %}"
+               class="rounded-lg px-5 py-2.5 text-sm font-semibold text-brand transition hover:bg-green-50">
+                Login
+            </a>
+
+            <a href="{% url 'register' %}"
+               class="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-dark">
+                Get Started
+            </a>
+        </div>
+
+        <button id="menu-button"
+                type="button"
+                class="rounded-lg border border-gray-200 p-2 text-gray-700 md:hidden"
+                aria-label="Toggle navigation"
+                aria-expanded="false">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6"
+                 fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                      stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+            </svg>
+        </button>
+    </nav>
+
+    <div id="mobile-menu" class="hidden border-t border-gray-100 bg-white px-5 py-4 md:hidden">
+        <div class="flex flex-col gap-4 text-sm font-medium text-gray-700">
+            <a href="#home">Home</a>
+            <a href="#about">About</a>
+            <a href="#materials">Materials</a>
+            <a href="#how-it-works">How It Works</a>
+            <a href="{% url 'login' %}">Login</a>
+            <a href="{% url 'register' %}" class="font-semibold text-brand">Get Started</a>
+        </div>
+    </div>
+</header>
+
+
+<main>
+
+    <!-- HERO SECTION -->
+    <section id="home" class="overflow-hidden bg-page">
+        <div class="mx-auto grid max-w-7xl items-center gap-12 px-5 py-20 lg:grid-cols-2 lg:px-8 lg:py-28">
+
+            <div>
+                <div class="mb-6 inline-flex items-center gap-2 rounded-full border border-green-200 bg-white px-4 py-2 text-sm font-medium text-brand">
+                    <span class="h-2 w-2 rounded-full bg-brand-light"></span>
+                    A smarter way to manage waste
+                </div>
+
+                <h1 class="max-w-2xl text-4xl font-extrabold leading-tight tracking-tight text-ink sm:text-5xl lg:text-6xl">
+                    Waste collected.
+                    <span class="text-brand">Value connected.</span>
+                </h1>
+
+                <p class="mt-6 max-w-xl text-base leading-8 text-gray-600 sm:text-lg">
+                    Turn recyclable waste into valuable resources. Bin2Buyer
+                    connects individuals and businesses with organized waste
+                    collection and responsible material buyers.
+                </p>
+
+                <div class="mt-9 flex flex-wrap gap-4">
+                    <a href="{% url 'register' %}"
+                       class="rounded-lg bg-brand px-7 py-3.5 text-sm font-semibold text-white shadow-lg shadow-green-900/10 transition hover:bg-brand-dark">
+                        Schedule a Pickup
+                    </a>
+
+                    <a href="#materials"
+                       class="rounded-lg border border-gray-300 bg-white px-7 py-3.5 text-sm font-semibold text-gray-800 transition hover:border-brand hover:text-brand">
+                        Explore Materials
+                    </a>
+                </div>
+
+                <div class="mt-9 flex flex-wrap gap-x-6 gap-y-3 text-sm text-gray-600">
+                    <span>✓ Organized collection</span>
+                    <span>✓ Quality verification</span>
+                    <span>✓ Transparent transactions</span>
+                </div>
+            </div>
+
+            <!-- CSS illustration instead of an external image -->
+            <div class="relative">
+                <div class="absolute -right-8 -top-8 h-48 w-48 rounded-full bg-green-200/60 blur-3xl"></div>
+                <div class="absolute -bottom-8 -left-8 h-48 w-48 rounded-full bg-emerald-100 blur-3xl"></div>
+
+                <div class="relative rounded-3xl border border-green-100 bg-white p-6 shadow-xl sm:p-9">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm font-semibold text-gray-500">The Bin2Buyer journey</p>
+                            <h2 class="mt-1 text-xl font-bold text-ink">Waste to value</h2>
+                        </div>
+                        <span class="rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-brand">
+                            Simple process
+                        </span>
+                    </div>
+
+                    <div class="mt-8 space-y-4">
+                        <div class="flex items-center gap-4 rounded-2xl bg-page p-4">
+                            <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-green-100 text-3xl">♻️</div>
+                            <div>
+                                <h3 class="font-bold text-ink">Waste Seller</h3>
+                                <p class="mt-1 text-sm text-gray-500">Submit a pickup request</p>
+                            </div>
+                            <span class="ml-auto text-brand">01</span>
+                        </div>
+
+                        <div class="flex justify-center text-2xl text-brand">↓</div>
+
+                        <div class="flex items-center gap-4 rounded-2xl bg-page p-4">
+                            <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-green-100 text-3xl">🚚</div>
+                            <div>
+                                <h3 class="font-bold text-ink">Collection & Verification</h3>
+                                <p class="mt-1 text-sm text-gray-500">Pickup, weighing and quality check</p>
+                            </div>
+                            <span class="ml-auto text-brand">02</span>
+                        </div>
+
+                        <div class="flex justify-center text-2xl text-brand">↓</div>
+
+                        <div class="flex items-center gap-4 rounded-2xl bg-page p-4">
+                            <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-green-100 text-3xl">🏢</div>
+                            <div>
+                                <h3 class="font-bold text-ink">Business Buyer</h3>
+                                <p class="mt-1 text-sm text-gray-500">Verified materials supplied to buyers</p>
+                            </div>
+                            <span class="ml-auto text-brand">03</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </section>
+
+
+    <!-- ABOUT / VALUE PROPOSITION -->
+    <section id="about" class="px-5 py-20 lg:px-8">
+        <div class="mx-auto max-w-7xl">
+            <div class="mx-auto max-w-3xl text-center">
+                <p class="text-sm font-bold uppercase tracking-widest text-brand">About Bin2Buyer</p>
+                <h2 class="mt-3 text-3xl font-extrabold text-ink sm:text-4xl">
+                    Connecting waste with its next purpose
+                </h2>
+                <p class="mt-5 leading-8 text-gray-600">
+                    We bring waste sellers, collection teams and business buyers
+                    together through one organized platform.
+                </p>
+            </div>
+
+            <div class="mt-12 grid gap-6 md:grid-cols-2">
+                <div class="rounded-2xl border border-gray-100 bg-page p-8">
+                    <div class="text-3xl">🏠</div>
+                    <h3 class="mt-5 text-xl font-bold text-ink">For Individuals</h3>
+                    <p class="mt-3 leading-7 text-gray-600">
+                        Request a pickup, share material details, get your waste
+                        inspected and receive a transparent purchase offer.
+                    </p>
+                    <a href="{% url 'register' %}" class="mt-5 inline-block font-semibold text-brand hover:underline">
+                        Start as an individual →
+                    </a>
+                </div>
+
+                <div class="rounded-2xl border border-gray-100 bg-page p-8">
+                    <div class="text-3xl">🏭</div>
+                    <h3 class="mt-5 text-xl font-bold text-ink">For Businesses</h3>
+                    <p class="mt-3 leading-7 text-gray-600">
+                        Explore available materials, place orders and receive
+                        verified recyclable materials for your operations.
+                    </p>
+                    <a href="{% url 'register' %}" class="mt-5 inline-block font-semibold text-brand hover:underline">
+                        Register your business →
+                    </a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+
+    <!-- MATERIALS -->
+    <section id="materials" class="bg-page px-5 py-20 lg:px-8">
+        <div class="mx-auto max-w-7xl">
+            <div class="text-center">
+                <p class="text-sm font-bold uppercase tracking-widest text-brand">What we collect</p>
+                <h2 class="mt-3 text-3xl font-extrabold text-ink sm:text-4xl">
+                    Give reusable materials a new purpose
+                </h2>
+                <p class="mx-auto mt-4 max-w-2xl leading-7 text-gray-600">
+                    Different materials can be collected, verified and supplied
+                    to businesses according to their requirements.
+                </p>
+            </div>
+
+            <div class="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
+                <div class="rounded-2xl bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md">
+                    <div class="text-4xl">📦</div>
+                    <h3 class="mt-5 font-bold text-ink">Paper</h3>
+                    <p class="mt-2 text-sm leading-6 text-gray-500">Cardboard, newspapers and paper waste.</p>
+                </div>
+
+                <div class="rounded-2xl bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md">
+                    <div class="text-4xl">🧴</div>
+                    <h3 class="mt-5 font-bold text-ink">Plastic</h3>
+                    <p class="mt-2 text-sm leading-6 text-gray-500">Eligible plastic materials and containers.</p>
+                </div>
+
+                <div class="rounded-2xl bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md">
+                    <div class="text-4xl">🔩</div>
+                    <h3 class="mt-5 font-bold text-ink">Metal</h3>
+                    <p class="mt-2 text-sm leading-6 text-gray-500">Reusable metal scrap and components.</p>
+                </div>
+
+                <div class="rounded-2xl bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md">
+                    <div class="text-4xl">👕</div>
+                    <h3 class="mt-5 font-bold text-ink">Textile</h3>
+                    <p class="mt-2 text-sm leading-6 text-gray-500">Suitable fabric and textile waste.</p>
+                </div>
+
+                <div class="rounded-2xl bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md">
+                    <div class="text-4xl">💻</div>
+                    <h3 class="mt-5 font-bold text-ink">E-waste</h3>
+                    <p class="mt-2 text-sm leading-6 text-gray-500">Eligible electronic waste and components.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+
+    <!-- HOW IT WORKS -->
+    <section id="how-it-works" class="px-5 py-20 lg:px-8">
+        <div class="mx-auto max-w-7xl">
+            <div class="text-center">
+                <p class="text-sm font-bold uppercase tracking-widest text-brand">How it works</p>
+                <h2 class="mt-3 text-3xl font-extrabold text-ink sm:text-4xl">
+                    A clear process from pickup to delivery
+                </h2>
+            </div>
+
+            <div class="mt-12 grid gap-8 md:grid-cols-4">
+                <div class="text-center">
+                    <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-green-100 text-2xl font-extrabold text-brand">01</div>
+                    <h3 class="mt-5 font-bold text-ink">Request</h3>
+                    <p class="mt-2 text-sm leading-6 text-gray-500">Seller submits material details and pickup request.</p>
+                </div>
+
+                <div class="text-center">
+                    <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-green-100 text-2xl font-extrabold text-brand">02</div>
+                    <h3 class="mt-5 font-bold text-ink">Collect & Verify</h3>
+                    <p class="mt-2 text-sm leading-6 text-gray-500">Company driver checks quality and actual weight.</p>
+                </div>
+
+                <div class="text-center">
+                    <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-green-100 text-2xl font-extrabold text-brand">03</div>
+                    <h3 class="mt-5 font-bold text-ink">Store & Order</h3>
+                    <p class="mt-2 text-sm leading-6 text-gray-500">Verified material enters inventory for buyer orders.</p>
+                </div>
+
+                <div class="text-center">
+                    <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-green-100 text-2xl font-extrabold text-brand">04</div>
+                    <h3 class="mt-5 font-bold text-ink">Deliver</h3>
+                    <p class="mt-2 text-sm leading-6 text-gray-500">Approved orders are delivered to business buyers.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+
+    <!-- CALL TO ACTION -->
+    <section class="bg-brand px-5 py-20 text-white lg:px-8">
+        <div class="mx-auto max-w-4xl text-center">
+            <h2 class="text-3xl font-extrabold sm:text-4xl">
+                Ready to make every kilogram count?
+            </h2>
+            <p class="mx-auto mt-5 max-w-2xl leading-7 text-green-100">
+                Join Bin2Buyer and become part of a more organized material
+                collection and supply chain.
+            </p>
+            <a href="{% url 'register' %}"
+               class="mt-8 inline-block rounded-lg bg-white px-8 py-3.5 font-bold text-brand transition hover:bg-green-50">
+                Get Started Today
+            </a>
+        </div>
+    </section>
+
+</main>
+
+
+<!-- FOOTER -->
+<footer class="bg-gray-950 px-5 py-12 text-gray-300 lg:px-8">
+    <div class="mx-auto grid max-w-7xl gap-10 sm:grid-cols-2 lg:grid-cols-4">
+
+        <div>
+            <img src="{% static 'images/bin2buyer-logo.webp' %}"
+                 alt="Bin2Buyer Logo"
+                 class="h-14 w-auto rounded bg-white p-1 object-contain">
+            <p class="mt-4 max-w-xs text-sm leading-7 text-gray-400">
+                Waste collected. Value connected. Bringing sellers and business
+                buyers together through organized collection.
+            </p>
+        </div>
+
+        <div>
+            <h3 class="font-bold text-white">Explore</h3>
+            <div class="mt-4 flex flex-col gap-3 text-sm text-gray-400">
+                <a href="#about" class="hover:text-white">About Us</a>
+                <a href="#materials" class="hover:text-white">Materials</a>
+                <a href="#how-it-works" class="hover:text-white">How It Works</a>
+            </div>
+        </div>
+
+        <div>
+            <h3 class="font-bold text-white">Account</h3>
+            <div class="mt-4 flex flex-col gap-3 text-sm text-gray-400">
+                <a href="{% url 'login' %}" class="hover:text-white">Login</a>
+                <a href="{% url 'register' %}" class="hover:text-white">Create Account</a>
+            </div>
+        </div>
+
+        <div>
+            <h3 class="font-bold text-white">Our Platform</h3>
+            <p class="mt-4 text-sm leading-7 text-gray-400">
+                Organized pickup requests, material verification, inventory
+                management and business supply.
+            </p>
+        </div>
+
+    </div>
+
+    <div class="mx-auto mt-10 max-w-7xl border-t border-gray-800 pt-6 text-center text-xs text-gray-500">
+        © {% now "Y" %} Bin2Buyer. All rights reserved.
+    </div>
+</footer>
+
+{% endblock %}
