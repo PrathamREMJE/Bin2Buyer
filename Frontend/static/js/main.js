@@ -1,38 +1,41 @@
-
 document.addEventListener("DOMContentLoaded", function () {
-
-    // Mobile navigation
     const menuButton = document.getElementById("menu-button");
     const mobileMenu = document.getElementById("mobile-menu");
 
     if (menuButton && mobileMenu) {
-        menuButton.addEventListener("click", function () {
-            const isHidden = mobileMenu.classList.toggle("hidden");
+        function closeMenu() {
+            mobileMenu.hidden = true;
+            menuButton.setAttribute("aria-expanded", "false");
+            menuButton.setAttribute("aria-label", "Open navigation menu");
+        }
 
-            menuButton.setAttribute("aria-expanded", String(!isHidden));
+        menuButton.addEventListener("click", function () {
+            const isOpen = menuButton.getAttribute("aria-expanded") === "true";
+            mobileMenu.hidden = isOpen;
+            menuButton.setAttribute("aria-expanded", String(!isOpen));
+            menuButton.setAttribute("aria-label", isOpen ? "Open navigation menu" : "Close navigation menu");
         });
 
         mobileMenu.querySelectorAll("a").forEach(function (link) {
-            link.addEventListener("click", function () {
-                mobileMenu.classList.add("hidden");
-                menuButton.setAttribute("aria-expanded", "false");
-            });
+            link.addEventListener("click", closeMenu);
+        });
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape" && !mobileMenu.hidden) {
+                closeMenu();
+                menuButton.focus();
+            }
         });
     }
 
-    // Show / hide password
     document.querySelectorAll("[data-password-toggle]").forEach(function (button) {
         button.addEventListener("click", function () {
-            const inputId = button.dataset.passwordToggle;
-            const passwordInput = document.getElementById(inputId);
-
-            if (!passwordInput) return;
-
-            const isPassword = passwordInput.type === "password";
-
-            passwordInput.type = isPassword ? "text" : "password";
-            button.textContent = isPassword ? "Hide" : "Show";
+            const input = document.getElementById(button.dataset.passwordToggle);
+            if (!input) return;
+            const showPassword = input.type === "password";
+            input.type = showPassword ? "text" : "password";
+            button.textContent = showPassword ? "Hide" : "Show";
+            button.setAttribute("aria-label", showPassword ? "Hide password" : "Show password");
         });
     });
-
 });
