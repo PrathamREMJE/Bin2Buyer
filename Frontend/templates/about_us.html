@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}About Us | Bin2Buyer{% endblock %}
+{% block extra_css %}
+<style>
+  .about-page{--green:#00664f;--deep:#063a2e;--orange:#f36b21;--ink:#10251f;--muted:#5d706a;--line:#e1eae5;--soft:#f4f8f5;color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+  .about-page *{box-sizing:border-box}.about-page a{text-decoration:none;transition:color .18s,background .18s,transform .18s,box-shadow .18s}.about-wrap{width:min(1160px,calc(100% - 48px));margin:auto}
+  .about-page a:focus-visible,.about-page button:focus-visible{outline:3px solid #f4a261;outline-offset:3px;border-radius:5px}
+  .about-nav{position:sticky;top:0;z-index:5;background:rgba(255,255,255,.96);backdrop-filter:blur(12px);border-bottom:1px solid #edf1ee}.about-nav-inner{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:24px}
+  .about-brand{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:21px;font-weight:800;letter-spacing:-.04em}.about-brand img{width:42px;height:42px;object-fit:contain}.about-brand em{font-style:normal;color:var(--green)}
+  .about-links{display:flex;align-items:center;gap:30px;color:#43584f;font-size:14px;font-weight:650}.about-links a:hover{color:var(--green)}.about-actions{display:flex;align-items:center;gap:18px;font-size:14px;font-weight:700}.about-login{color:#334b40}.about-login:hover{color:var(--green)}
+  .about-btn{min-height:46px;padding:0 21px;display:inline-flex;align-items:center;justify-content:center;gap:9px;border-radius:11px;background:var(--green);color:#fff;font-size:14px;font-weight:750;box-shadow:0 7px 17px #00664f2b}.about-btn:hover{background:#00513e;transform:translateY(-1px)}.about-btn-light{background:#fff;color:var(--green);border:1px solid #d9e7df;box-shadow:none}.about-btn-light:hover{background:#f0f7f3}
+  .about-menu{display:none;width:44px;height:44px;border:1px solid var(--line);border-radius:11px;background:white;color:var(--green);font-size:22px;cursor:pointer}.about-mobile{display:none;border-top:1px solid var(--line);padding:10px 24px 17px}.about-mobile.open{display:grid;gap:4px}.about-mobile a{padding:12px;border-radius:9px;color:#334b40;font-weight:650}.about-mobile a:hover{background:var(--soft)}
+  .about-hero{position:relative;overflow:hidden;background:radial-gradient(ellipse at 88% 10%,#d9f3e4 0,transparent 38%),linear-gradient(145deg,#f5faf6,#edf6f0)}.about-hero:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.28;background-image:linear-gradient(#bad8c7 1px,transparent 1px),linear-gradient(90deg,#bad8c7 1px,transparent 1px);background-size:48px 48px;mask-image:linear-gradient(110deg,transparent 30%,#000 100%)}.about-hero-inner{position:relative;min-height:470px;display:grid;grid-template-columns:1.1fr .9fr;align-items:center;gap:60px;padding-block:76px}.about-kicker{margin:0 0 16px;color:var(--green);font-size:12px;font-weight:800;letter-spacing:.17em;text-transform:uppercase}.about-hero h1{max-width:700px;margin:0;font-size:clamp(42px,6vw,68px);line-height:1.02;letter-spacing:-.06em}.about-hero h1 span{color:var(--green)}.about-lede{max-width:620px;margin:22px 0 0;color:var(--muted);font-size:18px;line-height:1.75}.about-hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}.about-art{position:relative;min-height:280px;border-radius:30px;background:linear-gradient(145deg,#075c46,#04372b);box-shadow:0 25px 60px #133e2d2b;display:grid;place-items:center;overflow:hidden}.about-art:before,.about-art:after{content:"";position:absolute;border:1px solid #ffffff24;border-radius:50%}.about-art:before{width:360px;height:360px}.about-art:after{width:250px;height:250px}.about-art svg{position:relative;width:min(76%,310px);height:auto;z-index:1}.about-art-label{position:absolute;bottom:22px;left:24px;color:#d5f7e5;font-size:13px;font-weight:650;letter-spacing:.04em}
+  .about-section{padding-block:84px}.about-heading{max-width:700px;margin-bottom:36px}.about-heading h2{margin:0;font-size:clamp(30px,4vw,43px);letter-spacing:-.045em;line-height:1.12}.about-heading p{margin:16px 0 0;color:var(--muted);font-size:16px;line-height:1.75}.about-story{display:grid;grid-template-columns:1fr 1fr;gap:20px}.about-card{padding:30px;border:1px solid var(--line);border-radius:20px;background:white}.about-card.featured{background:var(--deep);color:white;border-color:var(--deep)}.about-card-mark{width:46px;height:46px;display:grid;place-items:center;border-radius:14px;background:#e7f4ec;color:var(--green);font-size:22px}.about-card.featured .about-card-mark{background:#ffffff18;color:#8ee2b7}.about-card h3{margin:22px 0 9px;font-size:22px;letter-spacing:-.03em}.about-card p{margin:0;color:var(--muted);font-size:15px;line-height:1.75}.about-card.featured p{color:#c2d8ce}
+  .about-flow{background:var(--soft)}.about-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.about-step{position:relative;padding:26px;border:1px solid var(--line);border-radius:18px;background:white}.about-step-num{width:38px;height:38px;border-radius:12px;background:#e8f5ed;color:var(--green);display:grid;place-items:center;font-size:14px;font-weight:800}.about-step h3{margin:18px 0 7px;font-size:19px}.about-step p{margin:0;color:var(--muted);font-size:14px;line-height:1.7}
+  .about-cta{margin-block:78px;padding:48px;border-radius:24px;background:linear-gradient(120deg,#075c46,#04382c);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:28px}.about-cta h2{max-width:600px;margin:0;font-size:clamp(28px,4vw,40px);line-height:1.12;letter-spacing:-.04em}.about-cta p{margin:12px 0 0;color:#c6ded2;line-height:1.65}.about-cta .about-btn{background:var(--orange);white-space:nowrap;box-shadow:0 7px 18px #ec6a283b}.about-cta .about-btn:hover{background:#df5916}
+  .about-footer{padding:30px 0;border-top:1px solid var(--line);color:#697b73;font-size:13px}.about-footer-inner{display:flex;justify-content:space-between;align-items:center;gap:18px}.about-footer a{color:var(--green);font-weight:700}.about-footer a:hover{color:#004532}
+  @media(max-width:800px){.about-links,.about-actions{display:none}.about-menu{display:block}.about-hero-inner{grid-template-columns:1fr;gap:38px;padding-block:60px}.about-art{min-height:260px}.about-section{padding-block:64px}.about-cta{margin-block:58px;padding:34px;align-items:flex-start;flex-direction:column}.about-steps{grid-template-columns:1fr}}
+  @media(max-width:560px){.about-wrap{width:min(100% - 36px,1160px)}.about-nav-inner{min-height:68px}.about-brand{font-size:19px}.about-brand img{width:38px;height:38px}.about-hero-inner{padding-block:48px}.about-lede{font-size:16px}.about-hero-actions{flex-direction:column;align-items:stretch}.about-hero-actions .about-btn{width:100%}.about-art{min-height:230px}.about-story{grid-template-columns:1fr}.about-card{padding:24px}.about-cta{padding:28px 23px}.about-footer-inner{align-items:flex-start;flex-direction:column}}
+  @media(prefers-reduced-motion:reduce){.about-page *{scroll-behavior:auto!important;transition:none!important}}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="about-page" id="top">
+  <header class="about-nav">
+    <div class="about-wrap about-nav-inner">
+      <a class="about-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span></a>
+      <nav class="about-links" aria-label="Main navigation"><a href="{% url 'home' %}">Home</a><a href="#our-purpose" aria-current="page">About us</a><a href="{% url 'how-it-works' %}">How it works</a><a href="{% url 'contact' %}">Contact</a></nav>
+      <div class="about-actions"><a class="about-login" href="{% url 'login' %}">Log in</a><a class="about-btn" href="{% url 'register' %}">Get started <span aria-hidden="true">→</span></a></div>
+      <button class="about-menu" type="button" aria-expanded="false" aria-controls="about-mobile" aria-label="Open navigation">☰</button>
+    </div>
+    <nav class="about-mobile about-wrap" id="about-mobile" aria-label="Mobile navigation" hidden><a href="{% url 'home' %}">Home</a><a href="#our-purpose">About us</a><a href="{% url 'how-it-works' %}">How it works</a><a href="{% url 'contact' %}">Contact</a><a href="{% url 'login' %}">Log in</a><a href="{% url 'register' %}">Create an account</a></nav>
+  </header>
+
+  <main>
+    <section class="about-hero" aria-labelledby="about-title"><div class="about-wrap about-hero-inner">
+      <div><p class="about-kicker">A better way to move materials forward</p><h1 id="about-title">Waste has value.<br><span>Let’s connect it.</span></h1><p class="about-lede">Bin2Buyer brings people who have recyclable materials together with businesses that can put them to use—making the next step clearer for everyone.</p><div class="about-hero-actions"><a class="about-btn" href="{% url 'register' %}">Join Bin2Buyer <span aria-hidden="true">→</span></a><a class="about-btn about-btn-light" href="{% url 'how-it-works' %}">See how it works</a></div></div>
+      <div class="about-art" aria-label="Illustration of materials moving through a circular reuse cycle" role="img"><svg viewBox="0 0 320 240" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M83 71c27-31 75-38 110-15l13 9" stroke="#8BE0B5" stroke-width="8" stroke-linecap="round"/><path d="m191 48 18 18-25 4" stroke="#8BE0B5" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M240 113c10 40-10 82-48 101l-14 6" stroke="#8BE0B5" stroke-width="8" stroke-linecap="round"/><path d="m188 201-12 20-11-23" stroke="#8BE0B5" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M103 203c-39-15-61-55-52-96l4-15" stroke="#8BE0B5" stroke-width="8" stroke-linecap="round"/><path d="m45 106 12-20 13 22" stroke="#8BE0B5" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M126 104h68l-6 60h-56l-6-60Z" fill="#F1A45E"/><path d="M120 96h80v12h-80z" fill="#FFD19F"/><path d="M145 86h30v10h-30z" fill="#FFD19F"/><path d="M151 120v28m18-28v28" stroke="#9B4F25" stroke-width="6" stroke-linecap="round"/></svg><span class="about-art-label">Collect · connect · reuse</span></div>
+    </div></section>
+
+    <section class="about-section" id="our-purpose"><div class="about-wrap"><div class="about-heading"><p class="about-kicker">Why Bin2Buyer</p><h2>Practical connections for a more circular economy.</h2><p>Recyclable materials can be difficult to sort, sell, and source. We’re building a straightforward platform that helps make those connections easier to find and act on.</p></div><div class="about-story">
+      <article class="about-card featured"><div class="about-card-mark" aria-hidden="true">↗</div><h3>Our purpose</h3><p>Help people turn recyclable waste into a useful resource by connecting sellers with responsible buyers through organized collection and transparent transactions.</p></article>
+      <article class="about-card"><div class="about-card-mark" aria-hidden="true">◎</div><h3>What we believe</h3><p>Better outcomes start with clear information and reliable connections. When materials find the right next use, communities and businesses can move toward less waste.</p></article>
+    </div></div></section>
+
+    <section class="about-section about-flow" id="how-it-works"><div class="about-wrap"><div class="about-heading"><p class="about-kicker">How it works</p><h2>From material to next use, with fewer hurdles.</h2><p>A simple starting point for sellers and businesses looking to participate in recycling.</p></div><div class="about-steps">
+      <article class="about-step"><span class="about-step-num">01</span><h3>Share what you have</h3><p>Sellers can create an account and tell us about the recyclable materials they want to move on.</p></article>
+      <article class="about-step"><span class="about-step-num">02</span><h3>Find the right connection</h3><p>Businesses can explore available materials and connect with sellers through the platform.</p></article>
+      <article class="about-step"><span class="about-step-num">03</span><h3>Keep materials in use</h3><p>Coordinate the next step and help recyclable materials return to productive use.</p></article>
+    </div></div></section>
+
+    <section class="about-wrap about-cta" aria-labelledby="about-cta-title"><div><h2 id="about-cta-title">Ready to make more of your materials?</h2><p>Join Bin2Buyer as a seller or a business and take your next step.</p></div><a class="about-btn" href="{% url 'register' %}">Create your account <span aria-hidden="true">→</span></a></section>
+  </main>
+  <footer class="about-footer"><div class="about-wrap about-footer-inner"><span>© {% now "Y" %} Bin2Buyer. Waste collected. Value connected.</span><span>Questions? <a href="mailto:hello@bin2buyer.in">hello@bin2buyer.in</a></span><a href="#top">Back to top ↑</a></div></footer>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function(){
+  var button=document.querySelector('.about-menu');
+  var panel=document.getElementById('about-mobile');
+  if(!button||!panel)return;
+  function close(){panel.hidden=true;panel.classList.remove('open');button.setAttribute('aria-expanded','false');button.setAttribute('aria-label','Open navigation');}
+  button.addEventListener('click',function(){var opening=panel.hidden;panel.hidden=!opening;panel.classList.toggle('open',opening);button.setAttribute('aria-expanded',String(opening));button.setAttribute('aria-label',opening?'Close navigation':'Open navigation');});
+  panel.addEventListener('click',function(event){if(event.target.closest('a'))close();});
+  document.addEventListener('keydown',function(event){if(event.key==='Escape'&&!panel.hidden){close();button.focus();}});
+  document.addEventListener('click',function(event){if(!panel.hidden&&!event.target.closest('.about-nav'))close();});
+  window.addEventListener('resize',function(){if(window.innerWidth>800)close();});
+})();
+</script>
+{% endblock %}

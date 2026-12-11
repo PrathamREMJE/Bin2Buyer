@@ -1,15 +1,132 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}Log in | Bin2Buyer{% endblock %}
+{% block extra_css %}
+<style>
+  .login-layout .auth-brand { display: inline-block; line-height: 0; border-radius: 8px; }
+  .login-layout .auth-brand .brand-logo { height: 56px; width: auto; display: block; }
+  .login-layout .login-form-panel {
+    background: linear-gradient(180deg, #ffffff 0%, #f6faf6 100%);
+  }
+  .login-layout .login-content {
+    width: min(100%, 430px);
+    padding: 28px 0;
+  }
+  .login-layout .login-content > .eyebrow {
+    display: inline-block;
+    padding: 6px 12px;
+    margin-bottom: 16px;
+    border: 1px solid #d7e8dc;
+    border-radius: 999px;
+    background: #eef5f0;
+    font-size: 11px;
+    letter-spacing: .16em;
+  }
+  .login-layout .login-content h1 {
+    font-size: clamp(32px, 3.2vw, 40px);
+    letter-spacing: -.04em;
+  }
+  .login-layout .auth-intro {
+    font-size: 15px;
+    line-height: 1.65;
+    color: #5f7166;
+    margin: 12px 0 26px;
+  }
+  .login-layout .login-form { gap: 18px; }
+  .login-layout .field label {
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: .01em;
+    margin-bottom: 7px;
+  }
+  .login-layout .login-form .field input {
+    height: 52px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border-color: #cfdcd2;
+    font-size: 15px;
+    transition: border-color .18s, box-shadow .18s, background .18s;
+  }
+  .login-layout .login-form .field input:hover { border-color: #93b39d; }
+  .login-layout .login-form .field input:focus {
+    border-color: #16815b;
+    box-shadow: 0 0 0 4px rgb(18 184 134 / .14);
+  }
+  .login-layout .login-form .field input[aria-invalid="true"] {
+    border-color: #c43f34;
+    background: #fffafa;
+  }
+  .login-layout .field-error { font-size: 12.5px; margin-top: 5px; }
+  .login-layout .text-link {
+    font-size: 13px;
+    font-weight: 650;
+    border-radius: 4px;
+    transition: color .18s;
+  }
+  .login-layout .text-link:hover { color: #075c46; text-decoration: underline; text-underline-offset: 3px; }
+  .login-layout [data-forgot-password] { display: block; margin: 9px 0 0 auto; text-align: right; }
+  .login-layout .password-wrap input { padding-right: 76px; }
+  .login-layout .password-toggle {
+    right: 8px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: #eef5f0;
+    font-size: 12px;
+    transition: background .18s, color .18s;
+  }
+  .login-layout .password-toggle:hover { background: #dcefe2; color: #075c46; }
+  .login-layout .text-link:focus-visible,
+  .login-layout .password-toggle:focus-visible,
+  .login-layout .auth-switch a:focus-visible,
+  .login-layout .auth-back:focus-visible,
+  .login-layout .auth-brand:focus-visible {
+    outline: 2px solid #16815b;
+    outline-offset: 2px;
+  }
+  .login-layout .auth-submit {
+    min-height: 52px;
+    margin-top: 4px;
+    padding: 0 20px;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 700;
+    box-shadow: 0 8px 20px rgb(7 92 70 / .22);
+    transition: transform .18s, box-shadow .18s, background .18s;
+  }
+  .login-layout .auth-submit:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 24px rgb(7 92 70 / .28);
+  }
+  .login-layout .auth-submit:active { transform: translateY(0); }
+  .login-layout .auth-submit span { transition: transform .18s; }
+  .login-layout .auth-submit:hover span { transform: translateX(3px); }
+  .login-layout .form-message {
+    border-radius: 10px;
+    padding: 13px 15px;
+    font-size: 13.5px;
+  }
+  .login-layout .auth-switch { font-size: 14px; margin-top: 24px; }
+  .login-layout .auth-switch a { font-weight: 700; text-underline-offset: 3px; }
+  .login-layout .auth-switch a:hover { text-decoration: underline; }
+  .login-layout .auth-back { font-size: 13px; transition: color .18s; }
+  .login-layout .auth-back:hover { color: #075c46; }
+  .login-layout .auth-footnote { font-size: 12px; color: #718078; letter-spacing: .02em; }
+  @media (max-width: 700px) {
+    .login-layout .auth-brand .brand-logo { height: 48px; }
+    .login-layout .login-form .field input { font-size: 16px; }
+    .login-layout .login-content h1 { font-size: 32px; }
+  }
+</style>
+{% endblock %}
 {% block content %}
-<main class="auth-layout">
-  <section class="auth-form-panel">
+<main class="auth-layout login-layout">
+  <section class="auth-form-panel login-form-panel">
     <a href="{% url 'home' %}" class="auth-brand" aria-label="Bin2Buyer home"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt="Bin2Buyer" class="brand-logo"></a>
-    <div class="auth-content">
+    <div class="auth-content login-content">
       <p class="eyebrow">WELCOME BACK</p><h1>Log in to your account</h1><p class="auth-intro">Manage pickups, orders and payments securely.</p>
-      <form class="auth-form" data-placeholder-form novalidate>
+      <form class="auth-form login-form" data-placeholder-form novalidate>
         <div class="field"><label for="login-email">Email address</label><input id="login-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="login-email-error"><p class="field-error" id="login-email-error" aria-live="polite"></p></div>
-        <div class="field"><div class="field-label-row"><label for="login-password">Password</label><button class="text-link" type="button" data-forgot-password>Forgot password?</button></div><div class="password-wrap"><input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required aria-describedby="login-password-error"><button class="password-toggle" type="button" data-password-toggle="login-password" aria-label="Show password">Show</button></div><p class="field-error" id="login-password-error" aria-live="polite"></p></div>
+        <div class="field"><div class="field-label-row"><label for="login-password">Password</label></div><div class="password-wrap"><input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required aria-describedby="login-password-error"><button class="password-toggle" type="button" data-password-toggle="login-password" aria-label="Show password">Show</button></div><button class="text-link" type="button" data-forgot-password>Forgot password?</button><p class="field-error" id="login-password-error" aria-live="polite"></p></div>
         <button class="button button-green auth-submit" type="button" data-placeholder-submit>Log in <span aria-hidden="true">→</span></button>
         <p class="form-message" role="status" aria-live="polite" tabindex="-1" hidden></p>
       </form>

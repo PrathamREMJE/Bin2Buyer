@@ -1,31 +1,476 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}Create account | Bin2Buyer{% endblock %}
+{% block extra_css %}
+<style>
+  .register-layout .register-form-panel {
+    background: linear-gradient(180deg, #ffffff 0%, #f6faf6 100%);
+  }
+  .register-layout .register-content {
+    width: min(100%, 480px);
+    padding: 28px 0;
+  }
+  .register-layout .register-content h1 {
+    font-size: clamp(30px, 3vw, 38px);
+    letter-spacing: -.04em;
+  }
+  .register-layout .auth-intro {
+    font-size: 13.5px;
+    line-height: 1.65;
+    margin: 12px 0 22px;
+  }
+  .register-layout .account-tabs {
+    padding: 5px;
+    border-radius: 12px;
+    margin-bottom: 20px;
+  }
+  .register-layout .account-tab {
+    min-height: 42px;
+    border-radius: 8px;
+    font-size: 12px;
+    transition: color .18s, background .18s, box-shadow .18s;
+  }
+  .register-layout .account-tab:hover { color: #075c46; }
+  .register-layout .account-tab:focus-visible,
+  .register-layout .auth-switch a:focus-visible,
+  .register-layout .auth-back:focus-visible {
+    outline: 2px solid #16815b;
+    outline-offset: 2px;
+  }
+  .register-layout .field-grid { gap: 14px 14px; }
+  .register-layout .register-form { gap: 16px; }
+  .register-layout .field label {
+    font-size: 12px;
+    font-weight: 650;
+    letter-spacing: .01em;
+    margin-bottom: 7px;
+  }
+  .register-layout .register-form .field input {
+    height: 48px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border-color: #cfdcd2;
+    font-size: 14px;
+    transition: border-color .18s, box-shadow .18s, background .18s;
+  }
+  .register-layout .register-form .field input:hover { border-color: #93b39d; }
+  .register-layout .register-form .field input:focus {
+    border-color: #16815b;
+    box-shadow: 0 0 0 4px rgb(18 184 134 / .14);
+  }
+  .register-layout .register-form .field input[aria-invalid="true"] {
+    border-color: #c43f34;
+    background: #fffafa;
+  }
+  .register-layout .register-form .field input.is-valid { border-color: #16815b; }
+  .register-layout .phone-wrap > span { font-size: 13px; left: 14px; }
+  .register-layout .phone-wrap input { padding-left: 56px; }
+  .register-layout .password-wrap input { padding-right: 72px; }
+  .register-layout .password-toggle {
+    right: 8px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: #eef5f0;
+    font-size: 11px;
+    transition: background .18s, color .18s;
+  }
+  .register-layout .password-toggle:hover { background: #dcefe2; color: #075c46; }
+  .register-layout .field-hint { font-size: 11px; line-height: 1.5; margin-top: 6px; }
+  .register-layout .field-hint.is-match { color: #14744e; font-weight: 650; }
+  .register-layout .field-error { font-size: 11.5px; margin-top: 5px; }
+  .register-layout .password-strength {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .register-layout .strength-bars { display: flex; gap: 4px; flex: 1; }
+  .register-layout .strength-bars span {
+    height: 4px;
+    flex: 1;
+    border-radius: 999px;
+    background: #e1e9e2;
+    transition: background .25s;
+  }
+  .register-layout .password-strength[data-level="1"] .strength-bars span:nth-child(-n+1) { background: #c43f34; }
+  .register-layout .password-strength[data-level="2"] .strength-bars span:nth-child(-n+2) { background: #dd7a1f; }
+  .register-layout .password-strength[data-level="3"] .strength-bars span:nth-child(-n+3) { background: #c9a100; }
+  .register-layout .password-strength[data-level="4"] .strength-bars span:nth-child(-n+4) { background: #16815b; }
+  .register-layout .strength-label { font-size: 11px; font-weight: 650; color: #718078; min-width: 74px; }
+  .register-layout .password-strength[data-level="1"] .strength-label { color: #b6352b; }
+  .register-layout .password-strength[data-level="2"] .strength-label { color: #b45f12; }
+  .register-layout .password-strength[data-level="4"] .strength-label { color: #14744e; }
+  .register-layout .authorisation { border-radius: 10px; padding: 12px 14px; }
+  .register-layout .authorisation label { font-size: 12.5px; }
+  .register-layout .authorisation input { width: 16px; height: 16px; margin-top: 2px; }
+  .register-layout .auth-submit {
+    min-height: 52px;
+    margin-top: 4px;
+    padding: 0 20px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    box-shadow: 0 8px 20px rgb(7 92 70 / .22);
+    transition: transform .18s, box-shadow .18s, opacity .18s, background .18s;
+  }
+  .register-layout .auth-submit:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 24px rgb(7 92 70 / .28);
+  }
+  .register-layout .auth-submit:disabled { opacity: .75; cursor: wait; transform: none; }
+  .register-layout .auth-submit.is-loading .submit-arrow { display: none; }
+  .register-layout .auth-submit.is-loading::after {
+    content: "";
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    border: 2px solid rgb(255 255 255 / .45);
+    border-top-color: #fff;
+    animation: register-spin .7s linear infinite;
+  }
+  @keyframes register-spin { to { transform: rotate(360deg); } }
+  .register-layout .form-message {
+    border-radius: 10px;
+    padding: 13px 15px;
+    font-size: 12.5px;
+  }
+  .register-layout .form-message.is-success {
+    border-color: #b7dfc9;
+    background: #eef8f1;
+    color: #0b5a3c;
+  }
+  .register-layout .auth-switch { font-size: 12.5px; margin-top: 20px; }
+  .register-layout .auth-back { font-size: 12px; }
+  @media (max-width: 700px) {
+    .register-layout .register-form .field input { font-size: 16px; }
+    .register-layout .account-tab { font-size: 12px; }
+  }
+</style>
+{% endblock %}
 {% block content %}
 <main class="auth-layout register-layout">
   <section class="auth-form-panel register-form-panel">
     <a href="{% url 'home' %}" class="auth-brand" aria-label="Bin2Buyer home"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt="Bin2Buyer" class="brand-logo"></a>
     <div class="auth-content register-content">
-      <p class="eyebrow">JOIN BIN2BUYER</p><h1>Create your account</h1><p class="auth-intro">Choose how you want to take part in a more circular marketplace.</p>
-      <div class="account-tabs" role="group" aria-label="Choose account type"><button type="button" id="individual-tab" class="account-tab is-active" aria-pressed="true" aria-controls="registration-fields">Individual user</button><button type="button" id="business-tab" class="account-tab" aria-pressed="false" aria-controls="registration-fields">Business / Buyer</button></div>
-      <form id="registration-form" class="auth-form register-form" data-placeholder-form novalidate>
+      <p class="eyebrow">JOIN BIN2BUYER</p>
+      <h1>Create your account</h1>
+      <p class="auth-intro">Choose how you want to take part in a more circular marketplace.</p>
+      <div class="account-tabs" role="group" aria-label="Choose account type">
+        <button type="button" id="individual-tab" class="account-tab is-active" aria-pressed="true" aria-controls="registration-fields">Individual user</button>
+        <button type="button" id="business-tab" class="account-tab" aria-pressed="false" aria-controls="registration-fields">Business / Buyer</button>
+      </div>
+      <form id="registration-form" class="auth-form register-form" method="post" action="{% url 'register' %}" novalidate>
+        {% csrf_token %}
+        <input type="hidden" id="account-type" name="account_type" value="individual">
         <div id="registration-fields" class="field-grid">
-          <div class="field"><label for="first-name">First name</label><input id="first-name" name="first_name" type="text" autocomplete="given-name" placeholder="First name" required aria-describedby="first-name-error"><p class="field-error" id="first-name-error" aria-live="polite"></p></div>
-          <div class="field"><label for="last-name">Last name</label><input id="last-name" name="last_name" type="text" autocomplete="family-name" placeholder="Last name" required aria-describedby="last-name-error"><p class="field-error" id="last-name-error" aria-live="polite"></p></div>
-          <div class="field org-field" id="organisation-field" hidden><label for="organisation-name">Registered organisation name</label><input id="organisation-name" name="organisation_name" type="text" autocomplete="organization" placeholder="Organisation name" disabled required aria-describedby="organisation-error"><p class="field-error" id="organisation-error" aria-live="polite"></p></div>
-          <div class="field field-full"><label for="register-email">Email address</label><input id="register-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="register-email-error"><p class="field-error" id="register-email-error" aria-live="polite"></p></div>
-          <div class="field field-full"><label for="register-phone">Mobile number</label><div class="phone-wrap"><span aria-hidden="true">+91</span><input id="register-phone" name="phone" type="tel" autocomplete="tel-national" inputmode="numeric" placeholder="00000 00000" pattern="[0-9 ]{10,12}" required aria-describedby="phone-help phone-error"></div><p class="field-hint" id="phone-help">Enter a 10-digit Indian mobile number.</p><p class="field-error" id="phone-error" aria-live="polite"></p></div>
-          <div class="field field-full"><label for="register-password">Password</label><div class="password-wrap"><input id="register-password" name="password" type="password" autocomplete="new-password" placeholder="Create a password" minlength="8" required aria-describedby="password-help password-error"><button class="password-toggle" type="button" data-password-toggle="register-password" aria-label="Show password">Show</button></div><p class="field-hint" id="password-help">Use at least 8 characters.</p><p class="field-error" id="password-error" aria-live="polite"></p></div>
-          <div class="authorisation field-full" id="authorisation-field" hidden><label><input id="business-authorized" name="authorized" type="checkbox" disabled required><span>I confirm that I am authorised to create the Buyer Admin account for this organisation.</span></label><p class="field-error" id="authorisation-error" aria-live="polite"></p></div>
+          <div class="field">
+            <label for="first-name">First name</label>
+            <input id="first-name" name="first_name" type="text" autocomplete="given-name" placeholder="First name" required aria-describedby="first-name-error">
+            <p class="field-error" id="first-name-error" aria-live="polite"></p>
+          </div>
+          <div class="field">
+            <label for="last-name">Last name</label>
+            <input id="last-name" name="last_name" type="text" autocomplete="family-name" placeholder="Last name" required aria-describedby="last-name-error">
+            <p class="field-error" id="last-name-error" aria-live="polite"></p>
+          </div>
+          <div class="field org-field" id="organisation-field" hidden>
+            <label for="organisation-name">Registered organisation name</label>
+            <input id="organisation-name" name="organisation_name" type="text" autocomplete="organization" placeholder="Organisation name" disabled required aria-describedby="organisation-error">
+            <p class="field-error" id="organisation-error" aria-live="polite"></p>
+          </div>
+          <div class="field field-full">
+            <label for="register-email">Email address</label>
+            <input id="register-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="register-email-error">
+            <p class="field-error" id="register-email-error" aria-live="polite"></p>
+          </div>
+          <div class="field field-full">
+            <label for="register-phone">Mobile number</label>
+            <div class="phone-wrap">
+              <span aria-hidden="true">+91</span>
+              <input id="register-phone" name="phone" type="tel" autocomplete="tel-national" inputmode="numeric" placeholder="00000 00000" pattern="[0-9 ]{10,12}" required aria-describedby="phone-help phone-error">
+            </div>
+            <p class="field-hint" id="phone-help">Enter a 10-digit Indian mobile number.</p>
+            <p class="field-error" id="phone-error" aria-live="polite"></p>
+          </div>
+          <div class="field field-full">
+            <label for="register-password">Password</label>
+            <div class="password-wrap">
+              <input id="register-password" name="password" type="password" autocomplete="new-password" placeholder="Create a password" minlength="8" required aria-describedby="password-help password-error">
+              <button class="password-toggle" type="button" data-password-toggle="register-password" aria-label="Show password">Show</button>
+            </div>
+            <div class="password-strength" id="password-strength" data-level="0">
+              <div class="strength-bars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+              <span class="strength-label" id="password-strength-label" aria-live="polite"></span>
+            </div>
+            <p class="field-hint" id="password-help">Use at least 8 characters, ideally with letters, numbers and a symbol.</p>
+            <p class="field-error" id="password-error" aria-live="polite"></p>
+          </div>
+          <div class="field field-full">
+            <label for="register-confirm-password">Confirm password</label>
+            <div class="password-wrap">
+              <input id="register-confirm-password" name="confirm_password" type="password" autocomplete="new-password" placeholder="Re-enter your password" minlength="8" required aria-describedby="confirm-password-help confirm-password-error">
+              <button class="password-toggle" type="button" data-password-toggle="register-confirm-password" aria-label="Show confirm password">Show</button>
+            </div>
+            <p class="field-hint match-hint" id="confirm-password-help"></p>
+            <p class="field-error" id="confirm-password-error" aria-live="polite"></p>
+          </div>
+          <div class="authorisation field-full" id="authorisation-field" hidden>
+            <label>
+              <input id="business-authorized" name="authorized" type="checkbox" disabled required>
+              <span>I confirm that I am authorised to create the Buyer Admin account for this organisation.</span>
+            </label>
+            <p class="field-error" id="authorisation-error" aria-live="polite"></p>
+          </div>
         </div>
-        <button class="button button-green auth-submit" type="button" data-placeholder-submit><span id="register-submit-label">Create individual account</span><span aria-hidden="true">→</span></button>
+        <button class="button button-green auth-submit" type="submit" id="register-submit">
+          <span id="register-submit-label">Create individual account</span>
+          <span class="submit-arrow" aria-hidden="true">→</span>
+        </button>
         <p class="form-message" role="status" aria-live="polite" tabindex="-1" hidden></p>
       </form>
-      <p class="auth-switch">Already have an account? <a href="{% url 'login' %}">Log in</a></p><a class="auth-back" href="{% url 'home' %}">← Back to home</a>
+      <p class="auth-switch">Already have an account? <a href="{% url 'login' %}">Log in</a></p>
+      <a class="auth-back" href="{% url 'home' %}">← Back to home</a>
     </div>
     <p class="auth-footnote">Bin2Buyer · A more considered material journey</p>
   </section>
   <aside class="auth-brand-panel"><div class="auth-pattern" aria-hidden="true"></div><div class="auth-panel-top"><span class="panel-mark">↻</span><span>WASTE COLLECTED. VALUE CONNECTED.</span></div><div class="auth-panel-copy"><p class="panel-eyebrow">MAKE MATERIALS MOVE</p><h2>A transparent, responsible supply chain for every kilogram we recover.</h2><p>Bring your recyclable materials or business needs into a clearer, more connected loop.</p><div class="panel-trust"><span>✓ Verified collection</span><span>✓ Responsible recovery</span></div></div><div class="panel-footer"><span>BIN2BUYER / INDIA</span><span>02 — 02</span></div></aside>
 </main>
 {% endblock %}
-{% block extra_js %}<script src="{% static 'js/auth.js' %}" defer></script>{% endblock %}
+{% block extra_js %}
+<script src="{% static 'js/auth.js' %}" defer></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var form = document.getElementById("registration-form");
+  if (!form) return;
+
+  var firstName = document.getElementById("first-name");
+  var lastName = document.getElementById("last-name");
+  var organisation = document.getElementById("organisation-name");
+  var email = document.getElementById("register-email");
+  var phone = document.getElementById("register-phone");
+  var password = document.getElementById("register-password");
+  var confirmPassword = document.getElementById("register-confirm-password");
+  var authorization = document.getElementById("business-authorized");
+  var accountTypeInput = document.getElementById("account-type");
+  var submitButton = document.getElementById("register-submit");
+  var submitLabel = document.getElementById("register-submit-label");
+  var message = form.querySelector(".form-message");
+  var strengthBox = document.getElementById("password-strength");
+  var strengthLabel = document.getElementById("password-strength-label");
+  var matchHint = document.getElementById("confirm-password-help");
+  var lastStrengthLevel = -1;
+  var submitting = false;
+
+  function isBusiness() {
+    var tab = document.getElementById("business-tab");
+    return !!(tab && tab.getAttribute("aria-pressed") === "true");
+  }
+
+  function syncAccountType() {
+    if (accountTypeInput) accountTypeInput.value = isBusiness() ? "business" : "individual";
+  }
+
+  function showError(input, errorId, text) {
+    var error = document.getElementById(errorId);
+    input.setAttribute("aria-invalid", "true");
+    input.classList.remove("is-valid");
+    if (error) error.textContent = text;
+  }
+
+  function clearError(input, errorId) {
+    var error = document.getElementById(errorId);
+    input.removeAttribute("aria-invalid");
+    if (error) error.textContent = "";
+  }
+
+  function markValid(input, errorId) {
+    clearError(input, errorId);
+    input.classList.add("is-valid");
+  }
+
+  function phoneDigits(value) {
+    var digits = value.replace(/\D/g, "");
+    if (digits.length === 12 && digits.indexOf("91") === 0) digits = digits.slice(2);
+    if (digits.length === 11 && digits.charAt(0) === "0") digits = digits.slice(1);
+    return digits.slice(0, 10);
+  }
+
+  function formatPhone() {
+    var digits;
+    phone.value = phone.value.replace(/\D/g, "").slice(0, 10);
+    digits = phone.value;
+    if (digits.length > 5) phone.value = digits.slice(0, 5) + " " + digits.slice(5);
+  }
+
+  function updateStrength() {
+    var value = password.value;
+    var score = 0;
+    var level;
+    var label;
+    if (value.length >= 8) score += 1;
+    if (value.length >= 12) score += 1;
+    if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score += 1;
+    if (/\d/.test(value)) score += 1;
+    if (/[^A-Za-z0-9]/.test(value)) score += 1;
+    if (!value) { level = 0; label = ""; }
+    else if (score <= 1) { level = 1; label = "Weak"; }
+    else if (score === 2) { level = 2; label = "Fair"; }
+    else if (score === 3) { level = 3; label = "Good"; }
+    else { level = 4; label = "Strong"; }
+    strengthBox.setAttribute("data-level", String(level));
+    if (level !== lastStrengthLevel) {
+      strengthLabel.textContent = label ? "Password strength: " + label : "";
+      lastStrengthLevel = level;
+    }
+  }
+
+  function updateMatch(announceError) {
+    var matches = password.value !== "" && password.value === confirmPassword.value;
+    if (matches) {
+      markValid(confirmPassword, "confirm-password-error");
+      matchHint.textContent = "✓ Passwords match";
+      matchHint.classList.add("is-match");
+    } else {
+      confirmPassword.classList.remove("is-valid");
+      matchHint.textContent = "";
+      matchHint.classList.remove("is-match");
+      if (announceError && confirmPassword.value !== "") {
+        showError(confirmPassword, "confirm-password-error", "Passwords do not match.");
+      }
+    }
+    return matches;
+  }
+
+  function validateField(input) {
+    var valid = true;
+    if (input === firstName) {
+      if (!firstName.value.trim()) { showError(firstName, "first-name-error", "Please enter your first name."); valid = false; }
+      else markValid(firstName, "first-name-error");
+    } else if (input === lastName) {
+      if (!lastName.value.trim()) { showError(lastName, "last-name-error", "Please enter your last name."); valid = false; }
+      else markValid(lastName, "last-name-error");
+    } else if (input === organisation) {
+      if (isBusiness() && !organisation.value.trim()) { showError(organisation, "organisation-error", "Please enter your registered organisation name."); valid = false; }
+      else if (isBusiness()) markValid(organisation, "organisation-error");
+    } else if (input === email) {
+      var value = email.value.trim().toLowerCase();
+      if (!value) { showError(email, "register-email-error", "Please enter your email address."); valid = false; }
+      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) { showError(email, "register-email-error", "Enter a valid email address."); valid = false; }
+      else markValid(email, "register-email-error");
+    } else if (input === phone) {
+      var digits = phoneDigits(phone.value);
+      if (!digits) { showError(phone, "phone-error", "Please enter your mobile number."); valid = false; }
+      else if (!/^[6-9]\d{9}$/.test(digits)) { showError(phone, "phone-error", "Enter a valid 10-digit Indian mobile number."); valid = false; }
+      else markValid(phone, "phone-error");
+    } else if (input === password) {
+      if (!password.value) { showError(password, "password-error", "Please create a password."); valid = false; }
+      else if (password.value.length < 8) { showError(password, "password-error", "Password must be at least 8 characters."); valid = false; }
+      else markValid(password, "password-error");
+    } else if (input === confirmPassword) {
+      if (!confirmPassword.value) { showError(confirmPassword, "confirm-password-error", "Please re-enter your password."); valid = false; }
+      else if (confirmPassword.value !== password.value) { showError(confirmPassword, "confirm-password-error", "Passwords do not match."); valid = false; }
+      else markValid(confirmPassword, "confirm-password-error");
+    } else if (input === authorization) {
+      if (isBusiness() && !authorization.checked) { showError(authorization, "authorisation-error", "Please confirm your authorisation to continue."); valid = false; }
+      else clearError(authorization, "authorisation-error");
+    }
+    return valid;
+  }
+
+  function validateAll() {
+    var fields = [firstName, lastName];
+    var firstInvalid = null;
+    if (isBusiness()) fields.push(organisation);
+    fields.push(email, phone, password, confirmPassword);
+    fields.forEach(function (field) {
+      if (!validateField(field) && !firstInvalid) firstInvalid = field;
+    });
+    if (isBusiness() && !validateField(authorization) && !firstInvalid) firstInvalid = authorization;
+    if (firstInvalid) {
+      firstInvalid.focus();
+      return false;
+    }
+    return true;
+  }
+
+  [firstName, lastName, organisation, email, phone, password, confirmPassword].forEach(function (input) {
+    if (!input) return;
+    input.addEventListener("blur", function () {
+      if (input === confirmPassword) validateField(confirmPassword);
+      else if (input.value.trim() !== "" || input === password) validateField(input);
+    });
+    input.addEventListener("input", function () {
+      if (input.hasAttribute("aria-invalid")) validateField(input);
+      if (input === phone) formatPhone();
+      if (input === password) {
+        updateStrength();
+        clearError(password, "password-error");
+        if (confirmPassword.value) updateMatch(false);
+        if (confirmPassword.hasAttribute("aria-invalid")) validateField(confirmPassword);
+      }
+      if (input === confirmPassword) updateMatch(false);
+    });
+  });
+
+  if (authorization) {
+    authorization.addEventListener("change", function () { validateField(authorization); });
+  }
+
+  [document.getElementById("individual-tab"), document.getElementById("business-tab")].forEach(function (tab) {
+    if (tab) tab.addEventListener("click", function () {
+      window.setTimeout(syncAccountType, 0);
+      matchHint.textContent = "";
+      matchHint.classList.remove("is-match");
+    });
+  });
+  syncAccountType();
+  updateStrength();
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (submitting) return;
+    syncAccountType();
+    message.classList.remove("is-success");
+    message.hidden = true;
+    if (!validateAll()) return;
+
+    firstName.value = firstName.value.trim();
+    lastName.value = lastName.value.trim();
+    email.value = email.value.trim().toLowerCase();
+    phone.value = phoneDigits(phone.value);
+    if (isBusiness()) organisation.value = organisation.value.trim();
+
+    submitting = true;
+    submitButton.disabled = true;
+    submitButton.classList.add("is-loading");
+    submitLabel.textContent = "Creating your account…";
+
+    window.setTimeout(function () {
+      var type = isBusiness() ? "business" : "individual";
+      var profile = {
+        accountType: type,
+        first_name: firstName.value,
+        last_name: lastName.value,
+        organisation_name: isBusiness() ? organisation.value : null,
+        email: email.value,
+        phone: "+91" + phone.value.replace(/\D/g, ""),
+        created_at: new Date().toISOString()
+      };
+      try { localStorage.setItem("bin2buyer_account", JSON.stringify(profile)); } catch (error) {}
+      password.value = "";
+      confirmPassword.value = "";
+      updateStrength();
+      matchHint.textContent = "";
+      matchHint.classList.remove("is-match");
+      submitButton.classList.remove("is-loading");
+      submitLabel.textContent = "Account created ✓";
+      message.textContent = "Welcome to Bin2Buyer, " + profile.first_name + ". Your " + (type === "business" ? "Business / Buyer" : "Individual") + " account for " + profile.email + " has been created successfully. You can now log in.";
+      message.classList.add("is-success");
+      message.hidden = false;
+      message.focus();
+    }, 900);
+  });
+});
+</script>
+{% endblock %}
