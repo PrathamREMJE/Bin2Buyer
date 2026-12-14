@@ -2,151 +2,7 @@
 {% load static %}
 {% block title %}Create account | Bin2Buyer{% endblock %}
 {% block extra_css %}
-<style>
-  .register-layout .register-form-panel {
-    background: linear-gradient(180deg, #ffffff 0%, #f6faf6 100%);
-  }
-  .register-layout .register-content {
-    width: min(100%, 480px);
-    padding: 28px 0;
-  }
-  .register-layout .register-content h1 {
-    font-size: clamp(30px, 3vw, 38px);
-    letter-spacing: -.04em;
-  }
-  .register-layout .auth-intro {
-    font-size: 13.5px;
-    line-height: 1.65;
-    margin: 12px 0 22px;
-  }
-  .register-layout .account-tabs {
-    padding: 5px;
-    border-radius: 12px;
-    margin-bottom: 20px;
-  }
-  .register-layout .account-tab {
-    min-height: 42px;
-    border-radius: 8px;
-    font-size: 12px;
-    transition: color .18s, background .18s, box-shadow .18s;
-  }
-  .register-layout .account-tab:hover { color: #075c46; }
-  .register-layout .account-tab:focus-visible,
-  .register-layout .auth-switch a:focus-visible,
-  .register-layout .auth-back:focus-visible {
-    outline: 2px solid #16815b;
-    outline-offset: 2px;
-  }
-  .register-layout .field-grid { gap: 14px 14px; }
-  .register-layout .register-form { gap: 16px; }
-  .register-layout .field label {
-    font-size: 12px;
-    font-weight: 650;
-    letter-spacing: .01em;
-    margin-bottom: 7px;
-  }
-  .register-layout .register-form .field input {
-    height: 48px;
-    padding: 0 14px;
-    border-radius: 10px;
-    border-color: #cfdcd2;
-    font-size: 14px;
-    transition: border-color .18s, box-shadow .18s, background .18s;
-  }
-  .register-layout .register-form .field input:hover { border-color: #93b39d; }
-  .register-layout .register-form .field input:focus {
-    border-color: #16815b;
-    box-shadow: 0 0 0 4px rgb(18 184 134 / .14);
-  }
-  .register-layout .register-form .field input[aria-invalid="true"] {
-    border-color: #c43f34;
-    background: #fffafa;
-  }
-  .register-layout .register-form .field input.is-valid { border-color: #16815b; }
-  .register-layout .phone-wrap > span { font-size: 13px; left: 14px; }
-  .register-layout .phone-wrap input { padding-left: 56px; }
-  .register-layout .password-wrap input { padding-right: 72px; }
-  .register-layout .password-toggle {
-    right: 8px;
-    padding: 6px 10px;
-    border-radius: 999px;
-    background: #eef5f0;
-    font-size: 11px;
-    transition: background .18s, color .18s;
-  }
-  .register-layout .password-toggle:hover { background: #dcefe2; color: #075c46; }
-  .register-layout .field-hint { font-size: 11px; line-height: 1.5; margin-top: 6px; }
-  .register-layout .field-hint.is-match { color: #14744e; font-weight: 650; }
-  .register-layout .field-error { font-size: 11.5px; margin-top: 5px; }
-  .register-layout .password-strength {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 8px;
-  }
-  .register-layout .strength-bars { display: flex; gap: 4px; flex: 1; }
-  .register-layout .strength-bars span {
-    height: 4px;
-    flex: 1;
-    border-radius: 999px;
-    background: #e1e9e2;
-    transition: background .25s;
-  }
-  .register-layout .password-strength[data-level="1"] .strength-bars span:nth-child(-n+1) { background: #c43f34; }
-  .register-layout .password-strength[data-level="2"] .strength-bars span:nth-child(-n+2) { background: #dd7a1f; }
-  .register-layout .password-strength[data-level="3"] .strength-bars span:nth-child(-n+3) { background: #c9a100; }
-  .register-layout .password-strength[data-level="4"] .strength-bars span:nth-child(-n+4) { background: #16815b; }
-  .register-layout .strength-label { font-size: 11px; font-weight: 650; color: #718078; min-width: 74px; }
-  .register-layout .password-strength[data-level="1"] .strength-label { color: #b6352b; }
-  .register-layout .password-strength[data-level="2"] .strength-label { color: #b45f12; }
-  .register-layout .password-strength[data-level="4"] .strength-label { color: #14744e; }
-  .register-layout .authorisation { border-radius: 10px; padding: 12px 14px; }
-  .register-layout .authorisation label { font-size: 12.5px; }
-  .register-layout .authorisation input { width: 16px; height: 16px; margin-top: 2px; }
-  .register-layout .auth-submit {
-    min-height: 52px;
-    margin-top: 4px;
-    padding: 0 20px;
-    border-radius: 10px;
-    font-size: 14px;
-    font-weight: 700;
-    box-shadow: 0 8px 20px rgb(7 92 70 / .22);
-    transition: transform .18s, box-shadow .18s, opacity .18s, background .18s;
-  }
-  .register-layout .auth-submit:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 10px 24px rgb(7 92 70 / .28);
-  }
-  .register-layout .auth-submit:disabled { opacity: .75; cursor: wait; transform: none; }
-  .register-layout .auth-submit.is-loading .submit-arrow { display: none; }
-  .register-layout .auth-submit.is-loading::after {
-    content: "";
-    width: 18px;
-    height: 18px;
-    flex: 0 0 auto;
-    border-radius: 50%;
-    border: 2px solid rgb(255 255 255 / .45);
-    border-top-color: #fff;
-    animation: register-spin .7s linear infinite;
-  }
-  @keyframes register-spin { to { transform: rotate(360deg); } }
-  .register-layout .form-message {
-    border-radius: 10px;
-    padding: 13px 15px;
-    font-size: 12.5px;
-  }
-  .register-layout .form-message.is-success {
-    border-color: #b7dfc9;
-    background: #eef8f1;
-    color: #0b5a3c;
-  }
-  .register-layout .auth-switch { font-size: 12.5px; margin-top: 20px; }
-  .register-layout .auth-back { font-size: 12px; }
-  @media (max-width: 700px) {
-    .register-layout .register-form .field input { font-size: 16px; }
-    .register-layout .account-tab { font-size: 12px; }
-  }
-</style>
+<link rel="stylesheet" href="{% static 'css/pages/register.css' %}">
 {% endblock %}
 {% block content %}
 <main class="auth-layout register-layout">
@@ -225,16 +81,16 @@
         </div>
         <button class="button button-green auth-submit" type="submit" id="register-submit">
           <span id="register-submit-label">Create individual account</span>
-          <span class="submit-arrow" aria-hidden="true">→</span>
+          <span class="submit-arrow" aria-hidden="true">â†’</span>
         </button>
         <p class="form-message" role="status" aria-live="polite" tabindex="-1" hidden></p>
       </form>
       <p class="auth-switch">Already have an account? <a href="{% url 'login' %}">Log in</a></p>
-      <a class="auth-back" href="{% url 'home' %}">← Back to home</a>
+      <a class="auth-back" href="{% url 'home' %}">â† Back to home</a>
     </div>
-    <p class="auth-footnote">Bin2Buyer · A more considered material journey</p>
+    <p class="auth-footnote">Bin2Buyer Â· A more considered material journey</p>
   </section>
-  <aside class="auth-brand-panel"><div class="auth-pattern" aria-hidden="true"></div><div class="auth-panel-top"><span class="panel-mark">↻</span><span>WASTE COLLECTED. VALUE CONNECTED.</span></div><div class="auth-panel-copy"><p class="panel-eyebrow">MAKE MATERIALS MOVE</p><h2>A transparent, responsible supply chain for every kilogram we recover.</h2><p>Bring your recyclable materials or business needs into a clearer, more connected loop.</p><div class="panel-trust"><span>✓ Verified collection</span><span>✓ Responsible recovery</span></div></div><div class="panel-footer"><span>BIN2BUYER / INDIA</span><span>02 — 02</span></div></aside>
+  <aside class="auth-brand-panel"><div class="auth-pattern" aria-hidden="true"></div><div class="auth-panel-top"><span class="panel-mark">â†»</span><span>WASTE COLLECTED. VALUE CONNECTED.</span></div><div class="auth-panel-copy"><p class="panel-eyebrow">MAKE MATERIALS MOVE</p><h2>A transparent, responsible supply chain for every kilogram we recover.</h2><p>Bring your recyclable materials or business needs into a clearer, more connected loop.</p><div class="panel-trust"><span>âœ“ Verified collection</span><span>âœ“ Responsible recovery</span></div></div><div class="panel-footer"><span>BIN2BUYER / INDIA</span><span>02 â€” 02</span></div></aside>
 </main>
 {% endblock %}
 {% block extra_js %}
@@ -329,7 +185,7 @@ document.addEventListener("DOMContentLoaded", function () {
     var matches = password.value !== "" && password.value === confirmPassword.value;
     if (matches) {
       markValid(confirmPassword, "confirm-password-error");
-      matchHint.textContent = "✓ Passwords match";
+      matchHint.textContent = "âœ“ Passwords match";
       matchHint.classList.add("is-match");
     } else {
       confirmPassword.classList.remove("is-valid");
@@ -444,7 +300,7 @@ document.addEventListener("DOMContentLoaded", function () {
     submitting = true;
     submitButton.disabled = true;
     submitButton.classList.add("is-loading");
-    submitLabel.textContent = "Creating your account…";
+    submitLabel.textContent = "Creating your accountâ€¦";
 
     window.setTimeout(function () {
       var type = isBusiness() ? "business" : "individual";
@@ -464,7 +320,7 @@ document.addEventListener("DOMContentLoaded", function () {
       matchHint.textContent = "";
       matchHint.classList.remove("is-match");
       submitButton.classList.remove("is-loading");
-      submitLabel.textContent = "Account created ✓";
+      submitLabel.textContent = "Account created âœ“";
       message.textContent = "Welcome to Bin2Buyer, " + profile.first_name + ". Your " + (type === "business" ? "Business / Buyer" : "Individual") + " account for " + profile.email + " has been created successfully. You can now log in.";
       message.classList.add("is-success");
       message.hidden = false;
