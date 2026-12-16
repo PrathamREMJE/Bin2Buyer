@@ -24,14 +24,63 @@
         <a href="{% url 'faq' %}" data-spy="faq">FAQ</a>
         <a href="{% url 'contact' %}" data-spy="contact">Contact</a>
       </nav>
+
       <div class="b2-actions">
-        <a class="b2-login" href="{% url 'login' %}">Log in</a>
-        <a class="b2-button b2-primary" href="{% url 'register' %}">Sign up</a>
-        <button class="b2-menu" id="b2-menu-button" type="button" aria-label="Open navigation" aria-controls="b2-mobile-panel" aria-expanded="false">
-          <svg class="b2-icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-          <svg class="b2-icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+
+        {% if request.user.is_authenticated %}
+
+          <span class="b2-login">
+            Hi, {{ request.user.name }}
+          </span>
+
+          {% if request.user.is_staff %}
+            <a class="b2-login" href="{% url 'admin:index' %}">
+              Admin Panel
+            </a>
+          {% endif %}
+
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button class="b2-button b2-primary" type="submit">
+              Log out
+            </button>
+          </form>
+
+        {% else %}
+
+          <a class="b2-login" href="{% url 'login' %}">
+            Log in
+          </a>
+
+          <a class="b2-button b2-primary" href="{% url 'register' %}">
+            Sign up
+          </a>
+
+        {% endif %}
+
+        <button class="b2-menu" id="b2-menu-button"
+                type="button"
+                aria-label="Open navigation"
+                aria-controls="b2-mobile-panel"
+                aria-expanded="false">
+
+          <svg class="b2-icon-open" viewBox="0 0 24 24"
+               fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round"
+               aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"/>
+          </svg>
+
+          <svg class="b2-icon-close" viewBox="0 0 24 24"
+               fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round"
+               aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"/>
+          </svg>
+
         </button>
       </div>
+
     </div>
     <div class="b2-mobile-panel" id="b2-mobile-panel">
       <div class="b2-wrap">
@@ -42,10 +91,43 @@
           <a href="{% url 'how-it-works' %}" data-spy="how-it-works">How It Works</a>
           <a href="{% url 'faq' %}" data-spy="faq">FAQ</a>
           <a href="{% url 'contact' %}" data-spy="contact">Contact</a>
+
           <div class="b2-mobile-cta">
-            <a class="b2-button b2-secondary" href="{% url 'login' %}">Log in</a>
-            <a class="b2-button b2-primary" href="{% url 'register' %}">Sign up</a>
+
+            {% if request.user.is_authenticated %}
+
+              <span class="b2-login">
+                Hi, {{ request.user.name }}
+              </span>
+
+              {% if request.user.is_staff %}
+                <a class="b2-button b2-secondary"
+                   href="{% url 'admin:index' %}">
+                  Admin Panel
+                </a>
+              {% endif %}
+
+              <form method="post" action="{% url 'logout' %}">
+                {% csrf_token %}
+                <button class="b2-button b2-primary" type="submit">
+                  Log out
+                </button>
+              </form>
+
+            {% else %}
+
+              <a class="b2-button b2-secondary" href="{% url 'login' %}">
+                Log in
+              </a>
+
+              <a class="b2-button b2-primary" href="{% url 'register' %}">
+                Sign up
+              </a>
+
+            {% endif %}
+
           </div>
+
         </nav>
       </div>
     </div>
