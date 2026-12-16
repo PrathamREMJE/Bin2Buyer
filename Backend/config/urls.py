@@ -1,6 +1,6 @@
 
 from django.contrib import admin
-from django.urls import path
+from django.urls import path, include
 from . import views
 
 from django.conf import settings
@@ -12,8 +12,7 @@ urlpatterns = [
 
     # Public pages
     path('', views.home, name='home'),
-    path('login/', views.login_view, name='login'),
-    path('register/', views.register_view, name='register'),
+    path('', include("accounts.urls")),
     path('about-us/',views.about_us_view,name='about-us'),
     path('materials/',views.materials_view,name='materials'),
     path('how-it-works/',views.how_it_works_view,name='how-it-works'),

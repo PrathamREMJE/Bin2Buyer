@@ -10,12 +10,61 @@
     <a href="{% url 'home' %}" class="auth-brand" aria-label="Bin2Buyer home"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt="Bin2Buyer" class="brand-logo"></a>
     <div class="auth-content login-content">
       <p class="eyebrow">WELCOME BACK</p><h1>Log in to your account</h1><p class="auth-intro">Manage pickups, orders and payments securely.</p>
-      <form class="auth-form login-form" data-placeholder-form novalidate>
-        <div class="field"><label for="login-email">Email address</label><input id="login-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="login-email-error"><p class="field-error" id="login-email-error" aria-live="polite"></p></div>
-        <div class="field"><div class="field-label-row"><label for="login-password">Password</label></div><div class="password-wrap"><input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required aria-describedby="login-password-error"><button class="password-toggle" type="button" data-password-toggle="login-password" aria-label="Show password">Show</button></div><button class="text-link" type="button" data-forgot-password>Forgot password?</button><p class="field-error" id="login-password-error" aria-live="polite"></p></div>
-        <button class="button button-green auth-submit" type="button" data-placeholder-submit>Log in <span aria-hidden="true">â†’</span></button>
-        <p class="form-message" role="status" aria-live="polite" tabindex="-1" hidden></p>
+        {% if messages %}
+            {% for message in messages %}
+                <p class="form-message" role="status">{{ message }}</p>
+            {% endfor %}
+        {% endif %}
+      <form class="auth-form login-form" method="post" action="{% url 'login' %}">
+          {% csrf_token %}
+
+          <div class="field">
+              <label for="login-email">Email address</label>
+
+              <input
+                  id="login-email"
+                  name="email"
+                  type="email"
+                  autocomplete="email"
+                  placeholder="you@example.com"
+                  value="{{ form.email.value|default:'' }}"
+                  required
+              >
+
+              {% if form.email.errors %}
+                  <p class="field-error">{{ form.email.errors.0 }}</p>
+              {% endif %}
+          </div>
+
+          <div class="field">
+              <div class="field-label-row">
+                  <label for="login-password">Password</label>
+              </div>
+
+              <div class="password-wrap">
+                  <input
+                      id="login-password"
+                      name="password"
+                      type="password"
+                      autocomplete="current-password"
+                      placeholder="Enter your password"
+                      required
+                  >
+
+                  <button
+                      class="password-toggle"
+                      type="button"
+                      data-password-toggle="login-password"
+                      aria-label="Show password"
+                  >Show</button>
+              </div>
+          </div>
+
+          <button class="button button-green auth-submit" type="submit">
+              Log in <span aria-hidden="true">→</span>
+          </button>
       </form>
+
       <p class="auth-switch">New to Bin2Buyer? <a href="{% url 'register' %}">Create an account</a></p>
       <a class="auth-back" href="{% url 'home' %}">â† Back to home</a>
     </div>
