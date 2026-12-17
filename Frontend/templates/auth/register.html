@@ -1,4 +1,3 @@
-
 {% extends 'base.html' %}
 {% load static %}
 
@@ -20,7 +19,7 @@
       <p class="eyebrow">JOIN BIN2BUYER</p>
       <h1>Create your account</h1>
       <p class="auth-intro">
-        Choose how you want to take part in a more circular marketplace.
+        Select your account role below to get started.
       </p>
 
       <div class="account-tabs" role="group" aria-label="Choose account type">
@@ -28,27 +27,41 @@
                 class="account-tab is-active"
                 aria-pressed="true"
                 aria-controls="registration-fields">
-          Individual user
+          Seller (Individual)
         </button>
 
         <button type="button" id="business-tab"
                 class="account-tab"
                 aria-pressed="false"
                 aria-controls="registration-fields">
-          Business / Buyer
+          Buyer (Business)
         </button>
+      </div>
+
+      <div class="role-callout" id="role-callout" aria-live="polite">
+        <strong id="role-callout-title">Creating a Seller account</strong>
+        <p id="role-callout-desc">Submit recyclable waste pickup requests, get materials weighed at your doorstep, and receive transparent payments.</p>
       </div>
 
       {% if messages %}
         {% for message in messages %}
-          <p class="form-message" role="status">{{ message }}</p>
+          <p class="form-message {% if 'error' in message.tags %}is-error{% elif 'success' in message.tags %}is-success{% endif %}" role="status" aria-live="polite">{{ message }}</p>
         {% endfor %}
+      {% endif %}
+
+      {% if form.non_field_errors %}
+        <div class="form-message is-error" role="alert">
+          {% for error in form.non_field_errors %}
+            <p>{{ error }}</p>
+          {% endfor %}
+        </div>
       {% endif %}
 
       <form id="registration-form"
             class="auth-form register-form"
             method="post"
-            action="{% url 'register' %}">
+            action="{% url 'register' %}"
+            novalidate>
 
         {% csrf_token %}
 
@@ -63,61 +76,66 @@
             <label for="first-name">First name</label>
             <input id="first-name" name="first_name" type="text"
                    autocomplete="given-name"
-                   placeholder="First name"
+                   placeholder="e.g. Aarav"
                    value="{{ form.first_name.value|default:'' }}"
+                   aria-describedby="first-name-error"
+                   {% if form.first_name.errors %}aria-invalid="true"{% endif %}
                    required>
-            {% for error in form.first_name.errors %}
-              <p class="field-error">{{ error }}</p>
-            {% endfor %}
+            <p class="field-error" id="first-name-error" role="alert">{% if form.first_name.errors %}{{ form.first_name.errors.0 }}{% endif %}</p>
           </div>
 
           <div class="field">
             <label for="last-name">Last name</label>
             <input id="last-name" name="last_name" type="text"
                    autocomplete="family-name"
-                   placeholder="Last name"
+                   placeholder="e.g. Sharma"
                    value="{{ form.last_name.value|default:'' }}"
+                   aria-describedby="last-name-error"
+                   {% if form.last_name.errors %}aria-invalid="true"{% endif %}
                    required>
-            {% for error in form.last_name.errors %}
-              <p class="field-error">{{ error }}</p>
-            {% endfor %}
+            <p class="field-error" id="last-name-error" role="alert">{% if form.last_name.errors %}{{ form.last_name.errors.0 }}{% endif %}</p>
           </div>
+
+          <p class="field-hint field-full name-hint">Enter your first and last name as you would like it shown on receipts.</p>
 
           <div class="field org-field" id="organisation-field" hidden>
-            <label for="organisation-name">Registered organisation name</label>
+            <label for="organisation-name">Organisation name</label>
             <input id="organisation-name" name="organisation_name"
                    type="text" autocomplete="organization"
-                   placeholder="Organisation name"
+                   placeholder="e.g. GreenPack Pvt Ltd"
                    value="{{ form.organisation_name.value|default:'' }}"
+                   aria-describedby="organisation-hint organisation-error"
+                   {% if form.organisation_name.errors %}aria-invalid="true"{% endif %}
                    disabled>
-            {% for error in form.organisation_name.errors %}
-              <p class="field-error">{{ error }}</p>
-            {% endfor %}
-          </div>
-
-          <div class="field field-full org-field"
-               id="company-address-field" hidden>
-            <label for="company-address">Company address</label>
-            <input id="company-address" name="company_address"
-                   type="text"
-                   placeholder="Enter registered business address"
-                   value="{{ form.company_address.value|default:'' }}"
-                   disabled>
-            {% for error in form.company_address.errors %}
-              <p class="field-error">{{ error }}</p>
-            {% endfor %}
+            <p class="field-hint" id="organisation-hint">Registered or commonly used name of your business.</p>
+            <p class="field-error" id="organisation-error" role="alert">{% if form.organisation_name.errors %}{{ form.organisation_name.errors.0 }}{% endif %}</p>
           </div>
 
           <div class="field org-field" id="business-type-field" hidden>
             <label for="business-type">Business type</label>
             <input id="business-type" name="business_type"
                    type="text"
-                   placeholder="e.g. Manufacturer, Retailer"
+                   placeholder="e.g. Manufacturer, Recycler"
                    value="{{ form.business_type.value|default:'' }}"
+                   aria-describedby="business-type-hint business-type-error"
+                   {% if form.business_type.errors %}aria-invalid="true"{% endif %}
                    disabled>
-            {% for error in form.business_type.errors %}
-              <p class="field-error">{{ error }}</p>
-            {% endfor %}
+            <p class="field-hint" id="business-type-hint">How your company uses recycled materials.</p>
+            <p class="field-error" id="business-type-error" role="alert">{% if form.business_type.errors %}{{ form.business_type.errors.0 }}{% endif %}</p>
+          </div>
+
+          <div class="field field-full org-field"
+               id="company-address-field" hidden>
+            <label for="company-address">Company / delivery address</label>
+            <input id="company-address" name="company_address"
+                   type="text"
+                   placeholder="Plot / Street, Area, City, PIN"
+                   value="{{ form.company_address.value|default:'' }}"
+                   aria-describedby="company-address-hint company-address-error"
+                   {% if form.company_address.errors %}aria-invalid="true"{% endif %}
+                   disabled>
+            <p class="field-hint" id="company-address-hint">Provide your registered office or material delivery address.</p>
+            <p class="field-error" id="company-address-error" role="alert">{% if form.company_address.errors %}{{ form.company_address.errors.0 }}{% endif %}</p>
           </div>
 
           <div class="field field-full">
@@ -126,10 +144,11 @@
                    autocomplete="email"
                    placeholder="you@example.com"
                    value="{{ form.email.value|default:'' }}"
+                   aria-describedby="register-email-hint register-email-error"
+                   {% if form.email.errors %}aria-invalid="true"{% endif %}
                    required>
-            {% for error in form.email.errors %}
-              <p class="field-error">{{ error }}</p>
-            {% endfor %}
+            <p class="field-hint" id="register-email-hint">Use an active email address you can access for login and updates.</p>
+            <p class="field-error" id="register-email-error" role="alert">{% if form.email.errors %}{{ form.email.errors.0 }}{% endif %}</p>
           </div>
 
           <div class="field field-full">
@@ -139,15 +158,14 @@
               <input id="register-phone" name="phone" type="tel"
                      autocomplete="tel-national"
                      inputmode="numeric"
-                     placeholder="00000 00000"
+                     placeholder="98765 43210"
                      value="{{ form.phone.value|default:'' }}"
-                     pattern="[0-9 ]{10,12}"
+                     aria-describedby="register-phone-hint register-phone-error"
+                     {% if form.phone.errors %}aria-invalid="true"{% endif %}
                      required>
             </div>
-            <p class="field-hint">Enter a 10-digit Indian mobile number.</p>
-            {% for error in form.phone.errors %}
-              <p class="field-error">{{ error }}</p>
-            {% endfor %}
+            <p class="field-hint" id="register-phone-hint">Enter a 10-digit Indian mobile number (used for pickup or order coordination).</p>
+            <p class="field-error" id="register-phone-error" role="alert">{% if form.phone.errors %}{{ form.phone.errors.0 }}{% endif %}</p>
           </div>
 
           <div class="field field-full">
@@ -155,18 +173,22 @@
             <div class="password-wrap">
               <input id="register-password" name="password"
                      type="password" autocomplete="new-password"
-                     placeholder="Create a password"
+                     placeholder="At least 8 characters"
+                     aria-describedby="register-password-hint register-password-error"
+                     {% if form.password.errors %}aria-invalid="true"{% endif %}
                      minlength="8" required>
               <button class="password-toggle" type="button"
                       data-password-toggle="register-password"
                       aria-label="Show password">Show</button>
             </div>
-            <p class="field-hint">
-              Use at least 8 characters, ideally with letters, numbers and a symbol.
+            <div class="password-strength" id="password-strength" data-level="0" hidden>
+              <div class="strength-bars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+              <span class="strength-label" id="strength-label">Too short</span>
+            </div>
+            <p class="field-hint" id="register-password-hint">
+              Minimum 8 characters. Avoid common passwords or using your name or email.
             </p>
-            {% for error in form.password.errors %}
-              <p class="field-error">{{ error }}</p>
-            {% endfor %}
+            <p class="field-error" id="register-password-error" role="alert">{% for error in form.password.errors %}{{ error }}{% if not forloop.last %} {% endif %}{% endfor %}</p>
           </div>
 
           <div class="field field-full">
@@ -176,37 +198,39 @@
                      name="confirm_password"
                      type="password" autocomplete="new-password"
                      placeholder="Re-enter your password"
+                     aria-describedby="confirm-password-hint confirm-password-error"
+                     {% if form.confirm_password.errors %}aria-invalid="true"{% endif %}
                      minlength="8" required>
               <button class="password-toggle" type="button"
                       data-password-toggle="register-confirm-password"
                       aria-label="Show confirm password">Show</button>
             </div>
-            {% for error in form.confirm_password.errors %}
-              <p class="field-error">{{ error }}</p>
-            {% endfor %}
+            <p class="field-hint" id="confirm-password-hint">Re-enter the exact same password above.</p>
+            <p class="field-error" id="confirm-password-error" role="alert">{% if form.confirm_password.errors %}{{ form.confirm_password.errors.0 }}{% endif %}</p>
           </div>
 
           <div class="authorisation field-full"
                id="authorisation-field" hidden>
             <label>
               <input id="business-authorized" name="authorized"
-                     type="checkbox" disabled>
+                     type="checkbox"
+                     {% if form.authorized.value %}checked{% endif %}
+                     aria-describedby="authorized-error"
+                     disabled>
               <span>
                 I confirm that I am authorised to create the Buyer Admin
                 account for this organisation.
               </span>
             </label>
-            {% for error in form.authorized.errors %}
-              <p class="field-error">{{ error }}</p>
-            {% endfor %}
+            <p class="field-error" id="authorized-error" role="alert">{% if form.authorized.errors %}{{ form.authorized.errors.0 }}{% endif %}</p>
           </div>
 
         </div>
 
         <button class="button button-green auth-submit"
                 type="submit" id="register-submit">
-          <span id="register-submit-label">Create individual account</span>
-          <span class="submit-arrow" aria-hidden="true">→</span>
+          <span id="register-submit-label">Create Seller account</span>
+          <span class="submit-arrow" aria-hidden="true">&rarr;</span>
         </button>
       </form>
 
@@ -216,11 +240,33 @@
       </p>
 
       <a class="auth-back" href="{% url 'home' %}">
-        ← Back to home
+        &larr; Back to home
       </a>
 
     </div>
+    <p class="auth-footnote">Bin2Buyer &middot; Circular material marketplace</p>
   </section>
+
+  <aside class="auth-brand-panel">
+    <div class="auth-pattern" aria-hidden="true"></div>
+    <div class="auth-panel-top">
+      <span class="panel-mark">&#8635;</span>
+      <span>WASTE COLLECTED. VALUE CONNECTED.</span>
+    </div>
+    <div class="auth-panel-copy">
+      <p class="panel-eyebrow">BUILT FOR SELLERS &amp; BUYERS</p>
+      <h2>Simple onboarding for households and responsible businesses.</h2>
+      <p>Sellers schedule pickups with verified doorstep weighing. Registered businesses source sorted materials with clear documentation.</p>
+      <div class="panel-trust">
+        <span>&#10003; Transparent pricing</span>
+        <span>&#10003; Role-based accounts</span>
+      </div>
+    </div>
+    <div class="panel-footer">
+      <span>BIN2BUYER / INDIA</span>
+      <span>02 &mdash; 02</span>
+    </div>
+  </aside>
 </main>
 {% endblock %}
 

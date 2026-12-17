@@ -50,10 +50,19 @@
   .b2-links a.is-active::after{
     content:"";position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:var(--accent);
   }
-  .b2-actions{display:flex;align-items:center;gap:22px;font-size:14px;font-weight:700;flex-shrink:0}
+  .b2-actions{display:flex;align-items:center;gap:18px;font-size:14px;font-weight:700;flex-shrink:0}
   .b2-login{color:#253b59}
   .b2-login:hover{color:var(--green)}
+  .b2-greeting{color:#465975;font-weight:600;white-space:nowrap}
+  .b2-actions form{margin:0}
   .b2-actions .b2-button{min-height:44px;padding:0 20px}
+  .b2-alerts{background:#f4f9f6;padding-top:16px}
+  .b2-alert{
+    margin:0;padding:13px 16px;border-radius:12px;border:1px solid #b7dfc9;background:#eef8f1;
+    color:#0b5a3c;font-size:14px;font-weight:600;
+  }
+  .b2-alert + .b2-alert{margin-top:8px}
+  .b2-alert.is-error{border-color:#efc4bf;background:#fff4f3;color:#9e2d24}
   .b2-menu{
     display:none;width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:#fff;color:var(--green);
     cursor:pointer;place-items:center;flex-shrink:0;
@@ -69,8 +78,10 @@
   .b2-mobile-panel nav{display:flex;flex-direction:column;padding:10px 0 16px;gap:2px}
   .b2-mobile-panel a{padding:13px 14px;border-radius:12px;font-size:15px;font-weight:600;color:#253b59}
   .b2-mobile-panel a:hover,.b2-mobile-panel a.is-active{background:var(--soft-2);color:var(--green)}
-  .b2-mobile-panel .b2-mobile-cta{margin-top:8px;flex-direction:row}
-  .b2-mobile-panel .b2-mobile-cta .b2-button{flex:1}
+  .b2-mobile-panel .b2-mobile-cta{margin-top:8px;padding-top:10px;border-top:1px solid #edf1f5;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+  .b2-mobile-panel .b2-mobile-cta .b2-greeting{width:100%;padding:4px 6px;font-size:13.5px}
+  .b2-mobile-panel .b2-mobile-cta form{flex:1;margin:0;display:flex}
+  .b2-mobile-panel .b2-mobile-cta .b2-button{flex:1;width:100%}
 
   /* ---------- Hero ---------- */
   .b2-hero{
@@ -344,7 +355,7 @@
     .b2-links{display:none}
     .b2-menu{display:grid}
     .b2-actions{gap:14px}
-    .b2-actions .b2-login{display:none}
+    .b2-actions .b2-login,.b2-actions .b2-greeting{display:none}
     .b2-actions .b2-button{min-height:42px;padding:0 16px;font-size:13.5px}
     .b2-brand{font-size:19px}
     .b2-brand img{width:38px;height:38px}

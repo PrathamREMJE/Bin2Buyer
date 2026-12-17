@@ -2,50 +2,64 @@ from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
-from django.shortcuts import render, redirect
-from django.views.decorators.http import require_POST, require_http_methods
+from django.http import HttpResponseForbidden
+from django.shortcuts import redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_http_methods, require_POST
 
-from accounts.forms import RegistrationForm, LoginForm
+from accounts.forms import LoginForm, RegistrationForm
 from accounts.models import User
 from organizations.models import BuyerOrganization
+
+
+def _get_dashboard_route_for_user(user):
+    if user.role == "SELLER":
+        return "seller-dashboard"
+    if user.role in ("BUYER_ADMIN", "BUYER_MANAGER"):
+        return "buyer-dashboard"
+    return "home"
+
+
+def _is_safe_public_next_url(request, next_url):
+    if not next_url:
+        return False
+    if not url_has_allowed_host_and_scheme(
+        url=next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return False
+    # Never redirect public users into the admin prefix
+    if next_url == "/admin" or next_url.startswith("/admin/"):
+        return False
+    return True
 
 
 @require_http_methods(["GET", "POST"])
 def register_view(request):
 
     if request.user.is_authenticated:
-        return redirect("home")
+        return redirect(_get_dashboard_route_for_user(request.user))
 
     if request.method == "POST":
-
         form = RegistrationForm(request.POST)
 
         if form.is_valid():
-
             data = form.cleaned_data
-
-            full_name = (
-                data["first_name"].strip()
-                + " "
-                + data["last_name"].strip()
-            )
-
+            full_name = f"{data['first_name']} {data['last_name']}".strip()
             account_type = data["account_type"]
 
             try:
-
                 with transaction.atomic():
-
                     organization = None
 
                     if account_type == "business":
-
                         organization = BuyerOrganization.objects.create(
-                            company_name=data["organisation_name"].strip(),
+                            company_name=data["organisation_name"],
                             company_email=data["email"],
                             company_phone=data["phone"],
-                            company_address=data["company_address"].strip(),
-                            business_type=data["business_type"].strip()
+                            company_address=data["company_address"],
+                            business_type=data["business_type"],
                         )
 
                     role = (
@@ -60,46 +74,42 @@ def register_view(request):
                         password=data["password"],
                         phone=data["phone"],
                         role=role,
-                        organization=organization
+                        organization=organization,
                     )
 
                 login(
                     request,
                     user,
-                    backend="django.contrib.auth.backends.ModelBackend"
+                    backend="django.contrib.auth.backends.ModelBackend",
                 )
 
                 messages.success(
                     request,
-                    "Your Bin2Buyer account has been created successfully."
+                    "Your Bin2Buyer account has been created successfully.",
                 )
 
-                return redirect("home")
+                return redirect(_get_dashboard_route_for_user(user))
 
             except IntegrityError:
-
-                messages.error(
-                    request,
-                    "An account with these details could not be created. Please try again."
+                form.add_error(
+                    None,
+                    "We could not create your account with these details. Please check your entries and try again.",
                 )
-
         else:
-
             messages.error(
                 request,
-                "Please correct the errors in the registration form."
+                "Please review the highlighted fields below and try again.",
             )
-
     else:
-
-        form = RegistrationForm()
+        initial_type = request.GET.get("type", "individual")
+        if initial_type not in ("individual", "business"):
+            initial_type = "individual"
+        form = RegistrationForm(initial={"account_type": initial_type})
 
     return render(
         request,
         "auth/register.html",
-        {
-            "form": form
-        }
+        {"form": form},
     )
 
 
@@ -107,54 +117,63 @@ def register_view(request):
 def login_view(request):
 
     if request.user.is_authenticated:
-        return redirect("home")
+        return redirect(_get_dashboard_route_for_user(request.user))
 
-    form = LoginForm(request.POST or None)
+    next_url = request.POST.get("next") or request.GET.get("next", "")
 
-    if request.method == "POST" and form.is_valid():
+    if request.method == "POST":
+        form = LoginForm(request.POST)
 
-        email = form.cleaned_data["email"].strip().lower()
-        password = form.cleaned_data["password"]
+        if form.is_valid():
+            email = form.cleaned_data["email"].strip().lower()
+            password = form.cleaned_data["password"]
 
-        user = authenticate(
-            request,
-            username=email,
-            password=password
-        )
+            candidate = User.objects.filter(email__iexact=email).first()
 
-        if user is not None:
+            if candidate is not None and candidate.check_password(password):
+                if candidate.status != "ACTIVE":
+                    form.add_error(
+                        None,
+                        "Your account is inactive. Please contact support for assistance.",
+                    )
+                    return render(
+                        request,
+                        "auth/login.html",
+                        {"form": form, "next": next_url},
+                    )
 
-            if user.status != "ACTIVE":
+                if candidate.is_staff or candidate.role == "ADMIN":
+                    form.add_error(None, "Invalid email or password.")
+                    return render(
+                        request,
+                        "auth/login.html",
+                        {"form": form, "next": next_url},
+                    )
 
-                messages.error(
-                    request,
-                    "Your account is inactive. Please contact the administrator."
-                )
-
-                return render(
-                    request,
-                    "auth/login.html",
-                    {"form": form}
-                )
-
-            login(request, user)
-
-            messages.success(
+            user = authenticate(
                 request,
-                f"Welcome back, {user.name}!"
+                username=email,
+                password=password,
             )
 
-            return redirect("home")
+            if user is not None and not (user.is_staff or user.role == "ADMIN"):
+                login(request, user)
+                messages.success(
+                    request,
+                    f"Welcome back, {user.name}!",
+                )
+                if _is_safe_public_next_url(request, next_url):
+                    return redirect(next_url)
+                return redirect(_get_dashboard_route_for_user(user))
 
-        messages.error(
-            request,
-            "Invalid email or password."
-        )
+            form.add_error(None, "Invalid email or password.")
+    else:
+        form = LoginForm()
 
     return render(
         request,
         "auth/login.html",
-        {"form": form}
+        {"form": form, "next": next_url},
     )
 
 
@@ -166,7 +185,27 @@ def logout_view(request):
 
     messages.success(
         request,
-        "You have been logged out successfully."
+        "You have been logged out successfully.",
     )
 
     return redirect("home")
+
+
+@login_required
+def seller_dashboard_view(request):
+    if request.user.is_staff or request.user.role != "SELLER":
+        return HttpResponseForbidden("You do not have access to the Seller Dashboard.")
+
+    return render(request, "seller/dashboard.html")
+
+
+@login_required
+def buyer_dashboard_view(request):
+    if request.user.is_staff or request.user.role not in ("BUYER_ADMIN", "BUYER_MANAGER"):
+        return HttpResponseForbidden("You do not have access to the Buyer Dashboard.")
+
+    return render(
+        request,
+        "buyer/dashboard.html",
+        {"organization": request.user.organization},
+    )
