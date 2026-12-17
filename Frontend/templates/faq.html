@@ -2,14 +2,161 @@
 {% load static %}
 {% block title %}Frequently Asked Questions | Bin2Buyer{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/faq.css' %}">{% endblock %}
-{% block content %}<div class="info-page"><header class="ip-nav"><div class="ip-wrap ip-nav-inner"><a class="ip-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span></a><nav class="ip-links" aria-label="Main navigation"><a href="{% url 'home' %}#home">Home</a><a href="{% url 'about-us' %}">About</a><a href="{% url 'materials' %}">Materials</a><a href="{% url 'how-it-works' %}">How it works</a><a class="current" href="{% url 'faq' %}" aria-current="page">FAQ</a><a href="{% url 'contact' %}">Contact</a></nav><div class="ip-actions"><a href="{% url 'login' %}">Log in</a><a class="ip-cta" href="{% url 'register' %}">Get started</a></div><details class="ip-mobile"><summary aria-label="Open navigation">Menu</summary><nav aria-label="Mobile navigation"><a href="{% url 'home' %}#home">Home</a><a href="{% url 'about-us' %}">About</a><a href="{% url 'materials' %}">Materials</a><a href="{% url 'how-it-works' %}">How it works</a><a href="{% url 'faq' %}">FAQ</a><a href="{% url 'contact' %}">Contact</a><a href="{% url 'login' %}">Log in</a><a href="{% url 'register' %}">Get started</a></nav></details></div></header>
-<main><section class="ip-hero"><div class="ip-wrap"><span class="ip-eyebrow">Help and answers</span><h1>Frequently asked questions</h1><p>Find quick answers about selling recyclable materials, buying for your business, and getting started with Bin2Buyer.</p></div></section><section class="ip-content"><div class="ip-wrap ip-faq" aria-label="Frequently asked questions">
-<article class="ip-item"><h2 style="margin:0"><button class="ip-question" id="q1" aria-expanded="true" aria-controls="a1" type="button"><span>What materials can I sell through Bin2Buyer?</span><span aria-hidden="true">+</span></button></h2><div class="ip-answer" id="a1" role="region" aria-labelledby="q1"><p>Available material categories are shown in our <a href="{% url 'materials' %}">materials catalogue</a>. Check the catalogue for current categories and details, since accepted materials may vary.</p></div></article>
-<article class="ip-item"><h2 style="margin:0"><button class="ip-question" id="q2" aria-expanded="false" aria-controls="a2" type="button"><span>How do I get started as a seller?</span><span aria-hidden="true">+</span></button></h2><div class="ip-answer" id="a2" role="region" aria-labelledby="q2" hidden><p><a href="{% url 'register' %}">Create an account</a>, choose the seller option, and provide the requested details. You can then share information about the recyclable materials you have available.</p></div></article>
-<article class="ip-item"><h2 style="margin:0"><button class="ip-question" id="q3" aria-expanded="false" aria-controls="a3" type="button"><span>How can a business find materials?</span><span aria-hidden="true">+</span></button></h2><div class="ip-answer" id="a3" role="region" aria-labelledby="q3" hidden><p>Businesses can browse the <a href="{% url 'materials' %}">materials catalogue</a> and create an account to connect with sellers about suitable listings.</p></div></article>
-<article class="ip-item"><h2 style="margin:0"><button class="ip-question" id="q4" aria-expanded="false" aria-controls="a4" type="button"><span>How are pickup details and pricing confirmed?</span><span aria-hidden="true">+</span></button></h2><div class="ip-answer" id="a4" role="region" aria-labelledby="q4" hidden><p>Confirm the material, quantity, location, and applicable rate with the other party before arranging a transaction. Final weight and material condition can affect the amount paid.</p></div></article>
-<article class="ip-item"><h2 style="margin:0"><button class="ip-question" id="q5" aria-expanded="false" aria-controls="a5" type="button"><span>Who can I contact if I need help?</span><span aria-hidden="true">+</span></button></h2><div class="ip-answer" id="a5" role="region" aria-labelledby="q5" hidden><p>Send your question to <a href="mailto:hello@bin2buyer.in">hello@bin2buyer.in</a> and include enough detail for the team to help.</p></div></article>
-</div></section></main><footer class="ip-footer"><div class="ip-wrap ip-footer-inner"><span>Â© {% now "Y" %} Bin2Buyer Â· Waste collected. Value connected.</span><span><a href="{% url 'home' %}">Home</a> Â· <a href="{% url 'how-it-works' %}">How it works</a> Â· <a href="{% url 'contact' %}">Contact</a></span></div></footer></div>
-{% endblock %}{% block extra_js %}<script>
-document.querySelectorAll('.ip-question').forEach(function(button){button.addEventListener('click',function(){var expanded=button.getAttribute('aria-expanded')==='true';var panel=document.getElementById(button.getAttribute('aria-controls'));button.setAttribute('aria-expanded',String(!expanded));panel.hidden=expanded;});});
-</script>{% endblock %}
+{% block content %}
+<div class="info-page">
+  <header class="ip-nav">
+    <div class="ip-wrap ip-nav-inner">
+      <a class="ip-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home">
+        <img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span>
+      </a>
+      <nav class="ip-links" aria-label="Main navigation">
+        <a href="{% url 'home' %}">Home</a>
+        <a href="{% url 'about-us' %}">About</a>
+        <a href="{% url 'how-it-works' %}">How It Works</a>
+        <a href="{% url 'materials' %}">Materials</a>
+        <a class="current" href="{% url 'faq' %}" aria-current="page">FAQ</a>
+        <a href="{% url 'contact' %}">Contact</a>
+      </nav>
+      <div class="ip-actions">
+        {% if request.user.is_authenticated %}
+          {% if request.user.role == 'SELLER' %}
+            <a href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
+          {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+            <a href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
+          {% endif %}
+          <span class="ip-greeting">Hi, {{ request.user.name }}</span>
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button class="ip-cta" type="submit">Log out</button>
+          </form>
+        {% else %}
+          <a href="{% url 'login' %}">Log in</a>
+          <a class="ip-cta" href="{% url 'register' %}">Sign up</a>
+        {% endif %}
+      </div>
+      <details class="ip-mobile">
+        <summary aria-label="Open navigation">Menu</summary>
+        <nav aria-label="Mobile navigation">
+          <a href="{% url 'home' %}">Home</a>
+          <a href="{% url 'about-us' %}">About</a>
+          <a href="{% url 'how-it-works' %}">How It Works</a>
+          <a href="{% url 'materials' %}">Materials</a>
+          <a class="current" href="{% url 'faq' %}" aria-current="page">FAQ</a>
+          <a href="{% url 'contact' %}">Contact</a>
+          {% if request.user.is_authenticated %}
+            <span class="ip-greeting">Hi, {{ request.user.name }}</span>
+            {% if request.user.role == 'SELLER' %}
+              <a href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
+            {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+              <a href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
+            {% endif %}
+            <form method="post" action="{% url 'logout' %}">
+              {% csrf_token %}
+              <button class="ip-cta" type="submit">Log out</button>
+            </form>
+          {% else %}
+            <a href="{% url 'login' %}">Log in</a>
+            <a class="ip-cta" href="{% url 'register' %}">Sign up</a>
+          {% endif %}
+        </nav>
+      </details>
+    </div>
+  </header>
+
+  <main>
+    <section class="ip-hero">
+      <div class="ip-wrap">
+        <span class="ip-eyebrow">Help and answers</span>
+        <h1>Frequently asked questions</h1>
+        <p>Find clear answers about selling recyclable materials, registering a business buyer account, and how pricing and verification work on Bin2Buyer.</p>
+      </div>
+    </section>
+
+    <section class="ip-content">
+      <div class="ip-wrap ip-faq" aria-label="Frequently asked questions">
+        <article class="ip-item is-open">
+          <h2>
+            <button class="ip-question" id="q1" aria-expanded="true" aria-controls="a1" type="button">
+              <span>What materials can I sell through Bin2Buyer?</span>
+              <span aria-hidden="true">+</span>
+            </button>
+          </h2>
+          <div class="ip-answer" id="a1" role="region" aria-labelledby="q1">
+            <p>We handle recyclable paper and cardboard, sorted plastics, metals, textiles, and small e-waste. Visit our <a href="{% url 'materials' %}">materials catalogue</a> to check accepted categories, preparation tips, and indicative per-kilogram rates.</p>
+          </div>
+        </article>
+
+        <article class="ip-item">
+          <h2>
+            <button class="ip-question" id="q2" aria-expanded="false" aria-controls="a2" type="button">
+              <span>How do I get started as an individual Seller?</span>
+              <span aria-hidden="true">+</span>
+            </button>
+          </h2>
+          <div class="ip-answer" id="a2" role="region" aria-labelledby="q2" hidden>
+            <p><a href="{% url 'register' %}?type=individual">Create a Seller account</a> using your name, email address, and 10-digit mobile number. Once registered, you can access your Seller Dashboard and review pickup guidelines.</p>
+          </div>
+        </article>
+
+        <article class="ip-item">
+          <h2>
+            <button class="ip-question" id="q3" aria-expanded="false" aria-controls="a3" type="button">
+              <span>How do businesses register to buy materials?</span>
+              <span aria-hidden="true">+</span>
+            </button>
+          </h2>
+          <div class="ip-answer" id="a3" role="region" aria-labelledby="q3" hidden>
+            <p>Select the <strong>Buyer (Business)</strong> tab on the <a href="{% url 'register' %}?type=business">registration page</a> and provide your organisation name, business type, and delivery address. You can also preview categories in the <a href="{% url 'materials' %}">materials catalogue</a>.</p>
+          </div>
+        </article>
+
+        <article class="ip-item">
+          <h2>
+            <button class="ip-question" id="q4" aria-expanded="false" aria-controls="a4" type="button">
+              <span>How are final weight and pricing confirmed?</span>
+              <span aria-hidden="true">+</span>
+            </button>
+          </h2>
+          <div class="ip-answer" id="a4" role="region" aria-labelledby="q4" hidden>
+            <p>Per-kilogram rates shown on the website are indicative. During collection, our driver inspects material cleanliness, assigns a quality grade (A, B, or C), and weighs the batch on-site so you see the exact final amount before approving collection.</p>
+          </div>
+        </article>
+
+        <article class="ip-item">
+          <h2>
+            <button class="ip-question" id="q5" aria-expanded="false" aria-controls="a5" type="button">
+              <span>Who can I contact if I need help with my account?</span>
+              <span aria-hidden="true">+</span>
+            </button>
+          </h2>
+          <div class="ip-answer" id="a5" role="region" aria-labelledby="q5" hidden>
+            <p>Use our <a href="{% url 'contact' %}">contact page</a> or email <a href="mailto:hello@bin2buyer.in">hello@bin2buyer.in</a> with your registered email address and a brief description of your question.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="ip-footer">
+    <div class="ip-wrap ip-footer-inner">
+      <span>&copy; {% now "Y" %} Bin2Buyer &middot; Waste collected. Value connected.</span>
+      <span><a href="{% url 'home' %}">Home</a> &middot; <a href="{% url 'how-it-works' %}">How it works</a> &middot; <a href="{% url 'contact' %}">Contact</a></span>
+    </div>
+  </footer>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll('.ip-question').forEach(function(button){
+  button.addEventListener('click',function(){
+    var item=button.closest('.ip-item');
+    var expanded=button.getAttribute('aria-expanded')==='true';
+    var panel=document.getElementById(button.getAttribute('aria-controls'));
+    button.setAttribute('aria-expanded',String(!expanded));
+    panel.hidden=expanded;
+    if(item)item.classList.toggle('is-open',!expanded);
+  });
+});
+</script>
+{% endblock %}

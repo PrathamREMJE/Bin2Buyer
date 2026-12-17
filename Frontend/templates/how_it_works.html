@@ -1,14 +1,157 @@
 {% extends 'base.html' %}
 {% load static %}
+
 {% block title %}How It Works | Bin2Buyer{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/pages/how-it-works.css' %}">
 {% endblock %}
+
 {% block content %}
 <div class="info-page">
-<header class="ip-nav"><div class="ip-wrap ip-nav-inner"><a class="ip-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span></a><nav class="ip-links" aria-label="Main navigation"><a href="{% url 'home' %}#home">Home</a><a href="{% url 'about-us' %}">About</a><a href="{% url 'materials' %}">Materials</a><a class="current" href="{% url 'how-it-works' %}" aria-current="page">How it works</a><a href="{% url 'faq' %}">FAQ</a><a href="{% url 'contact' %}">Contact</a></nav><div class="ip-actions"><a href="{% url 'login' %}">Log in</a><a class="ip-cta" href="{% url 'register' %}">Get started</a></div><details class="ip-mobile"><summary aria-label="Open navigation">Menu</summary><nav aria-label="Mobile navigation"><a href="{% url 'home' %}#home">Home</a><a href="{% url 'about-us' %}">About</a><a href="{% url 'materials' %}">Materials</a><a href="{% url 'how-it-works' %}">How it works</a><a href="{% url 'faq' %}">FAQ</a><a href="{% url 'contact' %}">Contact</a><a href="{% url 'login' %}">Log in</a><a href="{% url 'register' %}">Get started</a></nav></details></div></header>
-<main><section class="ip-hero"><div class="ip-wrap"><span class="ip-eyebrow">A simpler path from waste to value</span><h1>Good materials deserve a second life.</h1><p>Bin2Buyer helps sellers move recyclable materials and gives businesses a clearer way to source them. Hereâ€™s how each side gets started.</p></div></section>
-<section class="ip-section"><div class="ip-wrap"><div class="ip-heading"><span class="ip-eyebrow">Three clear steps</span><h2>From listing to next use</h2><p>Keep the process straightforward, with clear details at every stage.</p></div><div class="ip-steps"><article class="ip-card"><span class="ip-number">01</span><h3>Create your account</h3><p>Sign up as a seller or business and tell us a little about what you need. Your account gives you a place to manage your activity.</p></article><article class="ip-card"><span class="ip-number">02</span><h3>List or explore materials</h3><p>Sellers share material details and availability. Buyers browse the catalogue to find materials that suit their requirements.</p></article><article class="ip-card"><span class="ip-number">03</span><h3>Coordinate the next step</h3><p>Connect through the platform, confirm the details, and arrange collection or delivery so materials can move on to useful work.</p></article></div></div></section>
-<section class="ip-section" style="padding-top:0"><div class="ip-wrap ip-band"><div><h2>Ready to get started?</h2><p>Join Bin2Buyer and take the next step for your materials or your business.</p></div><a class="ip-cta" href="{% url 'register' %}">Create an account â†’</a></div></section></main>
-<footer class="ip-footer"><div class="ip-wrap ip-footer-inner"><span>Â© {% now "Y" %} Bin2Buyer Â· Waste collected. Value connected.</span><span><a href="{% url 'home' %}">Home</a> Â· <a href="{% url 'faq' %}">FAQ</a> Â· <a href="{% url 'contact' %}">Contact</a></span></div></footer></div>
+  <header class="ip-nav">
+    <div class="ip-wrap ip-nav-inner">
+      <a class="ip-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home">
+        <img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span>
+      </a>
+      <nav class="ip-links" aria-label="Main navigation">
+        <a href="{% url 'home' %}">Home</a>
+        <a href="{% url 'about-us' %}">About</a>
+        <a class="current" href="{% url 'how-it-works' %}" aria-current="page">How It Works</a>
+        <a href="{% url 'materials' %}">Materials</a>
+        <a href="{% url 'faq' %}">FAQ</a>
+        <a href="{% url 'contact' %}">Contact</a>
+      </nav>
+      <div class="ip-actions">
+        {% if request.user.is_authenticated %}
+          {% if request.user.role == 'SELLER' %}
+            <a href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
+          {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+            <a href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
+          {% endif %}
+          <span class="ip-greeting">Hi, {{ request.user.name }}</span>
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button class="ip-cta" type="submit">Log out</button>
+          </form>
+        {% else %}
+          <a href="{% url 'login' %}">Log in</a>
+          <a class="ip-cta" href="{% url 'register' %}">Sign up</a>
+        {% endif %}
+      </div>
+      <details class="ip-mobile">
+        <summary aria-label="Open navigation">Menu</summary>
+        <nav aria-label="Mobile navigation">
+          <a href="{% url 'home' %}">Home</a>
+          <a href="{% url 'about-us' %}">About</a>
+          <a class="current" href="{% url 'how-it-works' %}" aria-current="page">How It Works</a>
+          <a href="{% url 'materials' %}">Materials</a>
+          <a href="{% url 'faq' %}">FAQ</a>
+          <a href="{% url 'contact' %}">Contact</a>
+          {% if request.user.is_authenticated %}
+            <span class="ip-greeting">Hi, {{ request.user.name }}</span>
+            {% if request.user.role == 'SELLER' %}
+              <a href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
+            {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+              <a href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
+            {% endif %}
+            <form method="post" action="{% url 'logout' %}">
+              {% csrf_token %}
+              <button class="ip-cta" type="submit">Log out</button>
+            </form>
+          {% else %}
+            <a href="{% url 'login' %}">Log in</a>
+            <a class="ip-cta" href="{% url 'register' %}">Sign up</a>
+          {% endif %}
+        </nav>
+      </details>
+    </div>
+  </header>
+
+  <main>
+    <section class="ip-hero">
+      <div class="ip-wrap">
+        <span class="ip-eyebrow">A simpler path from waste to value</span>
+        <h1>Good materials deserve a second life.</h1>
+        <p>Bin2Buyer connects people who want to sell recyclable waste with businesses looking for verified raw materials. Here is how each workflow works in plain steps.</p>
+      </div>
+    </section>
+
+    <section class="ip-section" id="seller-workflow">
+      <div class="ip-wrap">
+        <div class="ip-heading">
+          <span class="ip-eyebrow">For Individual Sellers</span>
+          <h2>Selling recyclables from your doorstep</h2>
+          <p>Turn sorted household or office paper, plastic, metal, textile, or e-waste into transparent earnings.</p>
+        </div>
+        <div class="ip-steps">
+          <article class="ip-card">
+            <span class="ip-number">01</span>
+            <h3>Create a Seller account</h3>
+            <p>Sign up as an Individual Seller with your name, email, and 10-digit mobile number. You can check indicative rates in the Materials catalogue anytime.</p>
+          </article>
+          <article class="ip-card">
+            <span class="ip-number">02</span>
+            <h3>Doorstep inspection &amp; weighing</h3>
+            <p>Share your material category, estimated weight, and preferred pickup slot. Our collection driver inspects quality (Grade A/B/C) and weighs the load at your location.</p>
+          </article>
+          <article class="ip-card">
+            <span class="ip-number">03</span>
+            <h3>Approve offer &amp; get paid</h3>
+            <p>Review the verified weight and final amount before collection. Once accepted, receive a receipt and transparent payment via UPI or cash.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="ip-section ip-section-alt" id="buyer-workflow">
+      <div class="ip-wrap">
+        <div class="ip-heading">
+          <span class="ip-eyebrow">For Business Buyers</span>
+          <h2>Sourcing verified materials for your business</h2>
+          <p>A dependable supply chain for recyclers, manufacturers, and packaging businesses.</p>
+        </div>
+        <div class="ip-steps">
+          <article class="ip-card">
+            <span class="ip-number">01</span>
+            <h3>Register your organisation</h3>
+            <p>Create a Business Buyer account with your company name, business type, and delivery address so your organisation profile is ready.</p>
+          </article>
+          <article class="ip-card">
+            <span class="ip-number">02</span>
+            <h3>Review categories &amp; place requests</h3>
+            <p>Explore available material categories by quality grade and selling rate, then confirm the quantity and delivery location your facility requires.</p>
+          </article>
+          <article class="ip-card">
+            <span class="ip-number">03</span>
+            <h3>Inspect delivery &amp; settle invoice</h3>
+            <p>Verify the delivered material batch upon arrival, confirm acceptance, and complete payment via UPI or bank transfer with clear invoice records.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="ip-section" style="padding-top:24px">
+      <div class="ip-wrap ip-band">
+        <div>
+          <h2>Ready to get started?</h2>
+          <p>Join Bin2Buyer as a Seller or Business Buyer, or explore accepted material rates first.</p>
+        </div>
+        {% if request.user.is_authenticated and request.user.role == 'SELLER' %}
+          <a class="ip-cta" href="{% url 'seller-dashboard' %}">Go to Seller Dashboard &rarr;</a>
+        {% elif request.user.is_authenticated and request.user.role == 'BUYER_ADMIN' or request.user.is_authenticated and request.user.role == 'BUYER_MANAGER' %}
+          <a class="ip-cta" href="{% url 'buyer-dashboard' %}">Go to Buyer Dashboard &rarr;</a>
+        {% else %}
+          <a class="ip-cta" href="{% url 'register' %}">Create an account &rarr;</a>
+        {% endif %}
+      </div>
+    </section>
+  </main>
+
+  <footer class="ip-footer">
+    <div class="ip-wrap ip-footer-inner">
+      <span>&copy; {% now "Y" %} Bin2Buyer &middot; Waste collected. Value connected.</span>
+      <span><a href="{% url 'home' %}">Home</a> &middot; <a href="{% url 'materials' %}">Materials</a> &middot; <a href="{% url 'faq' %}">FAQ</a> &middot; <a href="{% url 'contact' %}">Contact</a></span>
+    </div>
+  </footer>
+</div>
 {% endblock %}

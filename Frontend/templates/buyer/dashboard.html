@@ -1,0 +1,178 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Buyer Dashboard | Bin2Buyer{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="dash-page">
+  <header class="dash-nav">
+    <div class="dash-wrap dash-nav-inner">
+      <a class="dash-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home">
+        <img src="{% static 'images/bin2buyer-logo.webp' %}" alt="">
+        <span>Bin<em>2</em>Buyer</span>
+      </a>
+
+      <nav class="dash-links" aria-label="Primary">
+        <a href="{% url 'home' %}">Home</a>
+        <a href="{% url 'about-us' %}">About</a>
+        <a href="{% url 'how-it-works' %}">How It Works</a>
+        <a href="{% url 'materials' %}">Materials</a>
+        <a href="{% url 'contact' %}">Contact</a>
+        <a href="{% url 'buyer-dashboard' %}" aria-current="page">Buyer Dashboard</a>
+      </nav>
+
+      <div class="dash-actions">
+        <span class="dash-greeting">Hi, {{ request.user.name }}</span>
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button class="dash-logout-btn" type="submit">Log out</button>
+        </form>
+        <button class="dash-menu-btn" id="menu-button" type="button" aria-label="Open navigation menu" aria-controls="mobile-menu" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="dash-mobile-panel" id="mobile-menu" hidden>
+      <nav aria-label="Mobile">
+        <a href="{% url 'home' %}">Home</a>
+        <a href="{% url 'about-us' %}">About</a>
+        <a href="{% url 'how-it-works' %}">How It Works</a>
+        <a href="{% url 'materials' %}">Materials</a>
+        <a href="{% url 'contact' %}">Contact</a>
+        <a href="{% url 'buyer-dashboard' %}" aria-current="page">Buyer Dashboard</a>
+      </nav>
+      <div class="dash-mobile-actions">
+        <span class="dash-greeting">Hi, {{ request.user.name }}</span>
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button class="dash-logout-btn" type="submit">Log out</button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <main class="dash-main">
+    <div class="dash-wrap">
+      {% if messages %}
+        <div class="dash-alerts" role="status" aria-live="polite">
+          {% for message in messages %}
+            <div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <section class="dash-hero">
+        <div>
+          <p class="dash-eyebrow">Buyer Account</p>
+          <h1>Welcome, {{ request.user.name }}</h1>
+          <p>Manage your business buyer profile and review your registered organisation details. Use the material catalogue to explore recyclable material categories.</p>
+        </div>
+        <span class="dash-badge">Role: {{ request.user.get_role_display }}</span>
+      </section>
+
+      <div class="dash-grid">
+        <section class="dash-card" aria-labelledby="buyer-profile-heading">
+          <h2 id="buyer-profile-heading">Account Information</h2>
+          <p class="dash-card-sub">Authorised representative profile for your buyer account.</p>
+          <dl class="dash-dl">
+            <div class="dash-dl-row">
+              <dt>Full name</dt>
+              <dd>{{ request.user.name }}</dd>
+            </div>
+            <div class="dash-dl-row">
+              <dt>Email address</dt>
+              <dd>{{ request.user.email }}</dd>
+            </div>
+            <div class="dash-dl-row">
+              <dt>Mobile number</dt>
+              <dd>+91 {{ request.user.phone }}</dd>
+            </div>
+            <div class="dash-dl-row">
+              <dt>Role</dt>
+              <dd>{{ request.user.get_role_display }}</dd>
+            </div>
+            <div class="dash-dl-row">
+              <dt>Account status</dt>
+              <dd><span class="dash-status-pill">{{ request.user.get_status_display }}</span></dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="dash-card" aria-labelledby="buyer-org-heading">
+          <h2 id="buyer-org-heading">Organisation Information</h2>
+          <p class="dash-card-sub">Business details linked to your Bin2Buyer Buyer account.</p>
+          {% if organization %}
+            <dl class="dash-dl">
+              <div class="dash-dl-row">
+                <dt>Organisation name</dt>
+                <dd>{{ organization.company_name }}</dd>
+              </div>
+              <div class="dash-dl-row">
+                <dt>Business type</dt>
+                <dd>{{ organization.business_type }}</dd>
+              </div>
+              <div class="dash-dl-row">
+                <dt>Company email</dt>
+                <dd>{{ organization.company_email }}</dd>
+              </div>
+              <div class="dash-dl-row">
+                <dt>Company phone</dt>
+                <dd>+91 {{ organization.company_phone }}</dd>
+              </div>
+              <div class="dash-dl-row">
+                <dt>Registered address</dt>
+                <dd>{{ organization.company_address }}</dd>
+              </div>
+              <div class="dash-dl-row">
+                <dt>Organisation status</dt>
+                <dd><span class="dash-status-pill">{{ organization.status }}</span></dd>
+              </div>
+            </dl>
+          {% else %}
+            <p class="dash-card-sub">No organisation is currently linked to this account. Please contact support for assistance.</p>
+          {% endif %}
+        </section>
+      </div>
+
+      <section class="dash-card" style="margin-top: 20px;" aria-labelledby="buyer-resources-heading">
+        <h2 id="buyer-resources-heading">Quick Links</h2>
+        <p class="dash-card-sub">Review material categories, sourcing workflow, or contact our team.</p>
+        <div class="dash-links-grid">
+          <a class="dash-action-link" href="{% url 'materials' %}">
+            <div>
+              <strong>Explore Material Catalogue</strong>
+              <span>View accepted recyclable categories and indicative market pricing</span>
+            </div>
+            <span class="dash-action-arrow" aria-hidden="true">&rarr;</span>
+          </a>
+          <a class="dash-action-link" href="{% url 'how-it-works' %}">
+            <div>
+              <strong>Buyer Sourcing Workflow</strong>
+              <span>See how verification, order approval, and delivery work</span>
+            </div>
+            <span class="dash-action-arrow" aria-hidden="true">&rarr;</span>
+          </a>
+          <a class="dash-action-link" href="{% url 'contact' %}">
+            <div>
+              <strong>Contact Bin2Buyer Support</strong>
+              <span>Questions about your organisation profile or material sourcing</span>
+            </div>
+            <span class="dash-action-arrow" aria-hidden="true">&rarr;</span>
+          </a>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="dash-footer">
+    <div class="dash-wrap dash-footer-inner">
+      <span>&copy; {% now "Y" %} Bin2Buyer. Waste collected. Value connected.</span>
+      <a href="{% url 'home' %}">Return to homepage</a>
+    </div>
+  </footer>
+</div>
+{% endblock %}

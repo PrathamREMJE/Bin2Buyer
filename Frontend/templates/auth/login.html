@@ -7,70 +7,113 @@
 {% block content %}
 <main class="auth-layout login-layout">
   <section class="auth-form-panel login-form-panel">
-    <a href="{% url 'home' %}" class="auth-brand" aria-label="Bin2Buyer home"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt="Bin2Buyer" class="brand-logo"></a>
+    <a href="{% url 'home' %}" class="auth-brand" aria-label="Bin2Buyer home">
+      <img src="{% static 'images/bin2buyer-logo.webp' %}" alt="Bin2Buyer" class="brand-logo">
+    </a>
+
     <div class="auth-content login-content">
-      <p class="eyebrow">WELCOME BACK</p><h1>Log in to your account</h1><p class="auth-intro">Manage pickups, orders and payments securely.</p>
-        {% if messages %}
-            {% for message in messages %}
-                <p class="form-message" role="status">{{ message }}</p>
-            {% endfor %}
+      <p class="eyebrow">WELCOME BACK</p>
+      <h1>Log in to your account</h1>
+      <p class="auth-intro">Sign in as a Seller or Buyer to manage your Bin2Buyer account.</p>
+
+      {% if messages %}
+        {% for message in messages %}
+          <p class="form-message {% if 'error' in message.tags %}is-error{% elif 'success' in message.tags %}is-success{% endif %}" role="status" aria-live="polite">{{ message }}</p>
+        {% endfor %}
+      {% endif %}
+
+      {% if form.non_field_errors %}
+        <div class="form-message is-error" role="alert">
+          {% for error in form.non_field_errors %}
+            <p>{{ error }}</p>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+      <form id="login-form" class="auth-form login-form" method="post" action="{% url 'login' %}" novalidate>
+        {% csrf_token %}
+        {% if next %}
+          <input type="hidden" name="next" value="{{ next }}">
         {% endif %}
-      <form class="auth-form login-form" method="post" action="{% url 'login' %}">
-          {% csrf_token %}
 
-          <div class="field">
-              <label for="login-email">Email address</label>
+        <div class="field">
+          <label for="login-email">Email address</label>
+          <input
+            id="login-email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            placeholder="you@example.com"
+            value="{{ form.email.value|default:'' }}"
+            aria-describedby="login-email-hint login-email-error"
+            {% if form.email.errors %}aria-invalid="true"{% endif %}
+            required
+          >
+          <p class="field-hint" id="login-email-hint">Enter the email address you used when registering.</p>
+          <p class="field-error" id="login-email-error" role="alert">{% if form.email.errors %}{{ form.email.errors.0 }}{% endif %}</p>
+        </div>
 
-              <input
-                  id="login-email"
-                  name="email"
-                  type="email"
-                  autocomplete="email"
-                  placeholder="you@example.com"
-                  value="{{ form.email.value|default:'' }}"
-                  required
-              >
-
-              {% if form.email.errors %}
-                  <p class="field-error">{{ form.email.errors.0 }}</p>
-              {% endif %}
+        <div class="field">
+          <div class="field-label-row">
+            <label for="login-password">Password</label>
           </div>
 
-          <div class="field">
-              <div class="field-label-row">
-                  <label for="login-password">Password</label>
-              </div>
-
-              <div class="password-wrap">
-                  <input
-                      id="login-password"
-                      name="password"
-                      type="password"
-                      autocomplete="current-password"
-                      placeholder="Enter your password"
-                      required
-                  >
-
-                  <button
-                      class="password-toggle"
-                      type="button"
-                      data-password-toggle="login-password"
-                      aria-label="Show password"
-                  >Show</button>
-              </div>
+          <div class="password-wrap">
+            <input
+              id="login-password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="Enter your password"
+              aria-describedby="login-password-error"
+              {% if form.password.errors %}aria-invalid="true"{% endif %}
+              required
+            >
+            <button
+              class="password-toggle"
+              type="button"
+              data-password-toggle="login-password"
+              aria-label="Show password"
+            >Show</button>
           </div>
+          <p class="field-error" id="login-password-error" role="alert">{% if form.password.errors %}{{ form.password.errors.0 }}{% endif %}</p>
+        </div>
 
-          <button class="button button-green auth-submit" type="submit">
-              Log in <span aria-hidden="true">→</span>
-          </button>
+        <button class="button button-green auth-submit" type="submit" id="login-submit">
+          <span id="login-submit-label">Log in</span>
+          <span class="submit-arrow" aria-hidden="true">&rarr;</span>
+        </button>
       </form>
 
-      <p class="auth-switch">New to Bin2Buyer? <a href="{% url 'register' %}">Create an account</a></p>
-      <a class="auth-back" href="{% url 'home' %}">â† Back to home</a>
+      <p class="auth-switch">
+        New to Bin2Buyer? <a href="{% url 'register' %}">Create an account</a>
+      </p>
+      <a class="auth-back" href="{% url 'home' %}">&larr; Back to home</a>
     </div>
-    <p class="auth-footnote">Bin2Buyer Â· A more considered material journey</p>
+
+    <p class="auth-footnote">Bin2Buyer &middot; A more considered material journey</p>
   </section>
-  <aside class="auth-brand-panel"><div class="auth-pattern" aria-hidden="true"></div><div class="auth-panel-top"><span class="panel-mark">â†»</span><span>WASTE COLLECTED. VALUE CONNECTED.</span></div><div class="auth-panel-copy"><p class="panel-eyebrow">A BETTER LOOP STARTS HERE</p><h2>A transparent, responsible supply chain for every kilogram we recover.</h2><p>From a doorstep collection to a business-ready material supply, keep every step moving with clarity.</p><div class="panel-trust"><span>âœ“ Verified collection</span><span>âœ“ Responsible recovery</span></div></div><div class="panel-footer"><span>BIN2BUYER / INDIA</span><span>01 â€” 02</span></div></aside>
+
+  <aside class="auth-brand-panel">
+    <div class="auth-pattern" aria-hidden="true"></div>
+    <div class="auth-panel-top">
+      <span class="panel-mark">&#8635;</span>
+      <span>WASTE COLLECTED. VALUE CONNECTED.</span>
+    </div>
+    <div class="auth-panel-copy">
+      <p class="panel-eyebrow">A BETTER LOOP STARTS HERE</p>
+      <h2>A transparent, responsible supply chain for every kilogram we recover.</h2>
+      <p>From a doorstep collection to a business-ready material supply, keep every step moving with clarity.</p>
+      <div class="panel-trust">
+        <span>&#10003; Verified collection</span>
+        <span>&#10003; Responsible recovery</span>
+      </div>
+    </div>
+    <div class="panel-footer">
+      <span>BIN2BUYER / INDIA</span>
+      <span>01 &mdash; 02</span>
+    </div>
+  </aside>
 </main>
 {% endblock %}
 {% block extra_js %}<script src="{% static 'js/auth.js' %}" defer></script>{% endblock %}

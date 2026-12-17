@@ -18,26 +18,30 @@
       </a>
       <nav class="b2-links" aria-label="Primary">
         <a href="#home" data-spy="home">Home</a>
-        <a href="{% url 'about-us' %}" data-spy="about">About Us</a>
-        <a href="{% url 'materials' %}" data-spy="materials">Materials</a>
-        <a href="{% url 'how-it-works' %}" data-spy="how-it-works">How It Works</a>
-        <a href="{% url 'faq' %}" data-spy="faq">FAQ</a>
-        <a href="{% url 'contact' %}" data-spy="contact">Contact</a>
+        <a href="{% url 'about-us' %}">About</a>
+        <a href="{% url 'how-it-works' %}">How It Works</a>
+        <a href="{% url 'materials' %}">Materials</a>
+        <a href="{% url 'faq' %}">FAQ</a>
+        <a href="{% url 'contact' %}">Contact</a>
       </nav>
 
       <div class="b2-actions">
 
         {% if request.user.is_authenticated %}
 
-          <span class="b2-login">
-            Hi, {{ request.user.name }}
-          </span>
-
-          {% if request.user.is_staff %}
-            <a class="b2-login" href="{% url 'admin:index' %}">
-              Admin Panel
+          {% if request.user.role == 'SELLER' %}
+            <a class="b2-login" href="{% url 'seller-dashboard' %}">
+              Seller Dashboard
+            </a>
+          {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+            <a class="b2-login" href="{% url 'buyer-dashboard' %}">
+              Buyer Dashboard
             </a>
           {% endif %}
+
+          <span class="b2-greeting">
+            Hi, {{ request.user.name }}
+          </span>
 
           <form method="post" action="{% url 'logout' %}">
             {% csrf_token %}
@@ -86,24 +90,29 @@
       <div class="b2-wrap">
         <nav aria-label="Mobile">
           <a href="#home" data-spy="home">Home</a>
-          <a href="{% url 'about-us' %}" data-spy="about">About Us</a>
-          <a href="{% url 'materials' %}" data-spy="materials">Materials</a>
-          <a href="{% url 'how-it-works' %}" data-spy="how-it-works">How It Works</a>
-          <a href="{% url 'faq' %}" data-spy="faq">FAQ</a>
-          <a href="{% url 'contact' %}" data-spy="contact">Contact</a>
+          <a href="{% url 'about-us' %}">About</a>
+          <a href="{% url 'how-it-works' %}">How It Works</a>
+          <a href="{% url 'materials' %}">Materials</a>
+          <a href="{% url 'faq' %}">FAQ</a>
+          <a href="{% url 'contact' %}">Contact</a>
 
           <div class="b2-mobile-cta">
 
             {% if request.user.is_authenticated %}
 
-              <span class="b2-login">
+              <span class="b2-greeting">
                 Hi, {{ request.user.name }}
               </span>
 
-              {% if request.user.is_staff %}
+              {% if request.user.role == 'SELLER' %}
                 <a class="b2-button b2-secondary"
-                   href="{% url 'admin:index' %}">
-                  Admin Panel
+                   href="{% url 'seller-dashboard' %}">
+                  Seller Dashboard
+                </a>
+              {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+                <a class="b2-button b2-secondary"
+                   href="{% url 'buyer-dashboard' %}">
+                  Buyer Dashboard
                 </a>
               {% endif %}
 
@@ -134,6 +143,16 @@
   </header>
 
   <main>
+    {% if messages %}
+      <div class="b2-alerts" role="status" aria-live="polite">
+        <div class="b2-wrap">
+          {% for message in messages %}
+            <p class="b2-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</p>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+
     <!-- ======================= Hero ======================= -->
     <section class="b2-hero" id="home">
       <div class="b2-wrap b2-hero-inner">
@@ -142,8 +161,21 @@
           <h1>Waste collected.<br><span>Value connected.</span></h1>
           <p class="b2-lede">Sell recyclable waste with convenient doorstep pickups, or source quality-verified materials for your business&mdash;all through one trusted platform.</p>
           <div class="b2-hero-actions">
-            <a class="b2-button b2-primary" href="{% url 'register' %}">Sell your waste <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
-            <a class="b2-button b2-secondary" href="#estimator">Estimate earnings</a>
+            {% if request.user.is_authenticated %}
+              {% if request.user.role == 'SELLER' %}
+                <a class="b2-button b2-primary" href="{% url 'seller-dashboard' %}">Go to Seller Dashboard <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+                <a class="b2-button b2-secondary" href="#estimator">Estimate earnings</a>
+              {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+                <a class="b2-button b2-primary" href="{% url 'buyer-dashboard' %}">Go to Buyer Dashboard <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+                <a class="b2-button b2-secondary" href="{% url 'materials' %}">Explore materials</a>
+              {% else %}
+                <a class="b2-button b2-primary" href="{% url 'materials' %}">Explore materials <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+                <a class="b2-button b2-secondary" href="#estimator">Estimate earnings</a>
+              {% endif %}
+            {% else %}
+              <a class="b2-button b2-primary" href="{% url 'register' %}?type=individual">Sell your waste <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+              <a class="b2-button b2-secondary" href="#estimator">Estimate earnings</a>
+            {% endif %}
           </div>
           <ul class="b2-trust">
             <li><span class="b2-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>Verified weights</li>
@@ -256,7 +288,11 @@
             <p class="b2-eyebrow">FOR INDIVIDUALS</p>
             <h3>Turn your recyclables into income</h3>
             <p>Schedule a pickup, get materials inspected and weighed at your doorstep, then receive payment directly.</p>
-            <a class="b2-button b2-orange" href="{% url 'register' %}">Start selling <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+            {% if request.user.is_authenticated and request.user.role == 'SELLER' %}
+              <a class="b2-button b2-orange" href="{% url 'seller-dashboard' %}">Open Seller Dashboard <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+            {% else %}
+              <a class="b2-button b2-orange" href="{% url 'register' %}?type=individual">Start selling <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+            {% endif %}
           </article>
 
           <article class="b2-path b2-reveal">
@@ -266,7 +302,11 @@
             <p class="b2-eyebrow">FOR BUSINESSES</p>
             <h3>Source verified materials with confidence</h3>
             <p>Browse live inventory, request the quantity you need, and track delivery and invoices in one place.</p>
-            <a class="b2-button b2-primary" href="{% url 'materials' %}">Explore catalogue <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+            {% if request.user.is_authenticated and request.user.role == 'BUYER_ADMIN' or request.user.is_authenticated and request.user.role == 'BUYER_MANAGER' %}
+              <a class="b2-button b2-primary" href="{% url 'buyer-dashboard' %}">Open Buyer Dashboard <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+            {% else %}
+              <a class="b2-button b2-primary" href="{% url 'materials' %}">Explore catalogue <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+            {% endif %}
           </article>
         </div>
 
@@ -387,7 +427,13 @@
               <div><dt>Indicative rate</dt><dd id="b2-est-rate">&#8377;16 / kg</dd></div>
               <div><dt>Quantity</dt><dd id="b2-est-qty">50 kg</dd></div>
             </dl>
-            <a class="b2-button b2-orange" href="{% url 'register' %}">Start selling <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+            {% if request.user.is_authenticated and request.user.role == 'SELLER' %}
+              <a class="b2-button b2-orange" href="{% url 'seller-dashboard' %}">Go to Seller Dashboard <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+            {% elif request.user.is_authenticated %}
+              <a class="b2-button b2-orange" href="{% url 'materials' %}">Explore catalogue <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+            {% else %}
+              <a class="b2-button b2-orange" href="{% url 'register' %}?type=individual">Start selling <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+            {% endif %}
             <p class="b2-est-note">Estimate only. Your final payout is confirmed after inspection and weighing at pickup.</p>
           </div>
         </div>
@@ -506,8 +552,17 @@
       <h2>Ready to make every kilogram count?</h2>
       <p>Join sellers and responsible businesses building a cleaner, more efficient future.</p>
       <div class="b2-cta-actions">
-        <a class="b2-button b2-orange" href="{% url 'register' %}">Create free account <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
-        <a class="b2-button b2-secondary" href="{% url 'login' %}">Log in</a>
+        {% if request.user.is_authenticated %}
+          {% if request.user.role == 'SELLER' %}
+            <a class="b2-button b2-orange" href="{% url 'seller-dashboard' %}">Go to Seller Dashboard <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+          {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+            <a class="b2-button b2-orange" href="{% url 'buyer-dashboard' %}">Go to Buyer Dashboard <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+          {% endif %}
+          <a class="b2-button b2-secondary" href="{% url 'materials' %}">Explore materials</a>
+        {% else %}
+          <a class="b2-button b2-orange" href="{% url 'register' %}">Create free account <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+          <a class="b2-button b2-secondary" href="{% url 'login' %}">Log in</a>
+        {% endif %}
       </div>
     </section>
   </main>
@@ -540,8 +595,17 @@
         </div>
         <div class="b2-footer-col">
           <strong>Account</strong>
-          <a href="{% url 'login' %}">Log in</a>
-          <a href="{% url 'register' %}">Sign up</a>
+          {% if request.user.is_authenticated %}
+            {% if request.user.role == 'SELLER' %}
+              <a href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
+            {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+              <a href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
+            {% endif %}
+            <a href="{% url 'materials' %}">Materials Catalogue</a>
+          {% else %}
+            <a href="{% url 'login' %}">Log in</a>
+            <a href="{% url 'register' %}">Sign up</a>
+          {% endif %}
         </div>
       </div>
       <div class="b2-copy">

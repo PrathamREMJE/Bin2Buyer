@@ -53,7 +53,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
-    'django.contrib.sessions.middleware.SessionMiddleware',
+    'config.middleware.SeparatedSessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -152,3 +152,14 @@ MAILERS = {
 }
 
 AUTH_USER_MODEL = 'accounts.User'
+
+LOGIN_URL = 'login'
+
+# Separated Admin and Public Website session/CSRF settings
+SESSION_COOKIE_NAME = 'b2b_public_sessionid'
+SESSION_COOKIE_PATH = '/'
+ADMIN_URL_PREFIX = '/admin'
+ADMIN_SESSION_COOKIE_NAME = 'b2b_admin_sessionid'
+ADMIN_SESSION_COOKIE_PATH = '/admin/'
+CSRF_USE_SESSIONS = True
+MESSAGE_STORAGE = 'django.contrib.messages.storage.session.SessionStorage'

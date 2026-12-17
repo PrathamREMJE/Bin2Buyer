@@ -52,6 +52,34 @@
     background: #fffafa;
   }
   .login-layout .field-error { font-size: 12.5px; margin-top: 5px; }
+  .login-layout .field-error:empty { display: none; }
+  .login-layout .field-hint { font-size: 11.5px; color: #718078; margin: 5px 0 0; line-height: 1.45; }
+  .login-layout .login-form .field input.is-valid { border-color: #16815b; }
+  .login-layout .form-message { margin-bottom: 14px; }
+  .login-layout .form-message p { margin: 0; }
+  .login-layout .form-message.is-error {
+    border-color: #efc4bf;
+    background: #fff4f3;
+    color: #9e2d24;
+  }
+  .login-layout .form-message.is-success {
+    border-color: #b7dfc9;
+    background: #eef8f1;
+    color: #0b5a3c;
+  }
+  .login-layout .auth-submit:disabled { opacity: .75; cursor: wait; transform: none; }
+  .login-layout .auth-submit.is-loading .submit-arrow { display: none; }
+  .login-layout .auth-submit.is-loading::after {
+    content: "";
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    border: 2px solid rgb(255 255 255 / .45);
+    border-top-color: #fff;
+    animation: login-spin .7s linear infinite;
+  }
+  @keyframes login-spin { to { transform: rotate(360deg); } }
   .login-layout .text-link {
     font-size: 13px;
     font-weight: 650;

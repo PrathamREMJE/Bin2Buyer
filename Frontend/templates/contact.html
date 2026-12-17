@@ -2,8 +2,218 @@
 {% load static %}
 {% block title %}Contact Bin2Buyer{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/contact.css' %}">{% endblock %}
-{% block content %}<div class="info-page"><header class="ip-nav"><div class="ip-wrap ip-nav-inner"><a class="ip-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span></a><nav class="ip-links" aria-label="Main navigation"><a href="{% url 'home' %}#home">Home</a><a href="{% url 'about-us' %}">About</a><a href="{% url 'materials' %}">Materials</a><a href="{% url 'how-it-works' %}">How it works</a><a href="{% url 'faq' %}">FAQ</a><a class="current" href="{% url 'contact' %}" aria-current="page">Contact</a></nav><div class="ip-actions"><a href="{% url 'login' %}">Log in</a><a class="ip-cta" href="{% url 'register' %}">Get started</a></div><details class="ip-mobile"><summary aria-label="Open navigation">Menu</summary><nav aria-label="Mobile navigation"><a href="{% url 'home' %}#home">Home</a><a href="{% url 'about-us' %}">About</a><a href="{% url 'materials' %}">Materials</a><a href="{% url 'how-it-works' %}">How it works</a><a href="{% url 'faq' %}">FAQ</a><a href="{% url 'contact' %}">Contact</a><a href="{% url 'login' %}">Log in</a><a href="{% url 'register' %}">Get started</a></nav></details></div></header>
-<main><section class="ip-hero"><div class="ip-wrap"><span class="ip-eyebrow">Weâ€™re here to help</span><h1>Letâ€™s talk materials.</h1><p>Questions about selling, sourcing, or getting started? Send our team a note and weâ€™ll help point you in the right direction.</p></div></section><section class="ip-content"><div class="ip-wrap ip-grid"><div class="ip-copy"><span class="ip-eyebrow">Contact our team</span><h2>How can we help?</h2><p>Share a few details about your question. Your email app will open with a message addressed to our team, ready for you to review and send.</p><div class="ip-contact-card"><strong>Email support</strong><p>For account, material, or partnership questions, write to:</p><a href="mailto:hello@bin2buyer.in">hello@bin2buyer.in</a></div></div><form class="ip-form" id="contact-form"><h2>Send us a message</h2><p>Fill out the form and continue in your email app.</p><label for="contact-name">Your name<input id="contact-name" name="name" autocomplete="name" required maxlength="100" placeholder="Jane Smith"></label><label for="contact-email">Email address<input id="contact-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"></label><label for="contact-topic">Whatâ€™s this about?<select id="contact-topic" name="topic"><option>General question</option><option>Selling materials</option><option>Buying materials</option><option>Account support</option><option>Partnership</option></select></label><label for="contact-message">Message<textarea id="contact-message" name="message" required maxlength="3000" placeholder="Tell us how we can helpâ€¦"></textarea></label><button type="submit">Continue to email â†’</button><p class="ip-note" id="form-status" aria-live="polite">Your message is prepared on your device; nothing is submitted to this website.</p></form></div></section></main><footer class="ip-footer"><div class="ip-wrap ip-footer-inner"><span>Â© {% now "Y" %} Bin2Buyer Â· Waste collected. Value connected.</span><span><a href="{% url 'home' %}">Home</a> Â· <a href="{% url 'how-it-works' %}">How it works</a> Â· <a href="{% url 'faq' %}">FAQ</a></span></div></footer></div>{% endblock %}
-{% block extra_js %}<script>
-document.getElementById('contact-form').addEventListener('submit',function(event){event.preventDefault();if(!this.reportValidity())return;var data=new FormData(this);var subject='Bin2Buyer enquiry: '+data.get('topic');var body='Name: '+data.get('name')+'\nEmail: '+data.get('email')+'\nTopic: '+data.get('topic')+'\n\n'+data.get('message');document.getElementById('form-status').textContent='Opening your email app with your message. Please review and send it there.';window.location.href='mailto:hello@bin2buyer.in?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);});
-</script>{% endblock %}
+{% block content %}
+<div class="info-page">
+  <header class="ip-nav">
+    <div class="ip-wrap ip-nav-inner">
+      <a class="ip-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home">
+        <img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span>
+      </a>
+      <nav class="ip-links" aria-label="Main navigation">
+        <a href="{% url 'home' %}">Home</a>
+        <a href="{% url 'about-us' %}">About</a>
+        <a href="{% url 'how-it-works' %}">How It Works</a>
+        <a href="{% url 'materials' %}">Materials</a>
+        <a href="{% url 'faq' %}">FAQ</a>
+        <a class="current" href="{% url 'contact' %}" aria-current="page">Contact</a>
+      </nav>
+      <div class="ip-actions">
+        {% if request.user.is_authenticated %}
+          {% if request.user.role == 'SELLER' %}
+            <a href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
+          {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+            <a href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
+          {% endif %}
+          <span class="ip-greeting">Hi, {{ request.user.name }}</span>
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button class="ip-cta" type="submit">Log out</button>
+          </form>
+        {% else %}
+          <a href="{% url 'login' %}">Log in</a>
+          <a class="ip-cta" href="{% url 'register' %}">Sign up</a>
+        {% endif %}
+      </div>
+      <details class="ip-mobile">
+        <summary aria-label="Open navigation">Menu</summary>
+        <nav aria-label="Mobile navigation">
+          <a href="{% url 'home' %}">Home</a>
+          <a href="{% url 'about-us' %}">About</a>
+          <a href="{% url 'how-it-works' %}">How It Works</a>
+          <a href="{% url 'materials' %}">Materials</a>
+          <a href="{% url 'faq' %}">FAQ</a>
+          <a class="current" href="{% url 'contact' %}" aria-current="page">Contact</a>
+          {% if request.user.is_authenticated %}
+            <span class="ip-greeting">Hi, {{ request.user.name }}</span>
+            {% if request.user.role == 'SELLER' %}
+              <a href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
+            {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+              <a href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
+            {% endif %}
+            <form method="post" action="{% url 'logout' %}">
+              {% csrf_token %}
+              <button class="ip-cta" type="submit">Log out</button>
+            </form>
+          {% else %}
+            <a href="{% url 'login' %}">Log in</a>
+            <a class="ip-cta" href="{% url 'register' %}">Sign up</a>
+          {% endif %}
+        </nav>
+      </details>
+    </div>
+  </header>
+
+  <main>
+    <section class="ip-hero">
+      <div class="ip-wrap">
+        <span class="ip-eyebrow">We&rsquo;re here to help</span>
+        <h1>Let&rsquo;s talk materials.</h1>
+        <p>Questions about selling recyclables, buying for your business, or managing your account? Send our team a note and we&rsquo;ll help point you in the right direction.</p>
+      </div>
+    </section>
+
+    <section class="ip-content">
+      <div class="ip-wrap ip-grid">
+        <div class="ip-copy">
+          <span class="ip-eyebrow">Contact our team</span>
+          <h2>How can we help?</h2>
+          <p>Fill out the form to prepare an email draft addressed to our support team. Your device&rsquo;s email app will open so you can review and send your message directly.</p>
+          <div class="ip-contact-card">
+            <strong>Direct email support</strong>
+            <p>Prefer webmail or copying the address directly? Write to:</p>
+            <a href="mailto:hello@bin2buyer.in">hello@bin2buyer.in</a>
+          </div>
+        </div>
+
+        <form class="ip-form" id="contact-form" novalidate>
+          <h2>Send us a message</h2>
+          <p>All fields below help our team respond accurately.</p>
+
+          <div class="ip-field">
+            <label for="contact-name">Your name</label>
+            <input id="contact-name" name="name" autocomplete="name" required maxlength="100"
+                   placeholder="e.g. Aarav Sharma"
+                   value="{% if request.user.is_authenticated %}{{ request.user.name }}{% endif %}"
+                   aria-describedby="contact-name-error">
+            <p class="ip-field-error" id="contact-name-error" role="alert"></p>
+          </div>
+
+          <div class="ip-field">
+            <label for="contact-email">Email address</label>
+            <input id="contact-email" name="email" type="email" autocomplete="email" required maxlength="254"
+                   placeholder="you@example.com"
+                   value="{% if request.user.is_authenticated %}{{ request.user.email }}{% endif %}"
+                   aria-describedby="contact-email-hint contact-email-error">
+            <p class="ip-field-hint" id="contact-email-hint">Enter an email address where we can reply to you.</p>
+            <p class="ip-field-error" id="contact-email-error" role="alert"></p>
+          </div>
+
+          <div class="ip-field">
+            <label for="contact-topic">What&rsquo;s this about?</label>
+            <select id="contact-topic" name="topic">
+              <option value="General question">General question</option>
+              <option value="Selling materials">Selling materials</option>
+              <option value="Buying materials">Buying materials</option>
+              <option value="Account support">Account support</option>
+              <option value="Partnership">Partnership</option>
+            </select>
+          </div>
+
+          <div class="ip-field">
+            <label for="contact-message">Message</label>
+            <textarea id="contact-message" name="message" required maxlength="3000"
+                      placeholder="Tell us how we can help (minimum 10 characters)..."
+                      aria-describedby="contact-message-hint contact-message-error"></textarea>
+            <p class="ip-field-hint" id="contact-message-hint">Include relevant material, location, or account details if applicable.</p>
+            <p class="ip-field-error" id="contact-message-error" role="alert"></p>
+          </div>
+
+          <button type="submit">Continue to email &rarr;</button>
+          <p class="ip-note" id="form-status" aria-live="polite">Your message is prepared on your device and opens in your email app; nothing is stored on this page.</p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="ip-footer">
+    <div class="ip-wrap ip-footer-inner">
+      <span>&copy; {% now "Y" %} Bin2Buyer &middot; Waste collected. Value connected.</span>
+      <span><a href="{% url 'home' %}">Home</a> &middot; <a href="{% url 'how-it-works' %}">How it works</a> &middot; <a href="{% url 'faq' %}">FAQ</a></span>
+    </div>
+  </footer>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function(){
+  var form = document.getElementById('contact-form');
+  if (!form) return;
+  var nameInput = document.getElementById('contact-name');
+  var emailInput = document.getElementById('contact-email');
+  var messageInput = document.getElementById('contact-message');
+  var nameErr = document.getElementById('contact-name-error');
+  var emailErr = document.getElementById('contact-email-error');
+  var messageErr = document.getElementById('contact-message-error');
+  var statusEl = document.getElementById('form-status');
+  var emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  function setError(input, errEl, msg) {
+    if (msg) {
+      input.setAttribute('aria-invalid', 'true');
+      errEl.textContent = msg;
+      return false;
+    }
+    input.removeAttribute('aria-invalid');
+    errEl.textContent = '';
+    return true;
+  }
+
+  function validateName() {
+    var val = (nameInput.value || '').trim();
+    if (!val) return setError(nameInput, nameErr, 'Please enter your name.');
+    return setError(nameInput, nameErr, '');
+  }
+
+  function validateEmail() {
+    var val = (emailInput.value || '').trim();
+    if (!val) return setError(emailInput, emailErr, 'Please enter your email address.');
+    if (!emailPattern.test(val)) return setError(emailInput, emailErr, 'Enter a valid email address.');
+    return setError(emailInput, emailErr, '');
+  }
+
+  function validateMessage() {
+    var val = (messageInput.value || '').trim();
+    if (!val) return setError(messageInput, messageErr, 'Please enter your message.');
+    if (val.length < 10) return setError(messageInput, messageErr, 'Please enter at least 10 characters so we can understand your request.');
+    return setError(messageInput, messageErr, '');
+  }
+
+  nameInput.addEventListener('blur', validateName);
+  emailInput.addEventListener('blur', validateEmail);
+  messageInput.addEventListener('blur', validateMessage);
+
+  form.addEventListener('submit', function(event) {
+    event.preventDefault();
+    var okName = validateName();
+    var okEmail = validateEmail();
+    var okMessage = validateMessage();
+
+    if (!okName || !okEmail || !okMessage) {
+      statusEl.classList.remove('is-success');
+      statusEl.textContent = 'Please fix the highlighted fields above before continuing.';
+      var firstInvalid = form.querySelector('[aria-invalid="true"]');
+      if (firstInvalid) firstInvalid.focus();
+      return;
+    }
+
+    var data = new FormData(form);
+    var subject = 'Bin2Buyer enquiry: ' + data.get('topic');
+    var body = 'Name: ' + data.get('name').trim() + '\nEmail: ' + data.get('email').trim() + '\nTopic: ' + data.get('topic') + '\n\n' + data.get('message').trim();
+    statusEl.classList.add('is-success');
+    statusEl.textContent = 'Opening your email app with your drafted message to hello@bin2buyer.in. Please review and send it there.';
+    window.location.href = 'mailto:hello@bin2buyer.in?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+  });
+})();
+</script>
+{% endblock %}
