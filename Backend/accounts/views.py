@@ -10,6 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from accounts.forms import LoginForm, RegistrationForm
 from accounts.models import User
 from organizations.models import BuyerOrganization
+from waste_collection.models import PickupRequest
 
 
 def _get_dashboard_route_for_user(user):
@@ -196,7 +197,14 @@ def seller_dashboard_view(request):
     if request.user.is_staff or request.user.role != "SELLER":
         return HttpResponseForbidden("You do not have access to the Seller Dashboard.")
 
-    return render(request, "seller/dashboard.html")
+    seller_requests = PickupRequest.objects.filter(seller=request.user)
+    context = {
+        "total_requests": seller_requests.count(),
+        "pending_requests": seller_requests.filter(request_status="PENDING").count(),
+        "completed_requests": seller_requests.filter(request_status="COMPLETED").count(),
+        "recent_requests": seller_requests.select_related("material").order_by("-created_at")[:5],
+    }
+    return render(request, "seller/dashboard.html", context)
 
 
 @login_required

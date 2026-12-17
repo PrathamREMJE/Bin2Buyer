@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Create Pickup Request | Bin2Buyer{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}">{% endblock %}
+{% block content %}
+<div class="dash-page"><main class="dash-main"><div class="dash-wrap sp-page">
+  <a class="sp-text-link" href="{% url 'seller-dashboard' %}">&larr; Seller Dashboard</a>
+  {% if messages %}<div class="dash-alerts" role="status">{% for message in messages %}<div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
+  <section class="dash-hero sp-page-hero"><div><p class="dash-eyebrow">Seller Pickup</p><h1>Create Pickup Request</h1><p>Share the material, pickup schedule, and a current photo of the waste.</p></div></section>
+  <form class="dash-card sp-form" method="post" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="sp-form-errors">{{ form.non_field_errors }}</div>{% endif %}
+    {% for field in form %}<div class="sp-field {% if field.name == 'instructions' or field.name == 'pickup_address' or field.name == 'waste_photo' %}sp-field-wide{% endif %}">
+      <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span aria-hidden="true">*</span>{% endif %}</label>
+      {{ field }}
+      {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+      {% for error in field.errors %}<p class="sp-error">{{ error }}</p>{% endfor %}
+    </div>{% endfor %}
+    <div class="sp-form-actions"><button class="sp-primary" type="submit">Submit Pickup Request</button><a class="sp-text-link" href="{% url 'seller-dashboard' %}">Cancel</a></div>
+  </form>
+</div></main></div>
+{% endblock %}
