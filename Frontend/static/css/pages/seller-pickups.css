@@ -1,0 +1,44 @@
+.sp-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 14px; margin: 22px 0; }
+.sp-stat, .sp-primary { min-height: 82px; padding: 16px 20px; border-radius: 15px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sp-stat { background: #fff; border: 1px solid #dde6ef; flex-direction: column; align-items: flex-start; justify-content: center; }
+.sp-stat span { color: #4d617e; font-size: 13px; font-weight: 650; }
+.sp-stat strong { color: #04382c; font-size: 25px; line-height: 1; }
+.sp-primary { color: #fff; background: #00664f; border: 1px solid #00664f; font: inherit; font-size: 14px; font-weight: 750; text-decoration: none; cursor: pointer; }
+.sp-primary:hover { background: #00513e; border-color: #00513e; }
+.sp-recent { margin-top: 20px; }
+.sp-section-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 12px; }
+.sp-section-heading .dash-card-sub { margin-bottom: 0; }
+.sp-text-link { color: #00664f; font-size: 14px; font-weight: 750; text-decoration: none; }
+.sp-text-link:hover { text-decoration: underline; }
+.sp-request-list { display: grid; }
+.sp-request-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 4px; border-top: 1px solid #eef3f0; text-decoration: none; }
+.sp-request-row:hover strong { color: #00664f; }
+.sp-request-row strong, .sp-request-row small { display: block; }
+.sp-request-row strong { color: #0a1628; font-size: 14px; }
+.sp-request-row small { color: #4d617e; font-size: 12px; margin-top: 5px; }
+.sp-status { flex: none; padding: 6px 11px; border-radius: 999px; color: #0b6b45; background: #e5f6ec; font-size: 12px; font-weight: 750; }
+.sp-status-large { color: #e6fbf1; background: #ffffff1f; border: 1px solid #ffffff3d; }
+.sp-empty { padding: 20px 0 4px; color: #4d617e; }
+.sp-empty h2 { color: #0a1628; }
+.sp-empty .sp-primary { display: inline-flex; min-height: 46px; margin-top: 8px; }
+.sp-page { max-width: 900px; }
+.sp-page > .sp-text-link { display: inline-block; margin-bottom: 18px; }
+.sp-page-hero { margin-bottom: 20px; }
+.sp-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.sp-field-wide { grid-column: 1 / -1; }
+.sp-field label { display: block; margin-bottom: 7px; color: #253b59; font-size: 13px; font-weight: 750; }
+.sp-field label span { color: #b6352b; }
+.sp-field input, .sp-field select, .sp-field textarea { display: block; width: 100%; min-height: 44px; padding: 10px 12px; color: #0a1628; background: #fff; border: 1px solid #cbd7df; border-radius: 9px; font: inherit; font-size: 14px; }
+.sp-field textarea { min-height: 110px; resize: vertical; }
+.sp-field input:focus, .sp-field select:focus, .sp-field textarea:focus { outline: 3px solid #00664f26; border-color: #00664f; }
+.sp-field small { display: block; margin-top: 6px; color: #60718a; font-size: 12px; }
+.sp-error, .sp-form-errors { margin: 6px 0 0; color: #9e2d24; font-size: 13px; }
+.sp-form-errors ul { margin: 0; padding-left: 20px; }
+.sp-form-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; padding-top: 4px; }
+.sp-form-actions .sp-primary { min-height: 48px; }
+.sp-detail-card { margin: 20px 0; }
+.sp-detail-card .dash-dl-row dd { max-width: 65%; overflow-wrap: anywhere; }
+.sp-photo-heading { margin: 24px 0 12px; font-size: 16px; }
+.sp-photo { display: block; width: min(100%, 520px); max-height: 420px; object-fit: contain; object-position: left center; border: 1px solid #dde6ef; border-radius: 12px; background: #f4f8f5; }
+@media (max-width: 760px) { .sp-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sp-summary .sp-primary { grid-column: 1 / -1; min-height: 54px; } }
+@media (max-width: 560px) { .sp-form { grid-template-columns: 1fr; } .sp-field-wide, .sp-form-actions { grid-column: auto; } .sp-section-heading, .sp-request-row { align-items: flex-start; flex-direction: column; } .sp-detail-card .dash-dl-row dd { max-width: 100%; text-align: left; } .sp-status { align-self: flex-start; } }

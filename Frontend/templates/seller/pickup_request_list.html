@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}My Pickup Requests | Bin2Buyer{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}">{% endblock %}
+{% block content %}
+<div class="dash-page"><main class="dash-main"><div class="dash-wrap sp-page">
+  <a class="sp-text-link" href="{% url 'seller-dashboard' %}">&larr; Seller Dashboard</a>
+  {% if messages %}<div class="dash-alerts" role="status">{% for message in messages %}<div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
+  <section class="dash-hero sp-page-hero"><div><p class="dash-eyebrow">Seller Pickup</p><h1>My Pickup Requests</h1><p>Review the status and schedule for your submitted requests.</p></div><a class="sp-primary" href="{% url 'seller_pickup_create' %}">Create Pickup Request</a></section>
+  <section class="dash-card sp-recent">
+    {% if pickup_requests %}<div class="sp-request-list">{% for pickup in pickup_requests %}<a class="sp-request-row" href="{% url 'seller_pickup_detail' pickup.request_id %}"><span><strong>Request #{{ pickup.request_id }} · {{ pickup.material.material_name }}</strong><small>{{ pickup.preferred_date|date:"d M Y" }}{% if pickup.preferred_time %} at {{ pickup.preferred_time|time:"H:i" }}{% endif %}</small></span><span class="sp-status">{{ pickup.get_request_status_display }}</span></a>{% endfor %}</div>
+    {% else %}<div class="sp-empty"><h2>No pickup requests yet</h2><p>Your submitted requests will appear here.</p><a class="sp-primary" href="{% url 'seller_pickup_create' %}">Create Pickup Request</a></div>{% endif %}
+  </section>
+</div></main></div>
+{% endblock %}

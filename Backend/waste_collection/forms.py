@@ -1,0 +1,92 @@
+from django import forms
+from django.utils import timezone
+
+from materials.models import Material
+from .models import PickupRequest
+
+
+MAX_WASTE_PHOTO_SIZE = 5 * 1024 * 1024
+
+
+class LimitedImageField(forms.ImageField):
+    def clean(self, data, initial=None):
+        if data and data.size > MAX_WASTE_PHOTO_SIZE:
+            raise forms.ValidationError("Image must be 5 MB or smaller.")
+        return super().clean(data, initial)
+
+
+class PickupRequestForm(forms.ModelForm):
+    class Meta:
+        model = PickupRequest
+        fields = (
+            "material",
+            "estimated_weight",
+            "waste_photo",
+            "pickup_address",
+            "preferred_date",
+            "preferred_time",
+            "workers_required",
+            "instructions",
+        )
+        widgets = {
+            "preferred_date": forms.DateInput(attrs={"type": "date"}),
+            "preferred_time": forms.TimeInput(attrs={"type": "time"}),
+            "instructions": forms.Textarea(attrs={"rows": 4}),
+        }
+        error_messages = {
+            "material": {"required": "Choose a material."},
+            "estimated_weight": {"required": "Enter the estimated weight."},
+            "waste_photo": {"required": "Upload a photo of the waste."},
+            "pickup_address": {"required": "Enter the pickup address."},
+            "preferred_date": {"required": "Choose a preferred pickup date."},
+            "workers_required": {"required": "Enter the number of workers required."},
+        }
+
+    waste_photo = LimitedImageField(error_messages={"required": "Upload a photo of the waste."})
+    pickup_address = forms.CharField(
+        max_length=PickupRequest._meta.get_field("pickup_address").max_length,
+        error_messages={"required": "Pickup address cannot be empty."},
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["material"].queryset = Material.objects.filter(status="ACTIVE").order_by("material_name")
+        self.fields["waste_photo"].help_text = "Image file up to 5 MB."
+
+    def clean_estimated_weight(self):
+        weight = self.cleaned_data["estimated_weight"]
+        if weight <= 0:
+            raise forms.ValidationError("Estimated weight must be greater than zero.")
+        return weight
+
+    def clean_workers_required(self):
+        workers = self.cleaned_data["workers_required"]
+        if workers < 1:
+            raise forms.ValidationError("Worker count must be at least 1.")
+        return workers
+
+    def clean_preferred_date(self):
+        pickup_date = self.cleaned_data["preferred_date"]
+        if pickup_date < timezone.localdate():
+            raise forms.ValidationError("Preferred date cannot be in the past.")
+        return pickup_date
+
+    def clean_material(self):
+        material = self.cleaned_data["material"]
+        if material.status != "ACTIVE":
+            raise forms.ValidationError("Choose an active material.")
+        return material
+
+    def clean_pickup_address(self):
+        address = self.cleaned_data["pickup_address"].strip()
+        if not address:
+            raise forms.ValidationError("Pickup address cannot be empty.")
+        return address
+
+    def clean_instructions(self):
+        # Normalize surrounding whitespace without imposing a new model limit.
+        return self.cleaned_data["instructions"].strip()
+
+    def clean_waste_photo(self):
+        # ImageField's form field opens and verifies the image contents with Pillow.
+        return self.cleaned_data["waste_photo"]
