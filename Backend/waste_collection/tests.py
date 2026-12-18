@@ -3,17 +3,32 @@ from io import BytesIO
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from tempfile import TemporaryDirectory
+from decimal import Decimal
 
+from django.conf import settings
+from django.contrib import admin
 from django.contrib.auth import get_user_model
-from django.db import close_old_connections, connection
+from django.db import DatabaseError, close_old_connections, connection, transaction
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import RequestFactory, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from PIL import Image
+from unittest.mock import patch
 
-from materials.models import Material
+from materials.models import Material, MaterialRate
+from .admin import InspectionResolutionFilter
 from .forms import MAX_WASTE_PHOTO_SIZE
 from .models import Collection, PickupRequest
+from .services import (
+    OFFER_AMBIGUOUS_RATE,
+    OFFER_AMOUNT_OVERFLOW,
+    OFFER_GENERATED,
+    OFFER_INELIGIBLE,
+    OFFER_MISSING_RATE,
+    OFFER_REJECTED_GRADE,
+    OfferGenerationResult,
+    generate_seller_offer,
+)
 
 
 User = get_user_model()
@@ -285,6 +300,31 @@ class DriverPickupWorkflowTests(TestCase):
         values.update(kwargs)
         return PickupRequest.objects.create(**values)
 
+    def make_rate(self, *, material=None, quality_grade="A", status="ACTIVE", age_band="", purchase_rate="24.50"):
+        return MaterialRate.objects.create(
+            material=material or self.material,
+            quality_grade=quality_grade,
+            age_band=age_band,
+            quality_criteria="Test criteria",
+            purchase_rate=purchase_rate,
+            selling_rate="30.00",
+            status=status,
+        )
+
+    def submit_inspection(self, *, quality_grade="A", actual_weight="2.500", extra_data=None):
+        self.pickup.assigned_driver = self.driver
+        self.pickup.request_status = "IN_PROGRESS"
+        self.pickup.save(update_fields=("assigned_driver", "request_status"))
+        payload = {
+            "actual_weight": actual_weight,
+            "quality_grade": quality_grade,
+            "inspection_photo": image_upload("inspection-offer.jpg"),
+        }
+        payload.update(extra_data or {})
+        return self.client.post(
+            reverse("driver-pickup-inspect", args=[self.pickup.request_id]), payload
+        )
+
     def test_driver_access_and_role_denials(self):
         driver_pages = (
             "driver-dashboard", "driver-pickup-available-list", "driver-pickup-assigned-list",
@@ -418,6 +458,534 @@ class DriverPickupWorkflowTests(TestCase):
         response = self.client.get(reverse("seller_pickup_detail", args=[self.pickup.request_id]))
         self.assertContains(response, "No rate or offer has been calculated or approved.")
         self.assertNotContains(response, "Offered amount")
+
+    def test_one_active_matching_rate_generates_offer_and_keeps_pickup_in_progress(self):
+        rate = self.make_rate(purchase_rate="24.50")
+
+        response = self.submit_inspection()
+
+        self.assertEqual(response.status_code, 302)
+        collection = Collection.objects.get(request=self.pickup)
+        self.assertEqual(collection.rate, rate)
+        self.assertEqual(collection.purchase_rate, Decimal("24.50"))
+        self.assertEqual(collection.total_amount, Decimal("61.25"))
+        self.assertEqual(collection.seller_offer_status, "PENDING")
+        self.assertEqual(collection.collection_status, "OFFER_PENDING")
+        self.pickup.refresh_from_db()
+        self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+
+    def test_inactive_rate_is_ignored_and_inspection_is_preserved(self):
+        self.make_rate(status="INACTIVE")
+
+        self.submit_inspection()
+
+        collection = Collection.objects.get(request=self.pickup)
+        self.assertEqual(collection.collection_status, "INSPECTED")
+        self.assertIsNone(collection.rate)
+        self.assertIsNone(collection.purchase_rate)
+        self.assertIsNone(collection.total_amount)
+        self.assertTrue(collection.inspection_photo.name)
+
+    def test_wrong_material_rate_is_ignored(self):
+        other_material = Material.objects.create(material_name="Other Offer Material")
+        self.make_rate(material=other_material)
+
+        self.submit_inspection()
+
+        collection = Collection.objects.get(request=self.pickup)
+        self.assertEqual(collection.collection_status, "INSPECTED")
+        self.assertIsNone(collection.rate)
+        self.assertIsNone(collection.total_amount)
+
+    def test_wrong_grade_rate_is_ignored(self):
+        self.make_rate(quality_grade="B")
+
+        self.submit_inspection(quality_grade="A")
+
+        collection = Collection.objects.get(request=self.pickup)
+        self.assertEqual(collection.collection_status, "INSPECTED")
+        self.assertIsNone(collection.rate)
+        self.assertIsNone(collection.total_amount)
+
+    def test_age_band_is_ignored_when_matching_rate(self):
+        rate = self.make_rate(age_band="MVP ignores this value")
+
+        self.submit_inspection()
+
+        collection = Collection.objects.get(request=self.pickup)
+        self.assertEqual(collection.rate, rate)
+        self.assertEqual(collection.collection_status, "OFFER_PENDING")
+
+    def test_no_matching_rate_preserves_inspection_without_offer(self):
+        response = self.submit_inspection()
+
+        self.assertEqual(response.status_code, 302)
+        collection = Collection.objects.get(request=self.pickup)
+        self.assertEqual(collection.actual_weight, Decimal("2.500"))
+        self.assertEqual(collection.quality_grade, "A")
+        self.assertTrue(collection.inspection_photo.name)
+        self.assertEqual(collection.collection_status, "INSPECTED")
+        self.assertIsNone(collection.rate)
+        self.assertIsNone(collection.purchase_rate)
+        self.assertIsNone(collection.total_amount)
+        self.pickup.refresh_from_db()
+        self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+
+    def test_multiple_matching_active_rates_do_not_generate_offer(self):
+        rate = self.make_rate()
+        second_matching_rate = MaterialRate(
+            material=self.material,
+            quality_grade="A",
+            age_band="Another value, still ignored",
+            quality_criteria="Duplicate legacy rate",
+            purchase_rate="25.00",
+            selling_rate="30.00",
+            status="ACTIVE",
+        )
+
+        with patch("waste_collection.services.MaterialRate.objects.select_for_update") as lock_rates:
+            lock_rates.return_value.filter.return_value = [rate, second_matching_rate]
+            self.submit_inspection()
+
+        collection = Collection.objects.get(request=self.pickup)
+        self.assertEqual(collection.collection_status, "INSPECTED")
+        self.assertIsNone(collection.rate)
+        self.assertIsNone(collection.purchase_rate)
+        self.assertIsNone(collection.total_amount)
+
+    def test_rejected_grade_preserves_inspection_without_offer(self):
+        self.make_rate(quality_grade="REJECTED")
+
+        self.submit_inspection(quality_grade="REJECTED")
+
+        collection = Collection.objects.get(request=self.pickup)
+        self.assertEqual(collection.quality_grade, "REJECTED")
+        self.assertTrue(collection.inspection_photo.name)
+        self.assertEqual(collection.collection_status, "REJECTED")
+        self.assertIsNone(collection.rate)
+        self.assertIsNone(collection.purchase_rate)
+        self.assertIsNone(collection.total_amount)
+        self.pickup.refresh_from_db()
+        self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+
+    def test_amount_uses_decimal_round_half_up(self):
+        self.make_rate(purchase_rate="1.00")
+
+        self.submit_inspection(actual_weight="1.005")
+
+        collection = Collection.objects.get(request=self.pickup)
+        self.assertEqual(collection.total_amount, Decimal("1.01"))
+
+    def test_forged_pricing_and_offer_fields_do_not_override_generated_offer(self):
+        rate = self.make_rate(purchase_rate="12.00")
+
+        self.submit_inspection(
+            extra_data={
+                "rate": "99999",
+                "purchase_rate": "99999",
+                "total_amount": "99999",
+                "seller_offer_status": "ACCEPTED",
+            }
+        )
+
+        collection = Collection.objects.get(request=self.pickup)
+        self.assertEqual(collection.rate, rate)
+        self.assertEqual(collection.purchase_rate, Decimal("12.00"))
+        self.assertEqual(collection.total_amount, Decimal("30.00"))
+        self.assertEqual(collection.seller_offer_status, "PENDING")
+        self.assertEqual(collection.collection_status, "OFFER_PENDING")
+
+    def test_amount_overflow_preserves_inspection_without_offer(self):
+        self.make_rate(purchase_rate="99999999.99")
+
+        response = self.submit_inspection(actual_weight="9999999.999")
+
+        self.assertEqual(response.status_code, 302)
+        collection = Collection.objects.get(request=self.pickup)
+        self.assertEqual(collection.actual_weight, Decimal("9999999.999"))
+        self.assertEqual(collection.quality_grade, "A")
+        self.assertTrue(collection.inspection_photo.name)
+        self.assertIsNone(collection.rate)
+        self.assertIsNone(collection.purchase_rate)
+        self.assertIsNone(collection.total_amount)
+        self.assertEqual(collection.seller_offer_status, "PENDING")
+        self.assertEqual(collection.collection_status, "INSPECTED")
+        self.assertEqual(
+            generate_seller_offer(collection.pk).outcome,
+            OFFER_AMOUNT_OVERFLOW,
+        )
+        self.pickup.refresh_from_db()
+        self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+
+    def test_maximum_valid_total_amount_is_accepted(self):
+        self.make_rate(purchase_rate="1001.00")
+
+        self.submit_inspection(actual_weight="9990009.990")
+
+        collection = Collection.objects.get(request=self.pickup)
+        self.assertEqual(collection.total_amount, Decimal("9999999999.99"))
+        self.assertEqual(collection.collection_status, "OFFER_PENDING")
+
+    def test_stale_pickup_statuses_are_ineligible_and_leave_offer_fields_unchanged(self):
+        for status in ("CANCELLED", "COMPLETED", "REJECTED"):
+            with self.subTest(status=status):
+                pickup = self.make_pickup(
+                    assigned_driver=self.driver,
+                    request_status=status,
+                    pickup_address=f"{status} address",
+                )
+                collection = Collection.objects.create(
+                    request=pickup,
+                    driver=self.driver,
+                    actual_weight="2.500",
+                    quality_grade="A",
+                    collection_status="INSPECTED",
+                )
+                before = (
+                    collection.rate_id,
+                    collection.purchase_rate,
+                    collection.total_amount,
+                    collection.seller_offer_status,
+                    collection.collection_status,
+                )
+
+                result = generate_seller_offer(collection.pk)
+
+                self.assertEqual(result.outcome, OFFER_INELIGIBLE)
+                collection.refresh_from_db()
+                self.assertEqual(
+                    (
+                        collection.rate_id,
+                        collection.purchase_rate,
+                        collection.total_amount,
+                        collection.seller_offer_status,
+                        collection.collection_status,
+                    ),
+                    before,
+                )
+
+    def test_repeated_service_call_does_not_change_offer_or_seller_decision(self):
+        self.make_rate(purchase_rate="12.00")
+        self.submit_inspection()
+        collection = Collection.objects.get(request=self.pickup)
+        original_offer = (
+            collection.rate_id,
+            collection.purchase_rate,
+            collection.total_amount,
+            collection.seller_offer_status,
+            collection.collection_status,
+        )
+
+        result = generate_seller_offer(collection.pk)
+
+        self.assertEqual(result.outcome, OFFER_INELIGIBLE)
+        collection.refresh_from_db()
+        self.assertEqual(
+            (
+                collection.rate_id,
+                collection.purchase_rate,
+                collection.total_amount,
+                collection.seller_offer_status,
+                collection.collection_status,
+            ),
+            original_offer,
+        )
+
+        collection.seller_offer_status = "ACCEPTED"
+        collection.collection_status = "ACCEPTED"
+        collection.save(update_fields=("seller_offer_status", "collection_status"))
+        decided_offer = (
+            collection.rate_id,
+            collection.purchase_rate,
+            collection.total_amount,
+            collection.seller_offer_status,
+            collection.collection_status,
+        )
+        self.assertEqual(generate_seller_offer(collection.pk).outcome, OFFER_INELIGIBLE)
+        collection.refresh_from_db()
+        self.assertEqual(
+            (
+                collection.rate_id,
+                collection.purchase_rate,
+                collection.total_amount,
+                collection.seller_offer_status,
+                collection.collection_status,
+            ),
+            decided_offer,
+        )
+
+    def test_service_database_error_keeps_saved_inspection_and_logs_failure(self):
+        def fail_inside_service_savepoint(collection_id):
+            with transaction.atomic():
+                Collection.objects.filter(pk=collection_id).update(
+                    collection_status="OFFER_PENDING"
+                )
+                raise DatabaseError("simulated offer persistence failure")
+
+        with self.assertLogs("waste_collection.views", level="ERROR"):
+            with patch(
+                "waste_collection.views.generate_seller_offer",
+                side_effect=fail_inside_service_savepoint,
+            ):
+                response = self.submit_inspection()
+
+        self.assertEqual(response.status_code, 302)
+        collection = Collection.objects.get(request=self.pickup)
+        self.assertEqual(collection.collection_status, "INSPECTED")
+        self.assertEqual(collection.actual_weight, Decimal("2.500"))
+        self.assertTrue(collection.inspection_photo.name)
+        self.assertIsNone(collection.rate_id)
+        self.assertIsNone(collection.purchase_rate)
+        self.assertIsNone(collection.total_amount)
+
+
+class CollectionAdminTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_superuser(
+            email="collection-admin@example.com",
+            name="Collection Admin",
+            password="StrongPassword!123",
+            phone="9876500020",
+        )
+        self.seller = User.objects.create_user(
+            email="collection-admin-seller@example.com",
+            name="Admin Test Seller",
+            password="StrongPassword!123",
+            phone="9876500021",
+            role="SELLER",
+        )
+        self.driver = User.objects.create_user(
+            email="collection-admin-driver@example.com",
+            name="Admin Test Driver",
+            password="StrongPassword!123",
+            phone="9876500022",
+            role="DRIVER",
+        )
+        self.material = Material.objects.create(material_name="Collection Admin Material")
+        self.client.force_login(self.admin_user)
+        self.client.cookies[settings.ADMIN_SESSION_COOKIE_NAME] = self.client.cookies[
+            settings.SESSION_COOKIE_NAME
+        ].value
+        self.changelist_url = reverse("admin:waste_collection_collection_changelist")
+        self.collection_admin = admin.site._registry[Collection]
+
+    def make_rate(self, *, grade="A", purchase_rate="10.00"):
+        return MaterialRate.objects.create(
+            material=self.material,
+            quality_grade=grade,
+            age_band="Ignored admin test band",
+            quality_criteria="Admin action test criteria",
+            purchase_rate=purchase_rate,
+            selling_rate="15.00",
+            status="ACTIVE",
+        )
+
+    def make_collection(
+        self,
+        *,
+        grade="A",
+        request_status="IN_PROGRESS",
+        collection_status="INSPECTED",
+        actual_weight="2.500",
+        rate=None,
+        purchase_rate=None,
+        total_amount=None,
+        address="Collection admin test address",
+    ):
+        pickup = PickupRequest.objects.create(
+            seller=self.seller,
+            material=self.material,
+            estimated_weight="3.000",
+            waste_photo="pickup_photos/admin-test.jpg",
+            pickup_address=address,
+            preferred_date=date.today(),
+            assigned_driver=self.driver,
+            request_status=request_status,
+        )
+        return Collection.objects.create(
+            request=pickup,
+            driver=self.driver,
+            actual_weight=actual_weight,
+            quality_grade=grade,
+            collection_status=collection_status,
+            rate=rate,
+            purchase_rate=purchase_rate,
+            total_amount=total_amount,
+        )
+
+    def run_offer_action(self, *collections):
+        return self.client.post(
+            self.changelist_url,
+            {
+                "action": "generate_seller_offers",
+                "_selected_action": [str(collection.pk) for collection in collections],
+            },
+            follow=True,
+        )
+
+    def test_collection_admin_lists_useful_data_and_unresolved_filter_excludes_rejected(self):
+        unresolved = self.make_collection(address="Unresolved admin inspection")
+        rejected = self.make_collection(
+            grade="REJECTED",
+            collection_status="REJECTED",
+            address="Rejected admin inspection",
+        )
+
+        response = self.client.get(
+            self.changelist_url,
+            {"inspection_resolution": "unresolved"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "collection-admin-seller@example.com")
+        self.assertContains(response, "Collection Admin Material")
+        self.assertContains(response, f"{unresolved.collection_id}")
+        self.assertNotContains(response, "Rejected admin inspection")
+        self.assertIn(InspectionResolutionFilter, self.collection_admin.list_filter)
+        readonly_fields = self.collection_admin.readonly_fields
+        for field in (
+            "actual_weight",
+            "quality_grade",
+            "inspection_photo",
+            "rate",
+            "purchase_rate",
+            "total_amount",
+            "seller_offer_status",
+            "collection_status",
+            "warehouse_verification_status",
+        ):
+            with self.subTest(field=field):
+                self.assertIn(field, readonly_fields)
+        admin_request = RequestFactory().get(self.changelist_url)
+        admin_request.user = self.admin_user
+        self.assertFalse(self.collection_admin.has_add_permission(admin_request))
+
+    def test_admin_action_generates_offer_for_selected_eligible_inspection(self):
+        rate = self.make_rate(purchase_rate="12.00")
+        collection = self.make_collection()
+
+        response = self.run_offer_action(collection)
+
+        collection.refresh_from_db()
+        self.assertEqual(collection.rate, rate)
+        self.assertEqual(collection.purchase_rate, Decimal("12.00"))
+        self.assertEqual(collection.total_amount, Decimal("30.00"))
+        self.assertEqual(collection.collection_status, "OFFER_PENDING")
+        self.assertContains(response, "Generated: 1")
+
+    def test_admin_action_counts_missing_ambiguous_rejected_overflow_and_stale_rows(self):
+        self.make_rate(grade="A")
+        self.make_rate(grade="C", purchase_rate="99999999.99")
+        missing = self.make_collection(grade="B", address="Missing rate")
+        ambiguous = self.make_collection(grade="B", address="Ambiguous rate")
+        rejected = self.make_collection(
+            grade="REJECTED",
+            address="Rejected grade",
+        )
+        overflow = self.make_collection(
+            grade="C",
+            actual_weight="9999999.999",
+            address="Overflow amount",
+        )
+        stale = self.make_collection(
+            grade="A",
+            request_status="CANCELLED",
+            address="Stale pickup",
+        )
+        real_service = generate_seller_offer
+
+        def return_ambiguous_for_selected(collection_id):
+            if collection_id == ambiguous.pk:
+                return OfferGenerationResult(
+                    OFFER_AMBIGUOUS_RATE,
+                    collection_id=collection_id,
+                    matching_rate_count=2,
+                )
+            return real_service(collection_id)
+
+        with patch(
+            "waste_collection.admin.generate_seller_offer",
+            side_effect=return_ambiguous_for_selected,
+        ):
+            response = self.run_offer_action(
+                missing,
+                ambiguous,
+                rejected,
+                overflow,
+                stale,
+            )
+
+        for expected in (
+            "missing rate: 1",
+            "ambiguous rate: 1",
+            "rejected: 1",
+            "amount overflow: 1",
+            "ineligible: 1",
+            "failures: 0",
+        ):
+            with self.subTest(result=expected):
+                self.assertContains(response, expected)
+        for row in (missing, ambiguous, overflow, stale):
+            row.refresh_from_db()
+            self.assertIsNone(row.rate_id)
+            self.assertIsNone(row.purchase_rate)
+            self.assertIsNone(row.total_amount)
+        rejected.refresh_from_db()
+        self.assertEqual(rejected.collection_status, "REJECTED")
+
+    def test_admin_action_processes_rows_independently_and_counts_failures(self):
+        self.make_rate()
+        successful = self.make_collection(address="Successful action row")
+        failing = self.make_collection(address="Failing action row")
+        real_service = generate_seller_offer
+
+        def fail_one_row(collection_id):
+            if collection_id == failing.pk:
+                raise RuntimeError("simulated per-row failure")
+            return real_service(collection_id)
+
+        with self.assertLogs("waste_collection.admin", level="ERROR"):
+            with patch(
+                "waste_collection.admin.generate_seller_offer",
+                side_effect=fail_one_row,
+            ):
+                response = self.run_offer_action(successful, failing)
+
+        successful.refresh_from_db()
+        failing.refresh_from_db()
+        self.assertEqual(successful.collection_status, "OFFER_PENDING")
+        self.assertEqual(failing.collection_status, "INSPECTED")
+        self.assertContains(response, "Generated: 1")
+        self.assertContains(response, "failures: 1")
+
+    def test_admin_action_rerun_is_safe_for_existing_offer(self):
+        self.make_rate(purchase_rate="12.00")
+        collection = self.make_collection()
+        first_response = self.run_offer_action(collection)
+        collection.refresh_from_db()
+        original_offer = (
+            collection.rate_id,
+            collection.purchase_rate,
+            collection.total_amount,
+            collection.seller_offer_status,
+            collection.collection_status,
+        )
+
+        second_response = self.run_offer_action(collection)
+
+        collection.refresh_from_db()
+        self.assertContains(first_response, "Generated: 1")
+        self.assertContains(second_response, "ineligible: 1")
+        self.assertEqual(
+            (
+                collection.rate_id,
+                collection.purchase_rate,
+                collection.total_amount,
+                collection.seller_offer_status,
+                collection.collection_status,
+            ),
+            original_offer,
+        )
 
 
 class DriverAcceptanceConcurrencyTests(TransactionTestCase):
