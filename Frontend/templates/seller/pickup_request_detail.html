@@ -20,7 +20,7 @@
     {% if collection.quality_grade %}<div class="dash-dl-row"><dt>Quality grade</dt><dd>{{ collection.quality_grade }}</dd></div>{% endif %}
     {% if collection.purchase_rate != None %}<div class="dash-dl-row"><dt>Purchase rate</dt><dd>{{ collection.purchase_rate }}</dd></div>{% endif %}
     {% if collection.total_amount != None %}<div class="dash-dl-row"><dt>Offered amount</dt><dd>{{ collection.total_amount }}</dd></div>{% endif %}
-  </dl>{% if collection.inspection_photo %}<h3 class="sp-photo-heading">Inspection Photo</h3><img class="sp-photo" src="{{ collection.inspection_photo.url }}" alt="Inspection photo for request {{ pickup.request_id }}">{% endif %}</section>{% endif %}
+  </dl>{% if not collection.rate %}<p class="dash-card-sub">Inspection recorded. No rate or offer has been calculated or approved.</p>{% endif %}{% if collection.inspection_photo %}<h3 class="sp-photo-heading">Inspection Photo</h3><img class="sp-photo" src="{{ collection.inspection_photo.url }}" alt="Inspection photo for request {{ pickup.request_id }}">{% endif %}</section>{% endif %}
   <a class="sp-text-link" href="{% url 'seller-dashboard' %}">Return to Seller Dashboard</a>
 </div></main></div>
 {% endblock %}

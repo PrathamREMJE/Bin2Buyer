@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Driver Dashboard | Bin2Buyer{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/pages/driver-pickups.css' %}">{% endblock %}
+{% block content %}
+<div class="dash-page"><main class="dash-main"><div class="dash-wrap driver-page">
+  <section class="dash-hero"><div><p class="dash-eyebrow">Driver Account</p><h1>Welcome, {{ request.user.name }}</h1><p>Review available pickups and manage your assigned work.</p></div><span class="dash-badge">Role: {{ request.user.get_role_display }}</span></section>
+  {% if messages %}<div class="dash-alerts" role="status" aria-live="polite">{% for message in messages %}<div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
+  <section class="driver-summary"><article><span>Available pickups</span><strong>{{ available_count }}</strong></article><article><span>Assigned</span><strong>{{ assigned_count }}</strong></article><article><span>In progress</span><strong>{{ in_progress_count }}</strong></article><article><span>Inspected</span><strong>{{ inspected_count }}</strong></article></section>
+  <div class="driver-actions"><a class="sp-primary" href="{% url 'driver-pickup-available-list' %}">Browse available pickups →</a><a class="sp-primary" href="{% url 'driver-pickup-assigned-list' %}">My assigned pickups →</a></div>
+  <section class="dash-card sp-recent"><div class="sp-section-heading"><div><h2>Recent assigned pickups</h2><p class="dash-card-sub">Only work assigned to your account is shown.</p></div></div>
+    {% if recent_pickups %}<div class="sp-request-list">{% for pickup in recent_pickups %}<a class="sp-request-row" href="{% url 'driver-pickup-assigned-detail' pickup.request_id %}"><span><strong>Request #{{ pickup.request_id }} · {{ pickup.material.material_name }}</strong><small>{{ pickup.preferred_date|date:"d M Y" }} · {{ pickup.pickup_address }}</small></span><span class="sp-status">{{ pickup.get_request_status_display }}</span></a>{% endfor %}</div>{% else %}<div class="sp-empty">No pickups are assigned to you yet.</div>{% endif %}
+  </section>
+</div></main></div>
+{% endblock %}

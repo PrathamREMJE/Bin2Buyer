@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}{{ list_title }} | Bin2Buyer{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/pages/driver-pickups.css' %}">{% endblock %}
+{% block content %}<div class="dash-page"><main class="dash-main"><div class="dash-wrap driver-page">
+  <a class="sp-text-link" href="{% url 'driver-dashboard' %}">← Driver dashboard</a><section class="dash-hero"><div><p class="dash-eyebrow">Driver Pickups</p><h1>{{ list_title }}</h1><p>{% if available %}Pickups awaiting a driver assignment.{% else %}Requests assigned to your account.{% endif %}</p></div></section>
+  {% if messages %}<div class="dash-alerts" role="status">{% for message in messages %}<div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
+  <section class="dash-card">{% if pickups %}<div class="sp-request-list">{% for pickup in pickups %}<a class="sp-request-row" href="{% if available %}{% url 'driver-pickup-available-detail' pickup.request_id %}{% else %}{% url 'driver-pickup-assigned-detail' pickup.request_id %}{% endif %}"><span><strong>Request #{{ pickup.request_id }} · {{ pickup.material.material_name }}</strong><small>{{ pickup.estimated_weight }} kg · {{ pickup.preferred_date|date:"d M Y" }} · {{ pickup.pickup_address }}</small></span><span class="sp-status">{{ pickup.get_request_status_display }}</span></a>{% endfor %}</div>{% else %}<div class="sp-empty">{% if available %}No pickup requests are currently available.{% else %}You have no assigned pickups.{% endif %}</div>{% endif %}</section>
+</div></main></div>{% endblock %}

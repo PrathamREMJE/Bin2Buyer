@@ -2,7 +2,8 @@ from django import forms
 from django.utils import timezone
 
 from materials.models import Material
-from .models import PickupRequest
+from materials.models import MaterialRate
+from .models import Collection, PickupRequest
 
 
 MAX_WASTE_PHOTO_SIZE = 5 * 1024 * 1024
@@ -90,3 +91,32 @@ class PickupRequestForm(forms.ModelForm):
     def clean_waste_photo(self):
         # ImageField's form field opens and verifies the image contents with Pillow.
         return self.cleaned_data["waste_photo"]
+
+
+class InspectionForm(forms.ModelForm):
+    inspection_photo = LimitedImageField(
+        error_messages={
+            "required": "Upload an inspection photo.",
+            "invalid_image": "Upload a valid image file.",
+        }
+    )
+
+    class Meta:
+        model = Collection
+        fields = ("actual_weight", "quality_grade", "inspection_photo")
+        widgets = {"actual_weight": forms.NumberInput(attrs={"step": "0.001", "min": "0.001"})}
+        error_messages = {
+            "actual_weight": {"required": "Enter the actual inspected weight."},
+            "quality_grade": {"required": "Choose an inspection grade."},
+        }
+
+    quality_grade = forms.ChoiceField(choices=MaterialRate.QUALITY_CHOICES)
+
+    def clean_actual_weight(self):
+        weight = self.cleaned_data["actual_weight"]
+        if weight <= 0:
+            raise forms.ValidationError("Actual weight must be greater than zero.")
+        return weight
+
+    def clean_inspection_photo(self):
+        return self.cleaned_data["inspection_photo"]

@@ -16,6 +16,8 @@ from waste_collection.models import PickupRequest
 def _get_dashboard_route_for_user(user):
     if user.role == "SELLER":
         return "seller-dashboard"
+    if user.role == "DRIVER":
+        return "driver-dashboard"
     if user.role in ("BUYER_ADMIN", "BUYER_MANAGER"):
         return "buyer-dashboard"
     return "home"

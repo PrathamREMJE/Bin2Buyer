@@ -1,0 +1,9 @@
+.driver-page { max-width: 1100px; }
+.driver-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 22px 0; }
+.driver-summary article { min-height: 82px; padding: 16px 20px; border: 1px solid #dde6ef; border-radius: 15px; background: #fff; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.driver-summary span { color: #4d617e; font-size: 13px; font-weight: 650; }
+.driver-summary strong { color: #04382c; font-size: 25px; line-height: 1; }
+.driver-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
+.driver-inline-action { display: inline-flex; margin-top: 12px; text-decoration: none; }
+.driver-page .sp-primary { border: 0; }
+@media (max-width: 760px) { .driver-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

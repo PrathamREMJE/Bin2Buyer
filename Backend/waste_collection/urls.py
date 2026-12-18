@@ -4,6 +4,14 @@ from . import views
 
 
 urlpatterns = [
+    path("driver/dashboard/", views.driver_dashboard, name="driver-dashboard"),
+    path("driver/pickups/available/", views.driver_available_pickups, name="driver-pickup-available-list"),
+    path("driver/pickups/available/<int:request_id>/", views.driver_available_pickup_detail, name="driver-pickup-available-detail"),
+    path("driver/pickups/<int:request_id>/accept/", views.driver_accept_pickup, name="driver-pickup-accept"),
+    path("driver/pickups/assigned/", views.driver_assigned_pickups, name="driver-pickup-assigned-list"),
+    path("driver/pickups/<int:request_id>/", views.driver_assigned_pickup_detail, name="driver-pickup-assigned-detail"),
+    path("driver/pickups/<int:request_id>/start/", views.driver_start_pickup, name="driver-pickup-start"),
+    path("driver/pickups/<int:request_id>/inspect/", views.driver_inspection, name="driver-pickup-inspect"),
     path("seller/pickups/", views.seller_pickup_list, name="seller_pickup_list"),
     path("seller/pickups/create/", views.seller_pickup_create, name="seller_pickup_create"),
     path("seller/pickups/<int:request_id>/", views.seller_pickup_detail, name="seller_pickup_detail"),
