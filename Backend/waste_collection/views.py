@@ -1,11 +1,12 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import IntegrityError, transaction
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_POST
 
-from .forms import PickupRequestForm
-from .models import PickupRequest
+from .forms import InspectionForm, PickupRequestForm
+from .models import Collection, PickupRequest
 
 
 def _seller_only(request):
@@ -58,3 +59,141 @@ def seller_pickup_detail(request, request_id):
         "seller/pickup_request_detail.html",
         {"pickup": pickup, "collection": collection},
     )
+
+
+def _active_driver_only(request):
+    return (
+        request.user.is_authenticated
+        and not request.user.is_staff
+        and request.user.role == "DRIVER"
+        and request.user.status == "ACTIVE"
+    )
+
+
+def _driver_forbidden(request):
+    return HttpResponseForbidden("You do not have access to Driver Pickup Requests.")
+
+
+@login_required
+def driver_dashboard(request):
+    if not _active_driver_only(request):
+        return _driver_forbidden(request)
+    mine = PickupRequest.objects.filter(assigned_driver=request.user)
+    context = {
+        "available_count": PickupRequest.objects.filter(request_status="PENDING", assigned_driver__isnull=True).count(),
+        "assigned_count": mine.filter(request_status="ASSIGNED").count(),
+        "in_progress_count": mine.filter(request_status="IN_PROGRESS").count(),
+        "inspected_count": Collection.objects.filter(driver=request.user, collection_status="INSPECTED").count(),
+        "recent_pickups": mine.select_related("material").order_by("-created_at")[:5],
+    }
+    return render(request, "driver/dashboard.html", context)
+
+
+@login_required
+def driver_available_pickups(request):
+    if not _active_driver_only(request):
+        return _driver_forbidden(request)
+    pickups = PickupRequest.objects.filter(
+        request_status="PENDING", assigned_driver__isnull=True
+    ).select_related("material").order_by("preferred_date", "preferred_time", "created_at")
+    return render(request, "driver/pickup_list.html", {"pickups": pickups, "list_title": "Available Pickups", "available": True})
+
+
+@login_required
+def driver_available_pickup_detail(request, request_id):
+    if not _active_driver_only(request):
+        return _driver_forbidden(request)
+    pickup = get_object_or_404(
+        PickupRequest.objects.select_related("material"), request_id=request_id,
+        request_status="PENDING", assigned_driver__isnull=True,
+    )
+    return render(request, "driver/pickup_detail.html", {"pickup": pickup, "available": True})
+
+
+@login_required
+@require_POST
+def driver_accept_pickup(request, request_id):
+    if not _active_driver_only(request):
+        return _driver_forbidden(request)
+    with transaction.atomic():
+        try:
+            pickup = PickupRequest.objects.select_for_update().get(request_id=request_id)
+        except PickupRequest.DoesNotExist:
+            return get_object_or_404(PickupRequest, request_id=request_id)
+        if pickup.request_status != "PENDING" or pickup.assigned_driver_id is not None:
+            messages.error(request, "This pickup is no longer available.")
+            return redirect("driver-pickup-available-list")
+        pickup.assigned_driver = request.user
+        pickup.request_status = "ASSIGNED"
+        pickup.save(update_fields=("assigned_driver", "request_status"))
+    messages.success(request, f"Pickup request #{pickup.request_id} is now assigned to you.")
+    return redirect("driver-pickup-assigned-detail", request_id=pickup.request_id)
+
+
+@login_required
+def driver_assigned_pickups(request):
+    if not _active_driver_only(request):
+        return _driver_forbidden(request)
+    pickups = PickupRequest.objects.filter(assigned_driver=request.user).select_related("material").order_by("preferred_date", "preferred_time", "-created_at")
+    return render(request, "driver/pickup_list.html", {"pickups": pickups, "list_title": "My Assigned Pickups", "available": False})
+
+
+@login_required
+def driver_assigned_pickup_detail(request, request_id):
+    if not _active_driver_only(request):
+        return _driver_forbidden(request)
+    pickup = get_object_or_404(
+        PickupRequest.objects.select_related("material"), request_id=request_id,
+        assigned_driver=request.user,
+    )
+    collection = getattr(pickup, "collection", None)
+    return render(request, "driver/pickup_detail.html", {"pickup": pickup, "available": False, "collection": collection})
+
+
+@login_required
+@require_POST
+def driver_start_pickup(request, request_id):
+    if not _active_driver_only(request):
+        return _driver_forbidden(request)
+    with transaction.atomic():
+        pickup = get_object_or_404(PickupRequest.objects.select_for_update(), request_id=request_id, assigned_driver=request.user)
+        if pickup.request_status != "ASSIGNED":
+            messages.error(request, "This pickup cannot be started in its current status.")
+            return redirect("driver-pickup-assigned-detail", request_id=pickup.request_id)
+        pickup.request_status = "IN_PROGRESS"
+        pickup.save(update_fields=("request_status",))
+    messages.success(request, f"Pickup request #{pickup.request_id} started.")
+    return redirect("driver-pickup-assigned-detail", request_id=pickup.request_id)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def driver_inspection(request, request_id):
+    if not _active_driver_only(request):
+        return _driver_forbidden(request)
+    with transaction.atomic():
+        pickup = get_object_or_404(
+            PickupRequest.objects.select_for_update().select_related("material"),
+            request_id=request_id, assigned_driver=request.user,
+        )
+        if pickup.request_status != "IN_PROGRESS":
+            messages.error(request, "Inspection is available only for an in-progress pickup.")
+            return redirect("driver-pickup-assigned-detail", request_id=pickup.request_id)
+        if Collection.objects.filter(request=pickup).exists():
+            messages.error(request, "An inspection has already been submitted for this pickup.")
+            return redirect("driver-pickup-assigned-detail", request_id=pickup.request_id)
+        form = InspectionForm(request.POST or None, request.FILES or None)
+        if request.method == "POST" and form.is_valid():
+            collection = form.save(commit=False)
+            collection.request = pickup
+            collection.driver = request.user
+            collection.collection_status = "INSPECTED"
+            try:
+                with transaction.atomic():
+                    collection.save()
+            except IntegrityError:
+                messages.error(request, "An inspection has already been submitted for this pickup.")
+                return redirect("driver-pickup-assigned-detail", request_id=pickup.request_id)
+            messages.success(request, "Inspection submitted. No rate or offer has been calculated.")
+            return redirect("driver-pickup-assigned-detail", request_id=pickup.request_id)
+    return render(request, "driver/inspection_form.html", {"pickup": pickup, "form": form})

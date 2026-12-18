@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Inspect Pickup #{{ pickup.request_id }} | Bin2Buyer{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}"><link rel="stylesheet" href="{% static 'css/pages/driver-pickups.css' %}">{% endblock %}
+{% block content %}<div class="dash-page"><main class="dash-main"><div class="dash-wrap driver-page sp-page"><a class="sp-text-link" href="{% url 'driver-pickup-assigned-detail' pickup.request_id %}">← Pickup details</a><section class="dash-hero"><div><p class="dash-eyebrow">Driver Inspection</p><h1>Request #{{ pickup.request_id }}</h1><p>{{ pickup.material.material_name }} · {{ pickup.pickup_address }}</p></div></section>
+  <section class="dash-card"><p class="dash-card-sub">Record the measured weight, observed grade, and a required inspection photo. This submission does not set a rate or offer.</p><form method="post" enctype="multipart/form-data" class="sp-form">{% csrf_token %}{% if form.non_field_errors %}<div class="sp-form-errors">{{ form.non_field_errors }}</div>{% endif %}
+    {% for field in form %}<div class="sp-field {% if field.name == 'inspection_photo' %}sp-field-wide{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }} <span>*</span></label>{{ field }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}{% for error in field.errors %}<p class="sp-error">{{ error }}</p>{% endfor %}</div>{% endfor %}
+    <div class="sp-form-actions"><button class="sp-primary" type="submit">Submit inspection</button></div>
+  </form></section>
+</div></main></div>{% endblock %}
