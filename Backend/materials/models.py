@@ -90,5 +90,14 @@ class MaterialRate(models.Model):
         auto_now=True
     )
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("material", "quality_grade"),
+                condition=models.Q(status="ACTIVE"),
+                name="uniq_active_material_rate_grade",
+            ),
+        ]
+
     def __str__(self):
         return f"{self.material.material_name} - Grade {self.quality_grade}"

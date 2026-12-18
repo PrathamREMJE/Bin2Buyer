@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
@@ -7,6 +9,17 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import InspectionForm, PickupRequestForm
 from .models import Collection, PickupRequest
+from .services import (
+    OFFER_AMBIGUOUS_RATE,
+    OFFER_AMOUNT_OVERFLOW,
+    OFFER_GENERATED,
+    OFFER_MISSING_RATE,
+    OFFER_REJECTED_GRADE,
+    generate_seller_offer,
+)
+
+
+logger = logging.getLogger(__name__)
 
 
 def _seller_only(request):
@@ -194,6 +207,34 @@ def driver_inspection(request, request_id):
             except IntegrityError:
                 messages.error(request, "An inspection has already been submitted for this pickup.")
                 return redirect("driver-pickup-assigned-detail", request_id=pickup.request_id)
-            messages.success(request, "Inspection submitted. No rate or offer has been calculated.")
+            try:
+                # The service has its own atomic savepoint. Exceptions reach here only
+                # after that savepoint has rolled back, leaving this inspection intact.
+                result = generate_seller_offer(collection.pk)
+            except Exception:
+                logger.exception(
+                    "Offer generation failed for inspection collection %s",
+                    collection.pk,
+                )
+                messages.warning(
+                    request,
+                    "Inspection saved, but offer generation failed and requires admin resolution.",
+                )
+                return redirect("driver-pickup-assigned-detail", request_id=pickup.request_id)
+            if result.outcome == OFFER_GENERATED:
+                messages.success(request, "Inspection submitted and a seller offer was generated.")
+            elif result.outcome == OFFER_AMOUNT_OVERFLOW:
+                messages.warning(
+                    request,
+                    "Inspection saved, but the calculated offer exceeds the supported amount range and requires admin resolution.",
+                )
+            elif result.outcome == OFFER_MISSING_RATE:
+                messages.info(request, "Inspection saved. No active rate matches; the offer needs admin resolution.")
+            elif result.outcome == OFFER_AMBIGUOUS_RATE:
+                messages.info(request, "Inspection saved. Multiple active rates match; the offer needs admin resolution.")
+            elif result.outcome == OFFER_REJECTED_GRADE:
+                messages.info(request, "Inspection saved as rejected. No seller offer was generated.")
+            else:
+                messages.warning(request, "Inspection saved, but an offer could not be generated and needs review.")
             return redirect("driver-pickup-assigned-detail", request_id=pickup.request_id)
     return render(request, "driver/inspection_form.html", {"pickup": pickup, "form": form})
