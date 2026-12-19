@@ -11,14 +11,16 @@ from django.contrib.auth import get_user_model
 from django.db import DatabaseError, close_old_connections, connection, connections, transaction
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import RequestFactory, TestCase, TransactionTestCase, override_settings
+from django.utils import timezone
 from django.urls import reverse
 from PIL import Image
 from unittest.mock import patch
 
 from materials.models import Material, MaterialRate
+from inventory.models import Inventory
 from .admin import InspectionResolutionFilter
 from .forms import MAX_WASTE_PHOTO_SIZE
-from .models import Collection, PickupRequest
+from .models import Collection, PickupRequest, SellerPayment
 from .services import (
     OFFER_AMBIGUOUS_RATE,
     OFFER_AMOUNT_OVERFLOW,
@@ -27,6 +29,13 @@ from .services import (
     OFFER_MISSING_RATE,
     OFFER_REJECTED_GRADE,
     OfferGenerationResult,
+    COLLECTION_CONFIRMATION_CONFIRMED,
+    COLLECTION_CONFIRMATION_NOT_FOUND,
+    COLLECTION_CONFIRMATION_STALE,
+    OFFER_DECISION_DECLINED,
+    OFFER_DECISION_STALE,
+    confirm_physical_collection,
+    decide_seller_offer,
     generate_seller_offer,
 )
 
@@ -606,6 +615,194 @@ class DriverPickupWorkflowTests(TestCase):
         return self.client.post(
             reverse("driver-pickup-inspect", args=[self.pickup.request_id]), payload
         )
+
+    def make_accepted_offer(self, **collection_values):
+        rate = self.make_rate()
+        self.pickup.assigned_driver = self.driver
+        self.pickup.request_status = "IN_PROGRESS"
+        self.pickup.save(update_fields=("assigned_driver", "request_status"))
+        values = dict(
+            request=self.pickup, driver=self.driver, rate=rate,
+            actual_weight="2.500", quality_grade="A", purchase_rate=rate.purchase_rate,
+            total_amount="61.25", seller_offer_status="ACCEPTED", collection_status="ACCEPTED",
+        )
+        values.update(collection_values)
+        return Collection.objects.create(**values)
+
+    def test_driver_detail_shows_accepted_offer_and_post_confirmation_form(self):
+        self.make_accepted_offer()
+        response = self.client.get(reverse("driver-pickup-assigned-detail", args=[self.pickup.pk]))
+        self.assertEqual(response.status_code, 200)
+        for detail in (
+            "Driver Flow Paper", "2.500 kg", "A", "24.50", "61.25",
+            "Accepted offer details", "Accepted", "Offer Accepted",
+        ):
+            with self.subTest(detail=detail):
+                self.assertContains(response, detail)
+        self.assertContains(response, reverse("driver-pickup-confirm-collection", args=[self.pickup.pk]))
+        self.assertContains(response, "csrfmiddlewaretoken")
+        self.assertNotContains(response, 'name="actual_weight"')
+        self.assertNotContains(response, 'name="quality_grade"')
+        self.assertNotContains(response, 'name="purchase_rate"')
+
+    def test_driver_detail_hides_confirmation_for_ineligible_offers(self):
+        collection = self.make_accepted_offer()
+        for offer_status, collection_status in (
+            ("PENDING", "OFFER_PENDING"),
+            ("DECLINED", "DECLINED"),
+            ("PENDING", "REJECTED"),
+            ("ACCEPTED", "COLLECTED"),
+            ("ACCEPTED", "WAREHOUSE_PENDING"),
+            ("ACCEPTED", "ACCEPTED"),
+        ):
+            with self.subTest(offer_status=offer_status, collection_status=collection_status):
+                collection.seller_offer_status = offer_status
+                collection.collection_status = collection_status
+                if offer_status == "ACCEPTED" and collection_status == "ACCEPTED":
+                    collection.total_amount = "60.00"  # Invalid snapshot: UI must follow backend eligibility.
+                else:
+                    collection.total_amount = "61.25"
+                collection.save(update_fields=("seller_offer_status", "collection_status", "total_amount"))
+                response = self.client.get(reverse("driver-pickup-assigned-detail", args=[self.pickup.pk]))
+                self.assertEqual(response.status_code, 200)
+                self.assertNotContains(response, "Confirm material collected")
+
+    def test_confirmed_driver_detail_shows_pending_warehouse_and_payment_without_button(self):
+        collection = self.make_accepted_offer()
+        self.assertEqual(confirm_physical_collection(self.pickup.pk, self.driver.pk).outcome, COLLECTION_CONFIRMATION_CONFIRMED)
+        response = self.client.get(reverse("driver-pickup-assigned-detail", args=[self.pickup.pk]))
+        self.assertContains(response, "Completed")
+        self.assertContains(response, "Warehouse Verification Pending")
+        self.assertContains(response, "Warehouse verification and seller payment are still pending.")
+        self.assertNotContains(response, "Confirm material collected")
+        self.assertNotContains(response, reverse("driver-pickup-confirm-collection", args=[self.pickup.pk]))
+
+    def test_other_driver_cannot_access_assigned_pickup_detail(self):
+        self.make_accepted_offer()
+        self.client.force_login(self.other_driver)
+        response = self.client.get(reverse("driver-pickup-assigned-detail", args=[self.pickup.pk]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_existing_start_and_inspection_actions_remain_available(self):
+        self.pickup.assigned_driver = self.driver
+        self.pickup.request_status = "ASSIGNED"
+        self.pickup.save(update_fields=("assigned_driver", "request_status"))
+        detail_url = reverse("driver-pickup-assigned-detail", args=[self.pickup.pk])
+        assigned_response = self.client.get(detail_url)
+        self.assertContains(assigned_response, reverse("driver-pickup-start", args=[self.pickup.pk]))
+        self.client.post(reverse("driver-pickup-start", args=[self.pickup.pk]))
+        progress_response = self.client.get(detail_url)
+        self.assertContains(progress_response, reverse("driver-pickup-inspect", args=[self.pickup.pk]))
+
+    def test_physical_collection_confirmation_preserves_offer_and_related_workflows(self):
+        collection = self.make_accepted_offer()
+        original_rate_id = collection.rate_id
+        before_confirmation = timezone.now()
+        response = self.client.post(reverse("driver-pickup-confirm-collection", args=[self.pickup.pk]), {
+            "driver_id": self.other_driver.pk,
+            "collection_status": "COMPLETED",
+            "collection_date": "1900-01-01",
+            "actual_weight": "999",
+            "quality_grade": "REJECTED",
+            "purchase_rate": "0.01",
+            "total_amount": "0.01",
+            "warehouse_verification_status": "VERIFIED",
+            "payment_status": "PAID",
+        })
+        self.assertRedirects(response, reverse("driver-pickup-assigned-detail", args=[self.pickup.pk]))
+        collection.refresh_from_db()
+        self.pickup.refresh_from_db()
+        after_confirmation = timezone.now()
+        self.assertEqual(collection.collection_status, "WAREHOUSE_PENDING")
+        self.assertEqual(self.pickup.request_status, "COMPLETED")
+        self.assertGreaterEqual(collection.collection_date, before_confirmation)
+        self.assertLessEqual(collection.collection_date, after_confirmation)
+        self.assertEqual(collection.seller_offer_status, "ACCEPTED")
+        self.assertEqual(collection.warehouse_verification_status, "PENDING")
+        self.assertEqual(
+            (collection.actual_weight, collection.quality_grade, collection.rate_id,
+             collection.purchase_rate, collection.total_amount),
+            (Decimal("2.500"), "A", original_rate_id, Decimal("24.50"), Decimal("61.25")),
+        )
+        self.assertEqual(SellerPayment.objects.count(), 0)
+        self.assertEqual(Inventory.objects.count(), 0)
+
+    def test_confirmation_requires_post_and_authorized_active_driver(self):
+        self.make_accepted_offer()
+        url = reverse("driver-pickup-confirm-collection", args=[self.pickup.pk])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.client.logout()
+        self.assertEqual(self.client.post(url).status_code, 302)
+        self.client.force_login(self.driver)
+        for role in ("SELLER", "BUYER_ADMIN", "BUYER_MANAGER", "ADMIN"):
+            user = User.objects.create_user(
+                email=f"confirm-{role.lower()}@example.com", name=role,
+                password="StrongPassword!123", phone="9876543290", role=role,
+                is_staff=(role == "ADMIN"),
+            )
+            self.client.force_login(user)
+            self.assertEqual(self.client.post(url).status_code, 403)
+        self.client.force_login(self.other_driver)
+        self.assertEqual(self.client.post(url).status_code, 302)
+        self.client.force_login(self.driver)
+        self.driver.status = "INACTIVE"
+        self.driver.save(update_fields=("status",))
+        self.assertEqual(self.client.post(url).status_code, 302)
+        self.pickup.refresh_from_db()
+        self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+
+    def test_confirmation_rejects_missing_collection_and_ineligible_states(self):
+        self.pickup.assigned_driver = self.driver
+        self.pickup.request_status = "IN_PROGRESS"
+        self.pickup.save(update_fields=("assigned_driver", "request_status"))
+        self.assertEqual(confirm_physical_collection(self.pickup.pk, self.driver.pk).outcome, COLLECTION_CONFIRMATION_STALE)
+        self.assertEqual(confirm_physical_collection(self.pickup.pk + 999, self.driver.pk).outcome, COLLECTION_CONFIRMATION_NOT_FOUND)
+
+        for offer_status, collection_status, request_status in (
+            ("PENDING", "OFFER_PENDING", "IN_PROGRESS"),
+            ("DECLINED", "DECLINED", "REJECTED"),
+            ("ACCEPTED", "REJECTED", "IN_PROGRESS"),
+            ("ACCEPTED", "ACCEPTED", "ASSIGNED"),
+        ):
+            self.pickup.request_status = request_status
+            self.pickup.save(update_fields=("request_status",))
+            collection = self.make_accepted_offer(
+                seller_offer_status=offer_status, collection_status=collection_status,
+            ) if not Collection.objects.filter(request=self.pickup).exists() else Collection.objects.get(request=self.pickup)
+            collection.seller_offer_status = offer_status
+            collection.collection_status = collection_status
+            collection.save(update_fields=("seller_offer_status", "collection_status"))
+            before = (self.pickup.request_status, collection.collection_status, collection.collection_date)
+            self.assertEqual(confirm_physical_collection(self.pickup.pk, self.driver.pk).outcome, COLLECTION_CONFIRMATION_STALE)
+            self.pickup.refresh_from_db()
+            collection.refresh_from_db()
+            self.assertEqual((self.pickup.request_status, collection.collection_status, collection.collection_date), before)
+
+    def test_repeated_confirmation_is_stale_and_does_not_change_date(self):
+        collection = self.make_accepted_offer()
+        first = confirm_physical_collection(self.pickup.pk, self.driver.pk)
+        collection.refresh_from_db()
+        first_date = collection.collection_date
+        second = confirm_physical_collection(self.pickup.pk, self.driver.pk)
+        collection.refresh_from_db()
+        self.assertEqual(first.outcome, COLLECTION_CONFIRMATION_CONFIRMED)
+        self.assertEqual(second.outcome, COLLECTION_CONFIRMATION_STALE)
+        self.assertEqual(collection.collection_date, first_date)
+
+    def test_confirmation_rejects_invalid_offer_snapshots(self):
+        collection = self.make_accepted_offer(total_amount="60.00")
+        self.assertEqual(confirm_physical_collection(self.pickup.pk, self.driver.pk).outcome, COLLECTION_CONFIRMATION_STALE)
+        self.pickup.refresh_from_db()
+        collection.refresh_from_db()
+        self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+        self.assertEqual(collection.collection_status, "ACCEPTED")
+
+    def test_confirmation_does_not_require_historical_rate_to_remain_active(self):
+        collection = self.make_accepted_offer()
+        collection.rate.status = "INACTIVE"
+        collection.rate.save(update_fields=("status",))
+        result = confirm_physical_collection(self.pickup.pk, self.driver.pk)
+        self.assertEqual(result.outcome, COLLECTION_CONFIRMATION_CONFIRMED)
 
     def test_driver_access_and_role_denials(self):
         driver_pages = (
@@ -1415,3 +1612,59 @@ class SellerOfferDecisionConcurrencyTests(TransactionTestCase):
             ),
             expected,
         )
+
+    def test_seller_decline_racing_with_physical_confirmation_is_serialized(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("select_for_update concurrency requires PostgreSQL")
+
+        seller = User.objects.create_user(
+            email="confirm-race-seller@example.com", name="Seller",
+            password="StrongPassword!123", phone="9876500011", role="SELLER",
+        )
+        driver = User.objects.create_user(
+            email="confirm-race-driver@example.com", name="Driver",
+            password="StrongPassword!123", phone="9876500012", role="DRIVER",
+        )
+        material = Material.objects.create(material_name="Confirmation Race Material")
+        rate = MaterialRate.objects.create(
+            material=material, quality_grade="A", age_band="",
+            quality_criteria="Race test rate", purchase_rate="24.50",
+            selling_rate="30.00", status="ACTIVE",
+        )
+        pickup = PickupRequest.objects.create(
+            seller=seller, material=material, estimated_weight="3.000",
+            waste_photo="pickup_photos/confirmation-race.jpg",
+            pickup_address="Race test address", preferred_date=date.today(),
+            assigned_driver=driver, request_status="IN_PROGRESS",
+        )
+        collection = Collection.objects.create(
+            request=pickup, driver=driver, rate=rate, actual_weight="2.500",
+            quality_grade="A", purchase_rate="24.50", total_amount="61.25",
+            seller_offer_status="ACCEPTED", collection_status="ACCEPTED",
+        )
+        barrier = Barrier(2)
+
+        def apply(action):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                if action == "decline":
+                    return decide_seller_offer(pickup.pk, seller.pk, "DECLINED").outcome
+                return confirm_physical_collection(pickup.pk, driver.pk).outcome
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            decline_outcome, confirmation_outcome = executor.map(apply, ("decline", "confirm"))
+
+        pickup.refresh_from_db()
+        collection.refresh_from_db()
+        if confirmation_outcome == COLLECTION_CONFIRMATION_CONFIRMED:
+            self.assertEqual(decline_outcome, OFFER_DECISION_STALE)
+            self.assertEqual((pickup.request_status, collection.seller_offer_status, collection.collection_status),
+                             ("COMPLETED", "ACCEPTED", "WAREHOUSE_PENDING"))
+        else:
+            self.assertEqual(confirmation_outcome, COLLECTION_CONFIRMATION_STALE)
+            self.assertEqual(decline_outcome, OFFER_DECISION_DECLINED)
+            self.assertEqual((pickup.request_status, collection.seller_offer_status, collection.collection_status),
+                             ("REJECTED", "DECLINED", "DECLINED"))

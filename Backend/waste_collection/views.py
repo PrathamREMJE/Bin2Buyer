@@ -19,6 +19,8 @@ from .services import (
     OFFER_DECISION_DECLINED,
     OFFER_DECISION_NOT_FOUND,
     OFFER_DECISION_STALE,
+    COLLECTION_CONFIRMATION_CONFIRMED,
+    confirm_physical_collection,
     _has_valid_offer_snapshots,
     decide_seller_offer,
     generate_seller_offer,
@@ -204,7 +206,39 @@ def driver_assigned_pickup_detail(request, request_id):
         assigned_driver=request.user,
     )
     collection = getattr(pickup, "collection", None)
-    return render(request, "driver/pickup_detail.html", {"pickup": pickup, "available": False, "collection": collection})
+    can_confirm_collection = bool(
+        collection
+        and pickup.request_status == "IN_PROGRESS"
+        and collection.seller_offer_status == "ACCEPTED"
+        and collection.collection_status == "ACCEPTED"
+        and _has_valid_offer_snapshots(collection, pickup)
+    )
+    return render(
+        request,
+        "driver/pickup_detail.html",
+        {
+            "pickup": pickup,
+            "available": False,
+            "collection": collection,
+            "can_confirm_collection": can_confirm_collection,
+        },
+    )
+
+
+@login_required
+@require_POST
+def driver_confirm_collection(request, request_id):
+    if not _active_driver_only(request):
+        return _driver_forbidden(request)
+
+    result = confirm_physical_collection(request_id, request.user.pk)
+    if result.outcome == COLLECTION_CONFIRMATION_CONFIRMED:
+        messages.success(request, f"Physical collection for pickup request #{request_id} confirmed.")
+    elif result.outcome == "not_found":
+        messages.error(request, "This pickup is not assigned to your account or no longer exists.")
+    else:
+        messages.error(request, "This pickup or accepted offer is no longer eligible for collection confirmation.")
+    return redirect("driver-pickup-assigned-detail", request_id=request_id)
 
 
 @login_required

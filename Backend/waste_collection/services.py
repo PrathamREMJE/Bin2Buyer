@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
+from django.utils import timezone
 
 from materials.models import MaterialRate
 from .models import Collection, PickupRequest
@@ -18,6 +19,9 @@ OFFER_DECISION_DECLINED = "declined"
 OFFER_DECISION_INELIGIBLE = "ineligible"
 OFFER_DECISION_NOT_FOUND = "not_found"
 OFFER_DECISION_STALE = "stale"
+COLLECTION_CONFIRMATION_CONFIRMED = "confirmed"
+COLLECTION_CONFIRMATION_NOT_FOUND = "not_found"
+COLLECTION_CONFIRMATION_STALE = "stale"
 
 
 @dataclass(frozen=True)
@@ -30,6 +34,12 @@ class OfferGenerationResult:
 
 @dataclass(frozen=True)
 class OfferDecisionResult:
+    outcome: str
+    collection_id: int | None = None
+
+
+@dataclass(frozen=True)
+class CollectionConfirmationResult:
     outcome: str
     collection_id: int | None = None
 
@@ -106,6 +116,45 @@ def decide_seller_offer(request_id, seller_id, decision):
         OFFER_DECISION_ACCEPTED if decision == "ACCEPTED" else OFFER_DECISION_DECLINED,
         collection.pk,
     )
+
+
+@transaction.atomic
+def confirm_physical_collection(request_id, driver_id):
+    """Confirm an accepted offer's physical collection, locking pickup then collection."""
+    try:
+        pickup = PickupRequest.objects.select_for_update().get(
+            request_id=request_id, assigned_driver_id=driver_id
+        )
+    except (PickupRequest.DoesNotExist, ValueError, TypeError):
+        return CollectionConfirmationResult(COLLECTION_CONFIRMATION_NOT_FOUND)
+
+    if pickup.request_status != "IN_PROGRESS":
+        return CollectionConfirmationResult(COLLECTION_CONFIRMATION_STALE)
+
+    try:
+        collection = Collection.objects.select_for_update().get(request_id=pickup.pk)
+    except Collection.DoesNotExist:
+        return CollectionConfirmationResult(COLLECTION_CONFIRMATION_STALE)
+
+    if (
+        collection.seller_offer_status != "ACCEPTED"
+        or collection.collection_status != "ACCEPTED"
+        or not _has_valid_offer_snapshots(collection, pickup)
+    ):
+        return CollectionConfirmationResult(COLLECTION_CONFIRMATION_STALE, collection.pk)
+
+    collection.collection_status = "COLLECTED"
+    collection.collection_date = (
+        timezone.localdate()
+        if Collection._meta.get_field("collection_date").get_internal_type() == "DateField"
+        else timezone.now()
+    )
+    collection.collection_status = "WAREHOUSE_PENDING"
+    collection.save(update_fields=("collection_status", "collection_date"))
+
+    pickup.request_status = "COMPLETED"
+    pickup.save(update_fields=("request_status",))
+    return CollectionConfirmationResult(COLLECTION_CONFIRMATION_CONFIRMED, collection.pk)
 
 
 @transaction.atomic
