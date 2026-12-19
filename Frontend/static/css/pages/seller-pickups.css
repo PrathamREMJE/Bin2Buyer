@@ -38,7 +38,30 @@
 .sp-form-actions .sp-primary { min-height: 48px; }
 .sp-detail-card { margin: 20px 0; }
 .sp-detail-card .dash-dl-row dd { max-width: 65%; overflow-wrap: anywhere; }
+.sp-offer-card { border-color: #b7d9ca; background: linear-gradient(145deg, #ffffff, #f5fbf7); box-shadow: 0 12px 30px rgba(4, 56, 44, 0.08); }
+.sp-offer-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 18px; }
+.sp-offer-heading .dash-eyebrow { margin-bottom: 6px; color: #00664f; }
+.sp-offer-heading h2 { margin: 0 0 5px; color: #04382c; font-size: 22px; }
+.sp-offer-heading .dash-card-sub { margin: 0; }
+.sp-offer-status { flex: none; padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; }
+.sp-offer-status-pending { color: #805000; background: #fff2cf; }
+.sp-offer-status-accepted { color: #0b6b45; background: #e1f5e9; }
+.sp-offer-status-declined { color: #9e2d24; background: #fff0ed; }
+.sp-offer-details { gap: 13px; }
+.sp-offer-total { margin-top: 3px; padding: 15px 16px; border: 1px solid #b7d9ca; border-radius: 12px; background: #edf8f1; }
+.sp-offer-total dt { color: #04382c; font-size: 15px; font-weight: 750; }
+.sp-offer-total dd { color: #00513e; font-size: 22px; font-weight: 850; }
+.sp-offer-prompt, .sp-offer-note { margin: 18px 0 0; color: #4d617e; font-size: 14px; line-height: 1.55; }
+.sp-offer-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+.sp-offer-actions form { margin: 0; }
+.sp-offer-button { min-height: 46px; padding: 0 20px; border: 1px solid transparent; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 750; cursor: pointer; transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease; }
+.sp-offer-button:hover { transform: translateY(-1px); }
+.sp-offer-button:focus-visible { outline: 3px solid #00664f40; outline-offset: 2px; }
+.sp-offer-accept { color: #fff; background: #00664f; border-color: #00664f; }
+.sp-offer-accept:hover { background: #00513e; border-color: #00513e; }
+.sp-offer-decline { color: #9e2d24; background: #fff; border-color: #e4b7b1; }
+.sp-offer-decline:hover { background: #fff5f4; border-color: #c8675d; }
 .sp-photo-heading { margin: 24px 0 12px; font-size: 16px; }
 .sp-photo { display: block; width: min(100%, 520px); max-height: 420px; object-fit: contain; object-position: left center; border: 1px solid #dde6ef; border-radius: 12px; background: #f4f8f5; }
 @media (max-width: 760px) { .sp-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sp-summary .sp-primary { grid-column: 1 / -1; min-height: 54px; } }
-@media (max-width: 560px) { .sp-form { grid-template-columns: 1fr; } .sp-field-wide, .sp-form-actions { grid-column: auto; } .sp-section-heading, .sp-request-row { align-items: flex-start; flex-direction: column; } .sp-detail-card .dash-dl-row dd { max-width: 100%; text-align: left; } .sp-status { align-self: flex-start; } }
+@media (max-width: 560px) { .sp-form { grid-template-columns: 1fr; } .sp-field-wide, .sp-form-actions { grid-column: auto; } .sp-section-heading, .sp-request-row, .sp-offer-heading { align-items: flex-start; flex-direction: column; } .sp-detail-card .dash-dl-row dd { max-width: 100%; text-align: left; } .sp-status { align-self: flex-start; } .sp-offer-actions, .sp-offer-actions form, .sp-offer-button { width: 100%; } }

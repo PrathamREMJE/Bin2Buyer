@@ -8,7 +8,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth import get_user_model
-from django.db import DatabaseError, close_old_connections, connection, transaction
+from django.db import DatabaseError, close_old_connections, connection, connections, transaction
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import RequestFactory, TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
@@ -263,10 +263,292 @@ class SellerPickupWorkflowTests(TestCase):
             purchase_rate="24.50", total_amount="21.44",
         )
         response = self.client.get(reverse("seller_pickup_detail", args=[pickup.request_id]))
-        self.assertContains(response, "Inspection and Offer Information")
+        self.assertContains(response, "Seller Offer")
         self.assertContains(response, "0.875 kg")
         self.assertContains(response, "24.50")
         self.assertContains(response, "21.44")
+
+
+class SellerOfferDecisionTests(TestCase):
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            email="offer-seller@example.com", name="Offer Seller", password="StrongPassword!123",
+            phone="9876543210", role="SELLER",
+        )
+        self.other_seller = User.objects.create_user(
+            email="offer-other@example.com", name="Other Seller", password="StrongPassword!123",
+            phone="9876543211", role="SELLER",
+        )
+        self.driver = User.objects.create_user(
+            email="offer-driver@example.com", name="Offer Driver", password="StrongPassword!123",
+            phone="9876543212", role="DRIVER",
+        )
+        self.material = Material.objects.create(material_name="Offer Material")
+        self.rate = MaterialRate.objects.create(
+            material=self.material, quality_grade="A", age_band="", quality_criteria="Grade A",
+            purchase_rate="24.50", selling_rate="30.00", status="ACTIVE",
+        )
+        self.pickup = self.make_pickup(self.seller)
+        self.collection = self.make_offer(self.pickup)
+        self.client.force_login(self.seller)
+
+    def make_pickup(self, seller, **kwargs):
+        values = dict(
+            seller=seller, material=self.material, estimated_weight="3.000",
+            waste_photo="pickup_photos/offer.jpg", pickup_address="Offer address",
+            preferred_date=date.today(), request_status="IN_PROGRESS",
+        )
+        values.update(kwargs)
+        return PickupRequest.objects.create(**values)
+
+    def make_offer(self, pickup, **kwargs):
+        values = dict(
+            request=pickup, driver=self.driver, rate=self.rate, actual_weight="2.500",
+            quality_grade="A", purchase_rate="24.50", total_amount="61.25",
+            seller_offer_status="PENDING", collection_status="OFFER_PENDING",
+        )
+        values.update(kwargs)
+        return Collection.objects.create(**values)
+
+    def decision_url(self, action="accept", pickup=None):
+        name = "seller_offer_accept" if action == "accept" else "seller_offer_decline"
+        return reverse(name, args=[(pickup or self.pickup).request_id])
+
+    def test_seller_accepts_own_offer_and_pickup_remains_in_progress(self):
+        response = self.client.post(self.decision_url())
+        self.assertRedirects(response, reverse("seller_pickup_detail", args=[self.pickup.pk]))
+        self.collection.refresh_from_db()
+        self.pickup.refresh_from_db()
+        self.assertEqual(self.collection.seller_offer_status, "ACCEPTED")
+        self.assertEqual(self.collection.collection_status, "ACCEPTED")
+        self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+
+    def test_seller_declines_own_offer_and_pickup_becomes_rejected(self):
+        response = self.client.post(self.decision_url("decline"))
+        self.assertRedirects(response, reverse("seller_pickup_detail", args=[self.pickup.pk]))
+        self.collection.refresh_from_db()
+        self.pickup.refresh_from_db()
+        self.assertEqual(self.collection.seller_offer_status, "DECLINED")
+        self.assertEqual(self.collection.collection_status, "DECLINED")
+        self.assertEqual(self.pickup.request_status, "REJECTED")
+
+    def test_get_on_decision_endpoints_returns_405_without_state_change(self):
+        for action in ("accept", "decline"):
+            with self.subTest(action=action):
+                response = self.client.get(self.decision_url(action))
+                self.assertEqual(response.status_code, 405)
+                self.collection.refresh_from_db()
+                self.pickup.refresh_from_db()
+                self.assertEqual(self.collection.seller_offer_status, "PENDING")
+                self.assertEqual(self.collection.collection_status, "OFFER_PENDING")
+                self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+
+    def test_csrf_rejects_offer_decision_without_valid_token(self):
+        from django.test import Client
+
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.seller)
+
+        response = csrf_client.post(self.decision_url("accept"))
+
+        self.assertEqual(response.status_code, 403)
+        self.collection.refresh_from_db()
+        self.pickup.refresh_from_db()
+        self.assertEqual(self.collection.seller_offer_status, "PENDING")
+        self.assertEqual(self.collection.collection_status, "OFFER_PENDING")
+        self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+
+    def test_other_seller_cannot_decide_offer_or_change_any_record(self):
+        foreign_pickup = self.make_pickup(self.other_seller)
+        foreign_collection = self.make_offer(foreign_pickup)
+        response = self.client.post(self.decision_url("decline", foreign_pickup))
+        self.assertEqual(response.status_code, 404)
+        self.collection.refresh_from_db()
+        foreign_collection.refresh_from_db()
+        foreign_pickup.refresh_from_db()
+        self.assertEqual(self.collection.seller_offer_status, "PENDING")
+        self.assertEqual(foreign_collection.seller_offer_status, "PENDING")
+        self.assertEqual(foreign_collection.collection_status, "OFFER_PENDING")
+        self.assertEqual(foreign_pickup.request_status, "IN_PROGRESS")
+
+    def test_unauthenticated_access_redirects_and_non_seller_is_forbidden(self):
+        self.client.logout()
+        response = self.client.post(self.decision_url())
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response["Location"])
+        driver = User.objects.get(role="DRIVER", email="offer-driver@example.com")
+        self.client.force_login(driver)
+        self.assertEqual(self.client.post(self.decision_url()).status_code, 403)
+        self.collection.refresh_from_db()
+        self.assertEqual(self.collection.seller_offer_status, "PENDING")
+
+    def test_forged_decision_fields_are_ignored(self):
+        response = self.client.post(self.decision_url(), {
+            "seller": self.other_seller.pk, "seller_id": self.other_seller.pk,
+            "rate": "99999", "rate_id": "99999", "actual_weight": "99999",
+            "quality_grade": "REJECTED", "purchase_rate": "99999", "total_amount": "0.01",
+            "seller_offer_status": "DECLINED", "collection_status": "DECLINED",
+            "request_status": "REJECTED", "decision": "DECLINED",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.collection.refresh_from_db()
+        self.pickup.refresh_from_db()
+        self.assertEqual(self.collection.rate_id, self.rate.pk)
+        self.assertEqual(self.collection.actual_weight, Decimal("2.500"))
+        self.assertEqual(self.collection.quality_grade, "A")
+        self.assertEqual(self.collection.purchase_rate, Decimal("24.50"))
+        self.assertEqual(self.collection.total_amount, Decimal("61.25"))
+        self.assertEqual(self.collection.seller_offer_status, "ACCEPTED")
+        self.assertEqual(self.collection.collection_status, "ACCEPTED")
+        self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+
+    def test_duplicate_submission_does_not_overwrite_first_decision(self):
+        self.client.post(self.decision_url("accept"))
+        response = self.client.post(self.decision_url("decline"))
+        self.assertEqual(response.status_code, 302)
+        self.collection.refresh_from_db()
+        self.pickup.refresh_from_db()
+        self.assertEqual(self.collection.seller_offer_status, "ACCEPTED")
+        self.assertEqual(self.collection.collection_status, "ACCEPTED")
+        self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+
+    def test_missing_collection_is_rejected_safely(self):
+        self.collection.delete()
+        response = self.client.post(self.decision_url())
+        self.assertEqual(response.status_code, 302)
+        self.pickup.refresh_from_db()
+        self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+        self.assertFalse(Collection.objects.filter(request=self.pickup).exists())
+
+    def test_stale_pickup_or_collection_status_prevents_decision(self):
+        for field, value in (("request_status", "ASSIGNED"),):
+            with self.subTest(field=field):
+                setattr(self.pickup, field, value)
+                self.pickup.save(update_fields=(field,))
+                self.client.post(self.decision_url())
+                self.collection.refresh_from_db()
+                self.assertEqual(self.collection.seller_offer_status, "PENDING")
+                setattr(self.pickup, field, "IN_PROGRESS")
+                self.pickup.save(update_fields=(field,))
+        self.collection.collection_status = "INSPECTED"
+        self.collection.save(update_fields=("collection_status",))
+        self.client.post(self.decision_url("decline"))
+        self.collection.refresh_from_db()
+        self.pickup.refresh_from_db()
+        self.assertEqual(self.collection.seller_offer_status, "PENDING")
+        self.assertEqual(self.collection.collection_status, "INSPECTED")
+        self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+
+    def test_missing_or_inconsistent_offer_data_prevents_decision(self):
+        invalid_values = (
+            {"rate": None}, {"purchase_rate": None}, {"total_amount": None},
+            {"actual_weight": None}, {"actual_weight": "0"},
+            {"quality_grade": "REJECTED"}, {"quality_grade": "Z"},
+            {"total_amount": "61.24"},
+        )
+        for index, changes in enumerate(invalid_values):
+            with self.subTest(changes=changes):
+                pickup = self.make_pickup(self.seller)
+                collection = self.make_offer(pickup, **changes)
+                self.client.post(self.decision_url("decline", pickup))
+                collection.refresh_from_db()
+                pickup.refresh_from_db()
+                self.assertEqual(collection.seller_offer_status, "PENDING")
+                self.assertEqual(collection.collection_status, "OFFER_PENDING")
+                self.assertEqual(pickup.request_status, "IN_PROGRESS")
+
+    def test_rate_material_and_grade_must_match_offer(self):
+        other_material = Material.objects.create(material_name="Other Offer Material")
+        other_material_rate = MaterialRate.objects.create(
+            material=other_material, quality_grade="A", age_band="", quality_criteria="Other",
+            purchase_rate="24.50", selling_rate="30.00", status="INACTIVE",
+        )
+        grade_rate = MaterialRate.objects.create(
+            material=self.material, quality_grade="B", age_band="", quality_criteria="Grade B",
+            purchase_rate="24.50", selling_rate="30.00", status="INACTIVE",
+        )
+        for rate in (other_material_rate, grade_rate):
+            with self.subTest(rate=rate.pk):
+                pickup = self.make_pickup(self.seller)
+                collection = self.make_offer(pickup, rate=rate)
+                self.client.post(self.decision_url("accept", pickup))
+                collection.refresh_from_db()
+                self.assertEqual(collection.seller_offer_status, "PENDING")
+                self.assertEqual(collection.collection_status, "OFFER_PENDING")
+
+    def test_deactivated_historical_rate_remains_valid_and_snapshot_is_authoritative(self):
+        self.rate.status = "INACTIVE"
+        self.rate.purchase_rate = "99.00"
+        self.rate.save(update_fields=("status", "purchase_rate"))
+        self.client.post(self.decision_url())
+        self.collection.refresh_from_db()
+        self.assertEqual(self.collection.seller_offer_status, "ACCEPTED")
+        self.assertEqual(self.collection.purchase_rate, Decimal("24.50"))
+
+    def test_own_pending_offer_detail_shows_fields_forms_csrf_and_existing_pickup_details(self):
+        response = self.client.get(reverse("seller_pickup_detail", args=[self.pickup.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["can_decide_offer"])
+        for expected in (
+            f"Request #{self.pickup.pk}", "Offer Material", "Actual inspected weight",
+            "2.500 kg", "A", "Purchase rate per kg", "₹24.50 / kg",
+            "Total offer amount", "₹61.25", "Pending", "Offer Pending",
+            "Pickup Details", "Offer address", "Estimated weight",
+        ):
+            with self.subTest(expected=expected):
+                self.assertContains(response, expected)
+        self.assertContains(response, f'action="{self.decision_url("accept")}"')
+        self.assertContains(response, f'action="{self.decision_url("decline")}"')
+        self.assertContains(response, 'name="csrfmiddlewaretoken"', count=2)
+        self.assertNotContains(response, 'name="purchase_rate"')
+        self.assertNotContains(response, 'name="actual_weight"')
+
+    def test_decision_buttons_are_hidden_after_acceptance_or_decline(self):
+        for decision in ("ACCEPTED", "DECLINED"):
+            with self.subTest(decision=decision):
+                self.collection.seller_offer_status = decision
+                self.collection.collection_status = decision
+                self.collection.save(update_fields=("seller_offer_status", "collection_status"))
+                response = self.client.get(reverse("seller_pickup_detail", args=[self.pickup.pk]))
+                self.assertFalse(response.context["can_decide_offer"])
+                self.assertContains(response, decision.title())
+                self.assertNotContains(response, "Accept offer")
+                self.assertNotContains(response, "Decline offer")
+                self.collection.seller_offer_status = "PENDING"
+                self.collection.collection_status = "OFFER_PENDING"
+                self.collection.save(update_fields=("seller_offer_status", "collection_status"))
+
+    def test_decision_buttons_are_hidden_for_rejected_or_incomplete_offers(self):
+        self.collection.quality_grade = "REJECTED"
+        self.collection.collection_status = "REJECTED"
+        self.collection.save(update_fields=("quality_grade", "collection_status"))
+        response = self.client.get(reverse("seller_pickup_detail", args=[self.pickup.pk]))
+        self.assertFalse(response.context["can_decide_offer"])
+        self.assertContains(response, "inspection was rejected")
+        self.assertNotContains(response, "Accept offer")
+        self.collection.quality_grade = "A"
+        self.collection.collection_status = "OFFER_PENDING"
+        self.collection.rate = None
+        self.collection.save(update_fields=("quality_grade", "collection_status", "rate"))
+        response = self.client.get(reverse("seller_pickup_detail", args=[self.pickup.pk]))
+        self.assertFalse(response.context["can_decide_offer"])
+        self.assertContains(response, "pricing information is incomplete")
+        self.assertNotContains(response, "Accept offer")
+
+    def test_decision_buttons_are_hidden_for_inconsistent_snapshot(self):
+        self.collection.total_amount = "61.24"
+        self.collection.save(update_fields=("total_amount",))
+        response = self.client.get(reverse("seller_pickup_detail", args=[self.pickup.pk]))
+        self.assertFalse(response.context["can_decide_offer"])
+        self.assertContains(response, "not currently available for a decision")
+        self.assertNotContains(response, "Accept offer")
+
+    def test_other_seller_cannot_view_offer_detail(self):
+        foreign_pickup = self.make_pickup(self.other_seller)
+        self.make_offer(foreign_pickup)
+        response = self.client.get(reverse("seller_pickup_detail", args=[foreign_pickup.pk]))
+        self.assertEqual(response.status_code, 404)
+        self.assertNotIn(b"Seller Offer", response.content)
 
 
 class DriverPickupWorkflowTests(TestCase):
@@ -456,7 +738,7 @@ class DriverPickupWorkflowTests(TestCase):
         Collection.objects.create(request=self.pickup, driver=self.driver, actual_weight="2.500", quality_grade="A", collection_status="INSPECTED")
         self.client.force_login(self.seller)
         response = self.client.get(reverse("seller_pickup_detail", args=[self.pickup.request_id]))
-        self.assertContains(response, "No rate or offer has been calculated or approved.")
+        self.assertContains(response, "pricing information is incomplete")
         self.assertNotContains(response, "Offered amount")
 
     def test_one_active_matching_rate_generates_offer_and_keeps_pickup_in_progress(self):
@@ -1043,3 +1325,93 @@ class DriverAcceptanceConcurrencyTests(TransactionTestCase):
         self.assertEqual(destinations.count(reverse("driver-pickup-available-list")), 1)
         self.assertIn(pickup.assigned_driver_id, [user.pk for user in drivers])
         self.assertEqual(pickup.request_status, "ASSIGNED")
+
+
+class SellerOfferDecisionConcurrencyTests(TransactionTestCase):
+    """Exercise competing seller decisions on independent PostgreSQL connections."""
+    reset_sequences = True
+
+    def test_only_one_concurrent_accept_or_decline_decision_wins(self):
+        from django.test import Client
+
+        if connection.vendor != "postgresql":
+            self.skipTest("select_for_update concurrency requires PostgreSQL")
+
+        seller = User.objects.create_user(
+            email="concurrent-offer-seller@example.com", name="Seller",
+            password="StrongPassword!123", phone="9876500001", role="SELLER",
+        )
+        driver = User.objects.create_user(
+            email="concurrent-offer-driver@example.com", name="Driver",
+            password="StrongPassword!123", phone="9876500002", role="DRIVER",
+        )
+        material = Material.objects.create(material_name="Concurrent Offer Material")
+        rate = MaterialRate.objects.create(
+            material=material, quality_grade="A", age_band="",
+            quality_criteria="Concurrency test rate", purchase_rate="24.50",
+            selling_rate="30.00", status="ACTIVE",
+        )
+        pickup = PickupRequest.objects.create(
+            seller=seller, material=material, estimated_weight="3.000",
+            waste_photo="pickup_photos/concurrent-offer.jpg",
+            pickup_address="Concurrency test address", preferred_date=date.today(),
+            request_status="IN_PROGRESS",
+        )
+        collection = Collection.objects.create(
+            request=pickup, driver=driver, rate=rate, actual_weight="2.500",
+            quality_grade="A", purchase_rate="24.50", total_amount="61.25",
+            seller_offer_status="PENDING", collection_status="OFFER_PENDING",
+        )
+
+        barrier = Barrier(2)
+        decision_urls = {
+            "accept": reverse("seller_offer_accept", args=[pickup.request_id]),
+            "decline": reverse("seller_offer_decline", args=[pickup.request_id]),
+        }
+
+        def submit_decision(decision):
+            close_old_connections()
+            try:
+                user = User.objects.get(pk=seller.pk)
+                client = Client()
+                client.force_login(user)
+                barrier.wait(timeout=10)
+                response = client.post(decision_urls[decision], follow=True)
+                return response.status_code, response.content.decode()
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(submit_decision, ("accept", "decline")))
+
+        self.assertEqual([status for status, _content in results], [200, 200])
+        responses = [content for _status, content in results]
+        accepted_messages = sum(
+            f"Offer for pickup request #{pickup.request_id} accepted." in content
+            for content in responses
+        )
+        declined_messages = sum(
+            f"Offer for pickup request #{pickup.request_id} declined." in content
+            for content in responses
+        )
+        stale_messages = sum(
+            "This offer has already been decided or is no longer available." in content
+            for content in responses
+        )
+        self.assertEqual(accepted_messages + declined_messages, 1)
+        self.assertEqual(stale_messages, 1)
+
+        collection.refresh_from_db()
+        pickup.refresh_from_db()
+        if accepted_messages:
+            expected = ("ACCEPTED", "ACCEPTED", "IN_PROGRESS")
+        else:
+            expected = ("DECLINED", "DECLINED", "REJECTED")
+        self.assertEqual(
+            (
+                collection.seller_offer_status,
+                collection.collection_status,
+                pickup.request_status,
+            ),
+            expected,
+        )
