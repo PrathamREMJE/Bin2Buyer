@@ -1,0 +1,44 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+  &rsaquo; <a href="{% url 'admin:app_list' app_label='waste_collection' %}">Waste collection</a>
+  &rsaquo; <a href="{% url 'admin:waste_collection_collection_changelist' %}">Collections</a>
+  &rsaquo; {% translate "Warehouse review queue" %}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <h1>Warehouse review queue</h1>
+  {% if messages %}
+    {% for message in messages %}<div class="messagelist"><div class="{{ message.tags }}">{{ message }}</div></div>{% endfor %}
+  {% endif %}
+  {% if collections %}
+    <div class="module">
+      <table>
+        <thead><tr><th>Collection</th><th>Seller</th><th>Pickup</th><th>Material</th><th>Actual weight</th><th>Grade</th><th>Collection date</th><th>Receipt</th><th></th></tr></thead>
+        <tbody>
+          {% for collection in collections %}
+            <tr>
+              <th><a href="{% url 'admin:waste_collection_collection_warehouse_review' collection.pk %}">#{{ collection.pk }}</a></th>
+              <td>{{ collection.request.seller.name }} ({{ collection.request.seller.email }})</td>
+              <td>#{{ collection.request_id }}</td>
+              <td>{{ collection.request.material.material_name }}</td>
+              <td>{{ collection.actual_weight|default_if_none:"—" }} kg</td>
+              <td>{{ collection.quality_grade|default:"—" }}</td>
+              <td>{{ collection.collection_date|date:"d M Y, H:i"|default:"—" }}</td>
+              <td>{{ collection.receipt_number|default:"—" }}</td>
+              <td><a class="button" href="{% url 'admin:waste_collection_collection_warehouse_review' collection.pk %}">Review</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>No collections are awaiting warehouse verification.</p>
+  {% endif %}
+</div>
+{% endblock %}

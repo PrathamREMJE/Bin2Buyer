@@ -6,10 +6,16 @@ class Inventory(models.Model):
 
     inventory_id = models.AutoField(primary_key=True)
 
-    rate = models.OneToOneField(
+    collection = models.OneToOneField(
+        'waste_collection.Collection',
+        on_delete=models.PROTECT,
+        related_name='inventory_batch'
+    )
+
+    rate = models.ForeignKey(
         'materials.MaterialRate',
         on_delete=models.PROTECT,
-        related_name='inventory'
+        related_name='inventory_batches'
     )
 
     available_quantity = models.DecimalField(

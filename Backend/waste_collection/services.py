@@ -5,6 +5,7 @@ from django.db import transaction
 from django.db import IntegrityError
 from django.utils import timezone
 from django.contrib.auth import get_user_model
+from inventory.models import Inventory
 
 from materials.models import MaterialRate
 from .models import Collection, PickupRequest, SellerPayment
@@ -35,6 +36,13 @@ SELLER_PAYMENT_VERIFY_NOT_FOUND = "not_found"
 SELLER_PAYMENT_VERIFY_UNAUTHORIZED = "unauthorized"
 SELLER_PAYMENT_VERIFY_STALE = "stale"
 SELLER_PAYMENT_VERIFY_INVALID = "invalid"
+WAREHOUSE_APPROVED = "approved"
+WAREHOUSE_REJECTED = "rejected"
+WAREHOUSE_NOT_FOUND = "not_found"
+WAREHOUSE_UNAUTHORIZED = "unauthorized"
+WAREHOUSE_STALE = "stale"
+WAREHOUSE_INELIGIBLE = "ineligible"
+WAREHOUSE_INVALID = "invalid"
 
 
 @dataclass(frozen=True)
@@ -67,6 +75,119 @@ class SellerPaymentResult:
 class SellerPaymentVerificationResult:
     outcome: str
     payment_id: int | None = None
+
+
+@dataclass(frozen=True)
+class WarehouseDecisionResult:
+    outcome: str
+    collection_id: int | None = None
+
+
+def approve_warehouse_collection(collection_id, admin_id):
+    """Approve one eligible warehouse collection and create its inventory batch."""
+    return _decide_warehouse_collection(collection_id, admin_id, "APPROVE")
+
+
+def reject_warehouse_collection(collection_id, admin_id, rejection_reason):
+    """Reject one eligible warehouse collection with a required reason."""
+    if not isinstance(rejection_reason, str):
+        return WarehouseDecisionResult(WAREHOUSE_INVALID)
+    reason = rejection_reason.strip()
+    if not reason:
+        return WarehouseDecisionResult(WAREHOUSE_INVALID)
+    return _decide_warehouse_collection(collection_id, admin_id, "REJECT", reason)
+
+
+@transaction.atomic
+def _decide_warehouse_collection(collection_id, admin_id, decision, rejection_reason=""):
+    """Lock pickup then collection, authorize, recheck state, and apply one decision."""
+    if decision not in ("APPROVE", "REJECT"):
+        return WarehouseDecisionResult(WAREHOUSE_INVALID)
+
+    try:
+        request_id = PickupRequest.objects.filter(
+            collection__collection_id=collection_id
+        ).values_list("pk", flat=True).first()
+        if request_id is None:
+            return WarehouseDecisionResult(WAREHOUSE_NOT_FOUND)
+        pickup = PickupRequest.objects.select_for_update().get(pk=request_id)
+    except (PickupRequest.DoesNotExist, ValueError, TypeError):
+        return WarehouseDecisionResult(WAREHOUSE_NOT_FOUND)
+
+    try:
+        collection = Collection.objects.select_for_update().get(
+            pk=collection_id, request_id=pickup.pk
+        )
+    except Collection.DoesNotExist:
+        return WarehouseDecisionResult(WAREHOUSE_NOT_FOUND)
+
+    User = get_user_model()
+    admin_user = User.objects.filter(pk=admin_id).first()
+    if (
+        not admin_user
+        or admin_user.role != "ADMIN"
+        or admin_user.status != "ACTIVE"
+        or not admin_user.is_staff
+        or not admin_user.has_perm("waste_collection.verify_warehouse_collection")
+    ):
+        return WarehouseDecisionResult(WAREHOUSE_UNAUTHORIZED, collection.pk)
+
+    if (
+        pickup.request_status != "COMPLETED"
+        or collection.collection_status != "WAREHOUSE_PENDING"
+        or collection.warehouse_verification_status != "PENDING"
+        or collection.seller_offer_status != "ACCEPTED"
+    ):
+        return WarehouseDecisionResult(WAREHOUSE_STALE, collection.pk)
+
+    if Inventory.objects.filter(collection_id=collection.pk).exists():
+        return WarehouseDecisionResult(WAREHOUSE_STALE, collection.pk)
+
+    if decision == "APPROVE":
+        if not _has_valid_offer_snapshots(collection, pickup):
+            return WarehouseDecisionResult(WAREHOUSE_INELIGIBLE, collection.pk)
+        if collection.purchase_rate <= 0 or collection.total_amount <= 0:
+            return WarehouseDecisionResult(WAREHOUSE_INELIGIBLE, collection.pk)
+
+        try:
+            with transaction.atomic():
+                Inventory.objects.create(
+                    collection=collection,
+                    rate=collection.rate,
+                    available_quantity=collection.actual_weight,
+                )
+        except IntegrityError:
+            if Inventory.objects.filter(collection_id=collection.pk).exists():
+                return WarehouseDecisionResult(WAREHOUSE_STALE, collection.pk)
+            raise
+
+        collection.warehouse_verification_status = "VERIFIED"
+        collection.collection_status = "COMPLETED"
+        collection.warehouse_reviewed_by = admin_user
+        collection.warehouse_reviewed_at = timezone.now()
+        collection.warehouse_rejection_reason = ""
+        collection.save(update_fields=(
+            "warehouse_verification_status",
+            "collection_status",
+            "warehouse_reviewed_by",
+            "warehouse_reviewed_at",
+            "warehouse_rejection_reason",
+        ))
+        return WarehouseDecisionResult(WAREHOUSE_APPROVED, collection.pk)
+
+    collection.warehouse_verification_status = "REJECTED"
+    collection.collection_status = "REJECTED"
+    collection.warehouse_reviewed_by = admin_user
+    collection.warehouse_reviewed_at = timezone.now()
+    collection.warehouse_rejection_reason = rejection_reason
+    collection.save(update_fields=(
+        "warehouse_verification_status",
+        "collection_status",
+        "warehouse_reviewed_by",
+        "warehouse_reviewed_at",
+        "warehouse_rejection_reason",
+    ))
+    return WarehouseDecisionResult(WAREHOUSE_REJECTED, collection.pk)
 
 
 @transaction.atomic

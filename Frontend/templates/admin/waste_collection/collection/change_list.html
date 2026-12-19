@@ -1,0 +1,9 @@
+{% extends "admin/change_list.html" %}
+{% load i18n %}
+
+{% block object-tools-items %}
+  {% if can_review_warehouse %}
+    <li><a href="{% url 'admin:waste_collection_collection_warehouse_queue' %}">Warehouse review queue</a></li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}
