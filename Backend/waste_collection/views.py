@@ -15,6 +15,12 @@ from .services import (
     OFFER_GENERATED,
     OFFER_MISSING_RATE,
     OFFER_REJECTED_GRADE,
+    OFFER_DECISION_ACCEPTED,
+    OFFER_DECISION_DECLINED,
+    OFFER_DECISION_NOT_FOUND,
+    OFFER_DECISION_STALE,
+    _has_valid_offer_snapshots,
+    decide_seller_offer,
     generate_seller_offer,
 )
 
@@ -67,11 +73,49 @@ def seller_pickup_detail(request, request_id):
         seller=request.user,
     )
     collection = getattr(pickup, "collection", None)
+    can_decide_offer = bool(
+        collection
+        and pickup.request_status == "IN_PROGRESS"
+        and collection.seller_offer_status == "PENDING"
+        and collection.collection_status == "OFFER_PENDING"
+        and _has_valid_offer_snapshots(collection, pickup)
+    )
     return render(
         request,
         "seller/pickup_request_detail.html",
-        {"pickup": pickup, "collection": collection},
+        {"pickup": pickup, "collection": collection, "can_decide_offer": can_decide_offer},
     )
+
+
+@login_required
+@require_POST
+def seller_offer_accept(request, request_id):
+    return _seller_offer_decision(request, request_id, "ACCEPTED")
+
+
+@login_required
+@require_POST
+def seller_offer_decline(request, request_id):
+    return _seller_offer_decision(request, request_id, "DECLINED")
+
+
+def _seller_offer_decision(request, request_id, decision):
+    if not _seller_only(request):
+        return HttpResponseForbidden("You do not have access to Seller Pickup Requests.")
+
+    result = decide_seller_offer(request_id, request.user.pk, decision)
+    if result.outcome == OFFER_DECISION_NOT_FOUND:
+        return get_object_or_404(PickupRequest, request_id=request_id, seller=request.user)
+
+    if result.outcome == OFFER_DECISION_ACCEPTED:
+        messages.success(request, f"Offer for pickup request #{request_id} accepted.")
+    elif result.outcome == OFFER_DECISION_DECLINED:
+        messages.success(request, f"Offer for pickup request #{request_id} declined.")
+    elif result.outcome == OFFER_DECISION_STALE:
+        messages.error(request, "This offer has already been decided or is no longer available.")
+    else:
+        messages.error(request, "This offer is incomplete or invalid and cannot be decided.")
+    return redirect("seller_pickup_detail", request_id=request_id)
 
 
 def _active_driver_only(request):

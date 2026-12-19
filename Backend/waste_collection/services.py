@@ -4,7 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from django.db import transaction
 
 from materials.models import MaterialRate
-from .models import Collection
+from .models import Collection, PickupRequest
 
 
 OFFER_GENERATED = "generated"
@@ -13,6 +13,11 @@ OFFER_AMBIGUOUS_RATE = "ambiguous_rate"
 OFFER_REJECTED_GRADE = "rejected_grade"
 OFFER_INELIGIBLE = "ineligible"
 OFFER_AMOUNT_OVERFLOW = "amount_overflow"
+OFFER_DECISION_ACCEPTED = "accepted"
+OFFER_DECISION_DECLINED = "declined"
+OFFER_DECISION_INELIGIBLE = "ineligible"
+OFFER_DECISION_NOT_FOUND = "not_found"
+OFFER_DECISION_STALE = "stale"
 
 
 @dataclass(frozen=True)
@@ -21,6 +26,86 @@ class OfferGenerationResult:
     collection_id: int | None = None
     rate_id: int | None = None
     matching_rate_count: int = 0
+
+
+@dataclass(frozen=True)
+class OfferDecisionResult:
+    outcome: str
+    collection_id: int | None = None
+
+
+def _has_valid_offer_snapshots(collection, pickup):
+    """Validate a generated offer using its stored seller-facing price snapshots."""
+    if (
+        collection.rate_id is None
+        or collection.actual_weight is None
+        or not collection.actual_weight.is_finite()
+        or collection.actual_weight <= 0
+        or collection.purchase_rate is None
+        or not collection.purchase_rate.is_finite()
+        or collection.total_amount is None
+        or not collection.total_amount.is_finite()
+        or not collection.quality_grade
+        or collection.quality_grade == "REJECTED"
+    ):
+        return False
+
+    valid_grades = {grade for grade, _label in MaterialRate.QUALITY_CHOICES}
+    if collection.quality_grade not in valid_grades:
+        return False
+
+    rate = collection.rate
+    if (
+        rate.material_id != pickup.material_id
+        or rate.quality_grade != collection.quality_grade
+    ):
+        return False
+
+    expected_total = (collection.actual_weight * collection.purchase_rate).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    return collection.total_amount == expected_total
+
+
+@transaction.atomic
+def decide_seller_offer(request_id, seller_id, decision):
+    """Apply one seller decision to an eligible offer, locking pickup then collection."""
+    if decision not in ("ACCEPTED", "DECLINED"):
+        return OfferDecisionResult(OFFER_DECISION_INELIGIBLE)
+
+    try:
+        pickup = PickupRequest.objects.select_for_update().get(
+            request_id=request_id, seller_id=seller_id
+        )
+    except (PickupRequest.DoesNotExist, ValueError, TypeError):
+        return OfferDecisionResult(OFFER_DECISION_NOT_FOUND)
+
+    try:
+        collection = Collection.objects.select_for_update().get(request_id=pickup.pk)
+    except Collection.DoesNotExist:
+        return OfferDecisionResult(OFFER_DECISION_INELIGIBLE)
+
+    if pickup.request_status != "IN_PROGRESS":
+        return OfferDecisionResult(OFFER_DECISION_STALE, collection.pk)
+    if (
+        collection.seller_offer_status != "PENDING"
+        or collection.collection_status != "OFFER_PENDING"
+    ):
+        return OfferDecisionResult(OFFER_DECISION_STALE, collection.pk)
+    if not _has_valid_offer_snapshots(collection, pickup):
+        return OfferDecisionResult(OFFER_DECISION_INELIGIBLE, collection.pk)
+
+    collection.seller_offer_status = decision
+    collection.collection_status = decision
+    collection.save(update_fields=("seller_offer_status", "collection_status"))
+    if decision == "DECLINED":
+        pickup.request_status = "REJECTED"
+        pickup.save(update_fields=("request_status",))
+
+    return OfferDecisionResult(
+        OFFER_DECISION_ACCEPTED if decision == "ACCEPTED" else OFFER_DECISION_DECLINED,
+        collection.pk,
+    )
 
 
 @transaction.atomic
