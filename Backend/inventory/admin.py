@@ -21,6 +21,10 @@ class InventoryAdmin(admin.ModelAdmin):
         'rate__quality_grade',
     )
 
-    readonly_fields = (
-        'last_updated',
-    )
+    readonly_fields = tuple(field.name for field in Inventory._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

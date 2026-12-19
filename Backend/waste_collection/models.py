@@ -173,6 +173,23 @@ class Collection(models.Model):
         default='PENDING'
     )
 
+    warehouse_reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='warehouse_reviewed_collections'
+    )
+
+    warehouse_reviewed_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    warehouse_rejection_reason = models.TextField(
+        blank=True
+    )
+
     collection_status = models.CharField(
         max_length=30,
         choices=COLLECTION_STATUS_CHOICES,
@@ -190,6 +207,11 @@ class Collection(models.Model):
         null=True,
         blank=True
     )
+
+    class Meta:
+        permissions = [
+            ('verify_warehouse_collection', 'Can verify warehouse collections'),
+        ]
 
     def __str__(self):
         return f"Collection #{self.collection_id}"

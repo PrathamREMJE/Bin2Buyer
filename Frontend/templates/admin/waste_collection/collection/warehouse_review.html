@@ -1,0 +1,98 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'css/pages/warehouse-admin.css' %}">
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+  &rsaquo; <a href="{% url 'admin:waste_collection_collection_changelist' %}">Collections</a>
+  &rsaquo; <a href="{{ queue_url }}">Warehouse review queue</a>
+  &rsaquo; Collection #{{ collection.pk }}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <h1>Review Collection #{{ collection.pk }}</h1>
+  <p><strong>Warehouse status:</strong> {{ collection.get_warehouse_verification_status_display }}
+    &middot; <strong>Collection status:</strong> {{ collection.get_collection_status_display }}</p>
+
+  <div class="warehouse-review-grid">
+    <section class="warehouse-review-card">
+      <h2>Pickup and seller</h2>
+      <dl>
+        <dt>Pickup request</dt><dd>#{{ collection.request_id }}</dd>
+        <dt>Seller</dt><dd>{{ collection.request.seller.name }} ({{ collection.request.seller.email }})</dd>
+        <dt>Material</dt><dd>{{ collection.request.material.material_name }}</dd>
+        <dt>Pickup address</dt><dd>{{ collection.request.pickup_address }}</dd>
+        <dt>Pickup status</dt><dd>{{ collection.request.get_request_status_display }}</dd>
+        <dt>Estimated weight</dt><dd>{{ collection.request.estimated_weight }} kg</dd>
+        {% if collection.request.waste_photo %}
+          <dt>Pickup photo</dt><dd><a href="{{ collection.request.waste_photo.url }}" target="_blank" rel="noopener">Open original photo</a><img class="warehouse-evidence" src="{{ collection.request.waste_photo.url }}" alt="Pickup photo for request {{ collection.request_id }}"></dd>
+        {% endif %}
+      </dl>
+    </section>
+
+    <section class="warehouse-review-card">
+      <h2>Collection evidence</h2>
+      <dl>
+        <dt>Driver</dt><dd>{{ collection.driver }}</dd>
+        <dt>Actual weight</dt><dd>{{ collection.actual_weight|default_if_none:"—" }} kg</dd>
+        <dt>Quality grade</dt><dd>{{ collection.quality_grade|default:"—" }}</dd>
+        <dt>Collection date</dt><dd>{{ collection.collection_date|date:"d M Y, H:i"|default:"—" }}</dd>
+        <dt>Receipt number</dt><dd>{{ collection.receipt_number|default:"—" }}</dd>
+        <dt>Seller offer status</dt><dd>{{ collection.get_seller_offer_status_display }}</dd>
+        <dt>Existing inspection rejection reason</dt><dd>{{ collection.rejection_reason|default:"—"|linebreaksbr }}</dd>
+        {% if collection.inspection_photo %}
+          <dt>Inspection photo</dt><dd><a href="{{ collection.inspection_photo.url }}" target="_blank" rel="noopener">Open original photo</a><img class="warehouse-evidence" src="{{ collection.inspection_photo.url }}" alt="Inspection photo for collection {{ collection.pk }}"></dd>
+        {% else %}
+          <dt>Inspection photo</dt><dd>Not available</dd>
+        {% endif %}
+      </dl>
+    </section>
+
+    <section class="warehouse-review-card">
+      <h2>Saved offer snapshot</h2>
+      <dl>
+        <dt>Rate</dt><dd>{{ collection.rate|default:"—" }}</dd>
+        <dt>Rate material</dt><dd>{% if collection.rate %}{{ collection.rate.material.material_name }}{% else %}—{% endif %}</dd>
+        <dt>Rate grade</dt><dd>{% if collection.rate %}{{ collection.rate.quality_grade }}{% else %}—{% endif %}</dd>
+        <dt>Purchase rate</dt><dd>{% if collection.purchase_rate != None %}{{ collection.purchase_rate }}{% else %}—{% endif %}</dd>
+        <dt>Total offer amount</dt><dd>{% if collection.total_amount != None %}{{ collection.total_amount }}{% else %}—{% endif %}</dd>
+      </dl>
+    </section>
+
+    <section class="warehouse-review-card">
+      <h2>Warehouse decision audit</h2>
+      <dl>
+        <dt>Reviewed by</dt><dd>{{ collection.warehouse_reviewed_by|default:"—" }}</dd>
+        <dt>Reviewed at</dt><dd>{{ collection.warehouse_reviewed_at|date:"d M Y, H:i"|default:"—" }}</dd>
+        <dt>Warehouse rejection reason</dt><dd>{{ collection.warehouse_rejection_reason|default:"—"|linebreaksbr }}</dd>
+      </dl>
+    </section>
+  </div>
+
+  {% if collection.collection_status == "WAREHOUSE_PENDING" and collection.warehouse_verification_status == "PENDING" and collection.seller_offer_status == "ACCEPTED" and collection.request.request_status == "COMPLETED" %}
+    <div class="warehouse-review-actions">
+      <form method="post" onsubmit="return confirm('Approve this collection and add its persisted weight to inventory?');">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="approve">
+        <button type="submit" class="default">Approve and add to inventory</button>
+      </form>
+      <form method="post" class="warehouse-reject-form" onsubmit="return confirm('Reject this warehouse collection?');">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="reject">
+        {{ rejection_form.as_p }}
+        <button type="submit">Reject collection</button>
+      </form>
+    </div>
+  {% else %}
+    <p>This collection is not currently eligible for a warehouse decision.</p>
+  {% endif %}
+  <p><a href="{{ queue_url }}">Return to warehouse queue</a></p>
+</div>
+{% endblock %}

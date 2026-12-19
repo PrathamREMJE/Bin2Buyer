@@ -137,3 +137,17 @@ class SellerPaymentForm(forms.ModelForm):
         if method == "UPI" and not reference:
             self.add_error("transaction_reference", "Enter the UPI transaction reference.")
         return cleaned_data
+
+
+class WarehouseRejectionForm(forms.Form):
+    rejection_reason = forms.CharField(
+        label="Warehouse rejection reason",
+        widget=forms.Textarea(attrs={"rows": 4}),
+        error_messages={"required": "Enter a reason for rejecting this collection."},
+    )
+
+    def clean_rejection_reason(self):
+        reason = self.cleaned_data["rejection_reason"].strip()
+        if not reason:
+            raise forms.ValidationError("Enter a reason for rejecting this collection.")
+        return reason
