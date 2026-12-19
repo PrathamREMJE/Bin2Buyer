@@ -2,17 +2,100 @@
 {% load static %}
 {% block title %}Pickup Request #{{ pickup.request_id }} | Bin2Buyer{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}"><link rel="stylesheet" href="{% static 'css/pages/driver-pickups.css' %}">{% endblock %}
-{% block content %}<div class="dash-page"><main class="dash-main"><div class="dash-wrap driver-page">
-  <a class="sp-text-link" href="{% if available %}{% url 'driver-pickup-available-list' %}{% else %}{% url 'driver-pickup-assigned-list' %}{% endif %}">← Back to pickups</a>
-  {% if messages %}<div class="dash-alerts" role="status" aria-live="polite">{% for message in messages %}<div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
-  <section class="dash-hero sp-page-hero"><div><p class="dash-eyebrow">Pickup Request</p><h1>Request #{{ pickup.request_id }}</h1><p>{{ pickup.material.material_name }} · {{ pickup.get_request_status_display }}</p></div></section>
-  <section class="dash-card sp-detail-card"><h2>Pickup Details</h2><dl class="dash-dl">
-    <div class="dash-dl-row"><dt>Material</dt><dd>{{ pickup.material.material_name }}</dd></div><div class="dash-dl-row"><dt>Estimated weight</dt><dd>{{ pickup.estimated_weight }} kg</dd></div><div class="dash-dl-row"><dt>Pickup address</dt><dd>{{ pickup.pickup_address }}</dd></div><div class="dash-dl-row"><dt>Preferred date</dt><dd>{{ pickup.preferred_date|date:"d M Y" }}</dd></div><div class="dash-dl-row"><dt>Preferred time</dt><dd>{% if pickup.preferred_time %}{{ pickup.preferred_time|time:"H:i" }}{% else %}Not specified{% endif %}</dd></div><div class="dash-dl-row"><dt>Workers required</dt><dd>{{ pickup.workers_required }}</dd></div><div class="dash-dl-row"><dt>Seller instructions</dt><dd>{{ pickup.instructions|default:"None"|linebreaksbr }}</dd></div>
-  </dl><h2 class="sp-photo-heading">Waste Photo</h2><img class="sp-photo" src="{{ pickup.waste_photo.url }}" alt="Waste photo for pickup request {{ pickup.request_id }}"></section>
-  {% if available %}<form method="post" action="{% url 'driver-pickup-accept' pickup.request_id %}">{% csrf_token %}<button class="sp-primary" type="submit">Accept pickup</button></form>
-  {% else %}
-    {% if pickup.request_status == 'ASSIGNED' %}<form method="post" action="{% url 'driver-pickup-start' pickup.request_id %}">{% csrf_token %}<button class="sp-primary" type="submit">Start pickup</button></form>{% endif %}
-    {% if pickup.request_status == 'IN_PROGRESS' and not collection %}<a class="sp-primary driver-inline-action" href="{% url 'driver-pickup-inspect' pickup.request_id %}">Submit inspection</a>{% endif %}
-    {% if collection %}<section class="dash-card sp-detail-card"><h2>Inspection recorded</h2><p class="dash-card-sub">No rate or offer has been calculated or approved.</p><dl class="dash-dl"><div class="dash-dl-row"><dt>Actual weight</dt><dd>{{ collection.actual_weight }} kg</dd></div><div class="dash-dl-row"><dt>Quality grade</dt><dd>{{ collection.quality_grade }}</dd></div></dl>{% if collection.inspection_photo %}<h3 class="sp-photo-heading">Inspection Photo</h3><img class="sp-photo" src="{{ collection.inspection_photo.url }}" alt="Inspection photo for request {{ pickup.request_id }}">{% endif %}</section>{% endif %}
-  {% endif %}
-</div></main></div>{% endblock %}
+{% block content %}
+<div class="dash-page">
+  <main class="dash-main">
+    <div class="dash-wrap driver-page">
+      <a class="sp-text-link" href="{% if available %}{% url 'driver-pickup-available-list' %}{% else %}{% url 'driver-pickup-assigned-list' %}{% endif %}">&larr; Back to pickups</a>
+      {% if messages %}
+        <div class="dash-alerts" role="status" aria-live="polite">
+          {% for message in messages %}<div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>{% endfor %}
+        </div>
+      {% endif %}
+
+      <section class="dash-hero sp-page-hero">
+        <div>
+          <p class="dash-eyebrow">Pickup Request</p>
+          <h1>Request #{{ pickup.request_id }}</h1>
+          <p>{{ pickup.material.material_name }} &middot; {{ pickup.get_request_status_display }}</p>
+        </div>
+      </section>
+
+      <section class="dash-card sp-detail-card">
+        <h2>Pickup Details</h2>
+        <dl class="dash-dl">
+          <div class="dash-dl-row"><dt>Material</dt><dd>{{ pickup.material.material_name }}</dd></div>
+          <div class="dash-dl-row"><dt>Estimated weight</dt><dd>{{ pickup.estimated_weight }} kg</dd></div>
+          <div class="dash-dl-row"><dt>Pickup address</dt><dd>{{ pickup.pickup_address }}</dd></div>
+          <div class="dash-dl-row"><dt>Preferred date</dt><dd>{{ pickup.preferred_date|date:"d M Y" }}</dd></div>
+          <div class="dash-dl-row"><dt>Preferred time</dt><dd>{% if pickup.preferred_time %}{{ pickup.preferred_time|time:"H:i" }}{% else %}Not specified{% endif %}</dd></div>
+          <div class="dash-dl-row"><dt>Workers required</dt><dd>{{ pickup.workers_required }}</dd></div>
+          <div class="dash-dl-row"><dt>Seller instructions</dt><dd>{{ pickup.instructions|default:"None"|linebreaksbr }}</dd></div>
+        </dl>
+        <h2 class="sp-photo-heading">Waste Photo</h2>
+        <img class="sp-photo" src="{{ pickup.waste_photo.url }}" alt="Waste photo for pickup request {{ pickup.request_id }}">
+      </section>
+
+      {% if available %}
+        <form method="post" action="{% url 'driver-pickup-accept' pickup.request_id %}">{% csrf_token %}<button class="sp-primary" type="submit">Accept pickup</button></form>
+      {% else %}
+        {% if pickup.request_status == 'ASSIGNED' %}
+          <form method="post" action="{% url 'driver-pickup-start' pickup.request_id %}">{% csrf_token %}<button class="sp-primary" type="submit">Start pickup</button></form>
+        {% endif %}
+        {% if pickup.request_status == 'IN_PROGRESS' and not collection %}
+          <a class="sp-primary driver-inline-action" href="{% url 'driver-pickup-inspect' pickup.request_id %}">Submit inspection</a>
+        {% endif %}
+
+        {% if collection %}
+          <section class="dash-card sp-detail-card driver-offer-card" aria-labelledby="driver-offer-heading">
+            <div class="driver-offer-heading">
+              <div>
+                <p class="dash-eyebrow">Seller offer</p>
+                <h2 id="driver-offer-heading">{% if collection.seller_offer_status == 'ACCEPTED' %}Accepted offer details{% else %}Offer details{% endif %}</h2>
+              </div>
+              <span class="sp-offer-status sp-offer-status-{{ collection.seller_offer_status|lower }}">{{ collection.get_seller_offer_status_display }}</span>
+            </div>
+            <dl class="dash-dl">
+              <div class="dash-dl-row"><dt>Material</dt><dd>{{ pickup.material.material_name }}</dd></div>
+              {% if collection.actual_weight != None %}<div class="dash-dl-row"><dt>Actual weight</dt><dd>{{ collection.actual_weight }} kg</dd></div>{% endif %}
+              {% if collection.quality_grade %}<div class="dash-dl-row"><dt>Quality grade</dt><dd>{{ collection.quality_grade }}</dd></div>{% endif %}
+              {% if collection.purchase_rate != None %}<div class="dash-dl-row"><dt>Purchase rate</dt><dd>&#8377;{{ collection.purchase_rate }} / kg</dd></div>{% endif %}
+              {% if collection.total_amount != None %}<div class="dash-dl-row driver-offer-total"><dt>Total offer amount</dt><dd>&#8377;{{ collection.total_amount }}</dd></div>{% endif %}
+              <div class="dash-dl-row"><dt>Seller offer status</dt><dd>{{ collection.get_seller_offer_status_display }}</dd></div>
+              <div class="dash-dl-row"><dt>Collection status</dt><dd>{{ collection.get_collection_status_display }}</dd></div>
+            </dl>
+
+            {% if can_confirm_collection %}
+              <div class="driver-confirm-panel">
+                <h3>Confirm physical collection</h3>
+                <p>Confirm only after the accepted material has been physically collected from the seller.</p>
+                <form method="post" action="{% url 'driver-pickup-confirm-collection' pickup.request_id %}">
+                  {% csrf_token %}
+                  <button class="sp-primary" type="submit">Confirm material collected</button>
+                </form>
+              </div>
+            {% elif collection.collection_status == 'WAREHOUSE_PENDING' %}
+              <div class="driver-collection-status" role="status">
+                <h3>Physical collection confirmed</h3>
+                <p>The pickup task is complete. Warehouse verification and seller payment are still pending.</p>
+              </div>
+            {% elif collection.collection_status == 'COLLECTED' %}
+              <div class="driver-collection-status" role="status">
+                <h3>Material collected</h3>
+                <p>Warehouse verification and seller payment are still pending.</p>
+              </div>
+            {% elif collection.seller_offer_status == 'ACCEPTED' and collection.collection_status == 'ACCEPTED' %}
+              <p class="driver-offer-note">Collection confirmation is unavailable for this offer.</p>
+            {% endif %}
+
+            {% if collection.inspection_photo %}
+              <h3 class="sp-photo-heading">Inspection Photo</h3>
+              <img class="sp-photo" src="{{ collection.inspection_photo.url }}" alt="Inspection photo for request {{ pickup.request_id }}">
+            {% endif %}
+          </section>
+        {% endif %}
+      {% endif %}
+    </div>
+  </main>
+</div>
+{% endblock %}

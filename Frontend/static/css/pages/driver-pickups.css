@@ -6,4 +6,20 @@
 .driver-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
 .driver-inline-action { display: inline-flex; margin-top: 12px; text-decoration: none; }
 .driver-page .sp-primary { border: 0; }
+.driver-offer-card { margin-top: 22px; }
+.driver-offer-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.driver-offer-heading h2 { margin-bottom: 0; }
+.driver-offer-total dd { color: #04382c; font-size: 18px; font-weight: 750; }
+.driver-confirm-panel, .driver-collection-status { margin-top: 22px; padding: 20px; border: 1px solid #c8e4d8; border-radius: 14px; background: #f3fbf6; }
+.driver-confirm-panel h3, .driver-collection-status h3 { margin: 0 0 8px; color: #04382c; font-size: 18px; }
+.driver-confirm-panel p, .driver-collection-status p, .driver-offer-note { margin: 0 0 16px; color: #4d617e; line-height: 1.55; }
+.driver-confirm-panel .sp-primary { min-height: 46px; cursor: pointer; }
+.driver-collection-status { border-color: #d4e1eb; background: #f5f8fb; }
+.driver-collection-status p { margin-bottom: 0; }
+.driver-offer-note { margin-top: 18px; margin-bottom: 0; }
 @media (max-width: 760px) { .driver-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .driver-offer-heading { flex-direction: column; }
+  .driver-confirm-panel, .driver-collection-status { padding: 16px; }
+  .driver-confirm-panel .sp-primary { width: 100%; }
+}
