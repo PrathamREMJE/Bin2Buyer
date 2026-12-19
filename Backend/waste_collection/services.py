@@ -2,10 +2,12 @@ from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
+from django.db import IntegrityError
 from django.utils import timezone
+from django.contrib.auth import get_user_model
 
 from materials.models import MaterialRate
-from .models import Collection, PickupRequest
+from .models import Collection, PickupRequest, SellerPayment
 
 
 OFFER_GENERATED = "generated"
@@ -22,6 +24,17 @@ OFFER_DECISION_STALE = "stale"
 COLLECTION_CONFIRMATION_CONFIRMED = "confirmed"
 COLLECTION_CONFIRMATION_NOT_FOUND = "not_found"
 COLLECTION_CONFIRMATION_STALE = "stale"
+SELLER_PAYMENT_RECORDED = "recorded"
+SELLER_PAYMENT_NOT_FOUND = "not_found"
+SELLER_PAYMENT_INELIGIBLE = "ineligible"
+SELLER_PAYMENT_DUPLICATE = "duplicate"
+SELLER_PAYMENT_STALE = "stale"
+SELLER_PAYMENT_VERIFIED_PAID = "verified_paid"
+SELLER_PAYMENT_VERIFIED_FAILED = "verified_failed"
+SELLER_PAYMENT_VERIFY_NOT_FOUND = "not_found"
+SELLER_PAYMENT_VERIFY_UNAUTHORIZED = "unauthorized"
+SELLER_PAYMENT_VERIFY_STALE = "stale"
+SELLER_PAYMENT_VERIFY_INVALID = "invalid"
 
 
 @dataclass(frozen=True)
@@ -42,6 +55,117 @@ class OfferDecisionResult:
 class CollectionConfirmationResult:
     outcome: str
     collection_id: int | None = None
+
+
+@dataclass(frozen=True)
+class SellerPaymentResult:
+    outcome: str
+    payment_id: int | None = None
+
+
+@dataclass(frozen=True)
+class SellerPaymentVerificationResult:
+    outcome: str
+    payment_id: int | None = None
+
+
+@transaction.atomic
+def record_seller_payment(collection_id, driver_id, payment_method, transaction_reference):
+    """Record driver supplied payment details using the accepted offer snapshot."""
+    User = get_user_model()
+    driver = User.objects.filter(pk=driver_id).first()
+    if payment_method not in dict(SellerPayment.PAYMENT_METHOD_CHOICES):
+        return SellerPaymentResult(SELLER_PAYMENT_INELIGIBLE)
+    transaction_reference = (transaction_reference or "").strip()
+    if payment_method == "UPI" and not transaction_reference:
+        return SellerPaymentResult(SELLER_PAYMENT_INELIGIBLE)
+
+    try:
+        pickup = PickupRequest.objects.select_for_update().get(
+            collection__collection_id=collection_id,
+            assigned_driver_id=driver_id,
+        )
+    except (PickupRequest.DoesNotExist, ValueError, TypeError):
+        return SellerPaymentResult(SELLER_PAYMENT_NOT_FOUND)
+
+    if not driver or driver.role != "DRIVER" or driver.status != "ACTIVE" or driver.is_staff:
+        return SellerPaymentResult(SELLER_PAYMENT_INELIGIBLE)
+
+    try:
+        collection = Collection.objects.select_for_update().get(
+            pk=collection_id, request_id=pickup.pk
+        )
+    except Collection.DoesNotExist:
+        return SellerPaymentResult(SELLER_PAYMENT_NOT_FOUND)
+
+    if collection.driver_id != driver_id:
+        return SellerPaymentResult(SELLER_PAYMENT_INELIGIBLE, collection.pk)
+    if pickup.request_status != "COMPLETED" or collection.collection_status != "WAREHOUSE_PENDING":
+        return SellerPaymentResult(SELLER_PAYMENT_STALE, collection.pk)
+    if (
+        collection.warehouse_verification_status != "PENDING"
+        or collection.seller_offer_status != "ACCEPTED"
+        or not _has_valid_offer_snapshots(collection, pickup)
+        or collection.total_amount is None
+        or not collection.total_amount.is_finite()
+        or collection.total_amount <= 0
+    ):
+        return SellerPaymentResult(SELLER_PAYMENT_INELIGIBLE, collection.pk)
+
+    existing = SellerPayment.objects.filter(collection=collection).first()
+    if existing:
+        return SellerPaymentResult(SELLER_PAYMENT_DUPLICATE, existing.pk)
+
+    try:
+        with transaction.atomic():
+            payment = SellerPayment.objects.create(
+                collection=collection,
+                seller=pickup.seller,
+                amount=collection.total_amount,
+                payment_method=payment_method,
+                transaction_reference=transaction_reference,
+                payment_status="PENDING",
+            )
+    except IntegrityError:
+        existing = SellerPayment.objects.filter(collection=collection).first()
+        return SellerPaymentResult(
+            SELLER_PAYMENT_DUPLICATE if existing else SELLER_PAYMENT_STALE,
+            existing.pk if existing else None,
+        )
+    return SellerPaymentResult(SELLER_PAYMENT_RECORDED, payment.pk)
+
+
+@transaction.atomic
+def verify_seller_payment(payment_id, admin_id, outcome):
+    """Apply an audited admin decision to a pending seller payment."""
+    if outcome not in ("PAID", "FAILED"):
+        return SellerPaymentVerificationResult(SELLER_PAYMENT_VERIFY_INVALID)
+    User = get_user_model()
+    admin_user = User.objects.filter(pk=admin_id).first()
+    if (
+        not admin_user
+        or admin_user.role != "ADMIN"
+        or admin_user.status != "ACTIVE"
+        or not admin_user.is_staff
+        or not admin_user.has_perm("waste_collection.change_sellerpayment")
+    ):
+        return SellerPaymentVerificationResult(SELLER_PAYMENT_VERIFY_UNAUTHORIZED)
+    try:
+        payment = SellerPayment.objects.select_for_update().get(pk=payment_id)
+    except (SellerPayment.DoesNotExist, ValueError, TypeError):
+        return SellerPaymentVerificationResult(SELLER_PAYMENT_VERIFY_NOT_FOUND)
+    if payment.payment_status != "PENDING":
+        return SellerPaymentVerificationResult(SELLER_PAYMENT_VERIFY_STALE, payment.pk)
+
+    payment.payment_status = outcome
+    payment.payment_date = timezone.now() if outcome == "PAID" else None
+    payment.verified_by = admin_user
+    payment.verified_at = timezone.now()
+    payment.save(update_fields=("payment_status", "payment_date", "verified_by", "verified_at"))
+    return SellerPaymentVerificationResult(
+        SELLER_PAYMENT_VERIFIED_PAID if outcome == "PAID" else SELLER_PAYMENT_VERIFIED_FAILED,
+        payment.pk,
+    )
 
 
 def _has_valid_offer_snapshots(collection, pickup):

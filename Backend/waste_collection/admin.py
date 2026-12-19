@@ -1,6 +1,7 @@
 import logging
 
 from django.contrib import admin, messages
+from django.db.models import Case, IntegerField, Value, When
 
 from .models import Collection, PickupRequest, SellerPayment
 from .services import (
@@ -11,6 +12,9 @@ from .services import (
     OFFER_MISSING_RATE,
     OFFER_REJECTED_GRADE,
     generate_seller_offer,
+    verify_seller_payment,
+    SELLER_PAYMENT_VERIFIED_PAID,
+    SELLER_PAYMENT_VERIFIED_FAILED,
 )
 
 
@@ -182,8 +186,11 @@ class SellerPaymentAdmin(admin.ModelAdmin):
         "seller",
         "amount",
         "payment_method",
+        "transaction_reference",
         "payment_status",
         "payment_date",
+        "verified_by",
+        "verified_at",
     )
     list_filter = (
         "payment_method",
@@ -194,3 +201,70 @@ class SellerPaymentAdmin(admin.ModelAdmin):
         "seller__email",
         "transaction_reference",
     )
+    readonly_fields = tuple(field.name for field in SellerPayment._meta.fields)
+    actions = ("verify_selected_as_paid", "mark_selected_as_failed")
+    ordering = ("payment_status", "payment_id")
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related(
+            "collection__request", "seller", "verified_by"
+        ).annotate(
+            _review_order=Case(
+                When(payment_status="PENDING", then=Value(0)),
+                default=Value(1),
+                output_field=IntegerField(),
+            )
+        ).order_by("_review_order", "payment_id")
+
+    def has_add_permission(self, request):
+        return False
+
+    def _can_verify(self, request):
+        user = request.user
+        return (
+            user.is_authenticated
+            and user.role == "ADMIN"
+            and user.status == "ACTIVE"
+            and user.is_staff
+            and user.has_perm("waste_collection.change_sellerpayment")
+        )
+
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and self._can_verify(request)
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        if not self._can_verify(request):
+            actions.pop("verify_selected_as_paid", None)
+            actions.pop("mark_selected_as_failed", None)
+        return actions
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def _run_verification_action(self, request, queryset, outcome):
+        if not self._can_verify(request):
+            self.message_user(request, "You are not authorized to verify seller payments.", messages.ERROR)
+            return
+        changed = 0
+        rejected = 0
+        for payment_id in queryset.order_by().values_list("pk", flat=True):
+            result = verify_seller_payment(payment_id, request.user.pk, outcome)
+            if result.outcome in (SELLER_PAYMENT_VERIFIED_PAID, SELLER_PAYMENT_VERIFIED_FAILED):
+                changed += 1
+            else:
+                rejected += 1
+        label = "verified as paid" if outcome == "PAID" else "marked as failed"
+        self.message_user(
+            request,
+            f"{changed} payment(s) {label}; {rejected} unchanged (unauthorized, missing, or no longer pending).",
+            messages.WARNING if rejected else messages.SUCCESS,
+        )
+
+    @admin.action(description="Verify selected pending payments as PAID")
+    def verify_selected_as_paid(self, request, queryset):
+        self._run_verification_action(request, queryset, "PAID")
+
+    @admin.action(description="Mark selected pending payments as FAILED")
+    def mark_selected_as_failed(self, request, queryset):
+        self._run_verification_action(request, queryset, "FAILED")

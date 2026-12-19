@@ -1,12 +1,14 @@
 from datetime import date, timedelta
 from io import BytesIO
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
+from time import monotonic
 from tempfile import TemporaryDirectory
 from decimal import Decimal
 
 from django.conf import settings
 from django.contrib import admin
+from django.contrib.auth.models import Permission
 from django.contrib.auth import get_user_model
 from django.db import DatabaseError, close_old_connections, connection, connections, transaction
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -19,7 +21,7 @@ from unittest.mock import patch
 from materials.models import Material, MaterialRate
 from inventory.models import Inventory
 from .admin import InspectionResolutionFilter
-from .forms import MAX_WASTE_PHOTO_SIZE
+from .forms import MAX_WASTE_PHOTO_SIZE, SellerPaymentForm
 from .models import Collection, PickupRequest, SellerPayment
 from .services import (
     OFFER_AMBIGUOUS_RATE,
@@ -37,6 +39,18 @@ from .services import (
     confirm_physical_collection,
     decide_seller_offer,
     generate_seller_offer,
+    record_seller_payment,
+    verify_seller_payment,
+    SELLER_PAYMENT_RECORDED,
+    SELLER_PAYMENT_DUPLICATE,
+    SELLER_PAYMENT_INELIGIBLE,
+    SELLER_PAYMENT_NOT_FOUND,
+    SELLER_PAYMENT_STALE,
+    SELLER_PAYMENT_VERIFIED_PAID,
+    SELLER_PAYMENT_VERIFIED_FAILED,
+    SELLER_PAYMENT_VERIFY_UNAUTHORIZED,
+    SELLER_PAYMENT_VERIFY_STALE,
+    SellerPaymentVerificationResult,
 )
 
 
@@ -673,15 +687,82 @@ class DriverPickupWorkflowTests(TestCase):
         response = self.client.get(reverse("driver-pickup-assigned-detail", args=[self.pickup.pk]))
         self.assertContains(response, "Completed")
         self.assertContains(response, "Warehouse Verification Pending")
-        self.assertContains(response, "Warehouse verification and seller payment are still pending.")
+        self.assertContains(response, "Warehouse verification remains pending.")
         self.assertNotContains(response, "Confirm material collected")
         self.assertNotContains(response, reverse("driver-pickup-confirm-collection", args=[self.pickup.pk]))
 
+    def test_payment_form_appears_only_after_collection_and_when_eligible(self):
+        collection = self.make_accepted_offer()
+        payment_url = reverse("driver-pickup-record-payment", args=[self.pickup.pk])
+        before = self.client.get(reverse("driver-pickup-assigned-detail", args=[self.pickup.pk]))
+        self.assertNotContains(before, payment_url)
+        self.assertEqual(confirm_physical_collection(self.pickup.pk, self.driver.pk).outcome, COLLECTION_CONFIRMATION_CONFIRMED)
+        eligible = self.client.get(reverse("driver-pickup-assigned-detail", args=[self.pickup.pk]))
+        self.assertContains(eligible, payment_url)
+        self.assertContains(eligible, "csrfmiddlewaretoken")
+        self.assertContains(eligible, "Accepted offer amount:")
+        self.assertContains(eligible, "Cash does not require a transaction reference.")
+        self.assertContains(eligible, "UPI requires a transaction reference.")
+        for forbidden in ("name=\"amount\"", "name=\"seller\"", "name=\"payment_status\"", "name=\"payment_date\"", "name=\"verified_by\"", "name=\"verified_at\""):
+            self.assertNotContains(eligible, forbidden)
+
+        states = (
+            ("IN_PROGRESS", "WAREHOUSE_PENDING", "PENDING", "ACCEPTED", Decimal("61.25")),
+            ("COMPLETED", "ACCEPTED", "PENDING", "ACCEPTED", Decimal("61.25")),
+            ("COMPLETED", "WAREHOUSE_PENDING", "VERIFIED", "ACCEPTED", Decimal("61.25")),
+            ("COMPLETED", "WAREHOUSE_PENDING", "PENDING", "PENDING", Decimal("61.25")),
+            ("COMPLETED", "WAREHOUSE_PENDING", "PENDING", "ACCEPTED", Decimal("60.00")),
+        )
+        for pickup_status, collection_status, warehouse_status, offer_status, amount in states:
+            with self.subTest(pickup_status=pickup_status, collection_status=collection_status, warehouse_status=warehouse_status, offer_status=offer_status):
+                self.pickup.request_status = pickup_status
+                self.pickup.save(update_fields=("request_status",))
+                collection.collection_status = collection_status
+                collection.warehouse_verification_status = warehouse_status
+                collection.seller_offer_status = offer_status
+                collection.total_amount = amount
+                collection.save(update_fields=("collection_status", "warehouse_verification_status", "seller_offer_status", "total_amount"))
+                response = self.client.get(reverse("driver-pickup-assigned-detail", args=[self.pickup.pk]))
+                self.assertNotContains(response, payment_url)
+
+    def test_pending_paid_and_failed_payment_details_hide_submission_form(self):
+        collection = self.make_accepted_offer(collection_status="WAREHOUSE_PENDING")
+        self.pickup.request_status = "COMPLETED"
+        self.pickup.save(update_fields=("request_status",))
+        cases = (
+            ("PENDING", None, "Payment details are awaiting admin verification.", "Pending"),
+            ("PAID", timezone.now(), "Payment verified and marked as paid.", "Paid"),
+            ("FAILED", None, "This payment record requires admin follow-up.", "Failed"),
+        )
+        for status, paid_at, message, display in cases:
+            with self.subTest(status=status):
+                SellerPayment.objects.filter(collection=collection).delete()
+                payment = SellerPayment.objects.create(
+                    collection=collection, seller=self.seller, amount=collection.total_amount,
+                    payment_method="UPI", transaction_reference="receipt-123",
+                    payment_status=status, payment_date=paid_at,
+                )
+                response = self.client.get(reverse("driver-pickup-assigned-detail", args=[self.pickup.pk]))
+                self.assertContains(response, "61.25")
+                self.assertContains(response, "UPI")
+                self.assertContains(response, payment.transaction_reference)
+                self.assertContains(response, display)
+                self.assertContains(response, message)
+                self.assertNotContains(response, reverse("driver-pickup-record-payment", args=[self.pickup.pk]))
+                if status == "PAID":
+                    self.assertContains(response, "Payment date")
+                else:
+                    self.assertNotContains(response, "Payment date")
+
     def test_other_driver_cannot_access_assigned_pickup_detail(self):
-        self.make_accepted_offer()
+        collection = self.make_accepted_offer(collection_status="WAREHOUSE_PENDING")
+        self.pickup.request_status = "COMPLETED"
+        self.pickup.save(update_fields=("request_status",))
+        SellerPayment.objects.create(collection=collection, seller=self.seller, amount="61.25", payment_method="UPI", transaction_reference="private-payment-reference")
         self.client.force_login(self.other_driver)
         response = self.client.get(reverse("driver-pickup-assigned-detail", args=[self.pickup.pk]))
         self.assertEqual(response.status_code, 404)
+        self.assertNotIn(b"private-payment-reference", response.content)
 
     def test_existing_start_and_inspection_actions_remain_available(self):
         self.pickup.assigned_driver = self.driver
@@ -1668,3 +1749,461 @@ class SellerOfferDecisionConcurrencyTests(TransactionTestCase):
             self.assertEqual(decline_outcome, OFFER_DECISION_DECLINED)
             self.assertEqual((pickup.request_status, collection.seller_offer_status, collection.collection_status),
                              ("REJECTED", "DECLINED", "DECLINED"))
+
+
+class SellerPaymentWorkflowTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.media_dir = TemporaryDirectory()
+        cls.media_override = override_settings(MEDIA_ROOT=cls.media_dir.name)
+        cls.media_override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.media_override.disable()
+        cls.media_dir.cleanup()
+        super().tearDownClass()
+
+    def setUp(self):
+        self.seller = User.objects.create_user(email="pay-seller@example.com", name="Seller", password="StrongPassword!123", phone="9876500101", role="SELLER")
+        self.driver = User.objects.create_user(email="pay-driver@example.com", name="Driver", password="StrongPassword!123", phone="9876500102", role="DRIVER")
+        self.material = Material.objects.create(material_name="Payment Test Material")
+        self.rate = MaterialRate.objects.create(material=self.material, quality_grade="A", age_band="", quality_criteria="Test", purchase_rate="24.50", selling_rate="30.00", status="ACTIVE")
+        self.pickup = PickupRequest.objects.create(seller=self.seller, material=self.material, estimated_weight="3.000", waste_photo="pickup_photos/payment-test.jpg", pickup_address="Test address", preferred_date=date.today(), assigned_driver=self.driver, request_status="COMPLETED")
+        self.collection_date = timezone.now()
+        self.receipt_number = "PAYMENT-TEST-RECEIPT-001"
+        self.collection = Collection.objects.create(request=self.pickup, driver=self.driver, rate=self.rate, actual_weight="2.500", quality_grade="A", purchase_rate="24.50", total_amount="61.25", seller_offer_status="ACCEPTED", collection_status="WAREHOUSE_PENDING", warehouse_verification_status="PENDING", collection_date=self.collection_date, receipt_number=self.receipt_number, inspection_photo=image_upload("payment-inspection-evidence.jpg"))
+        self.inspection_photo_name = self.collection.inspection_photo.name
+
+    def workflow_snapshot(self):
+        self.pickup.refresh_from_db()
+        self.collection.refresh_from_db()
+        self.assertEqual(self.collection.collection_date, self.collection_date)
+        self.assertEqual(self.collection.receipt_number, self.receipt_number)
+        self.assertTrue(self.collection.inspection_photo.name)
+        self.assertEqual(self.collection.inspection_photo.name, self.inspection_photo_name)
+        return (
+            self.pickup.request_status,
+            self.collection.collection_status,
+            self.collection.warehouse_verification_status,
+            self.collection.seller_offer_status,
+            self.collection.rate_id,
+            self.collection.actual_weight,
+            self.collection.quality_grade,
+            self.collection.purchase_rate,
+            self.collection.total_amount,
+            self.collection.collection_date,
+            self.collection.receipt_number,
+            self.collection.inspection_photo.name,
+        )
+
+    def make_admin_user(self, *, role="ADMIN", status="ACTIVE"):
+        user = User.objects.create_user(
+            email=f"pay-action-{role.lower()}-{status.lower()}@example.com",
+            name="Payment Admin",
+            password="StrongPassword!123",
+            phone="9876500199",
+            role=role,
+            status=status,
+            is_staff=True,
+        )
+        user.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="waste_collection",
+                codename="change_sellerpayment",
+            )
+        )
+        return user
+
+    def run_payment_admin_action(self, user, action, payment):
+        self.client.force_login(user)
+        self.client.cookies[settings.ADMIN_SESSION_COOKIE_NAME] = self.client.cookies[
+            settings.SESSION_COOKIE_NAME
+        ].value
+        return self.client.post(
+            reverse("admin:waste_collection_sellerpayment_changelist"),
+            {"action": action, "_selected_action": [str(payment.pk)]},
+            follow=True,
+        )
+
+    def test_driver_records_amount_from_snapshot_and_duplicate_is_unchanged(self):
+        before = self.workflow_snapshot()
+        result = record_seller_payment(self.collection.pk, self.driver.pk, "CASH", "")
+        self.assertEqual(result.outcome, SELLER_PAYMENT_RECORDED)
+        payment = SellerPayment.objects.get(collection=self.collection)
+        self.assertEqual((payment.amount, payment.seller_id, payment.payment_method, payment.transaction_reference, payment.payment_status), (Decimal("61.25"), self.seller.pk, "CASH", "", "PENDING"))
+        duplicate = record_seller_payment(self.collection.pk, self.driver.pk, "UPI", "new-ref")
+        payment.refresh_from_db()
+        self.assertEqual(duplicate.outcome, SELLER_PAYMENT_DUPLICATE)
+        self.assertEqual((payment.payment_method, payment.transaction_reference), ("CASH", ""))
+        self.assertEqual(self.workflow_snapshot(), before)
+        self.assertEqual(Inventory.objects.count(), 0)
+
+    def test_form_trims_reference_and_requires_it_for_upi(self):
+        self.assertTrue(SellerPaymentForm({"payment_method": "CASH", "transaction_reference": "  "}).is_valid())
+        self.assertFalse(SellerPaymentForm({"payment_method": "UPI", "transaction_reference": "  "}).is_valid())
+        form = SellerPaymentForm({"payment_method": "UPI", "transaction_reference": "  ref-1  ", "amount": "0", "payment_status": "PAID"})
+        self.assertTrue(form.is_valid())
+        self.assertEqual(form.cleaned_data["transaction_reference"], "ref-1")
+        self.assertEqual(set(form.cleaned_data), {"payment_method", "transaction_reference"})
+        self.assertFalse(SellerPaymentForm({"payment_method": "BANK", "transaction_reference": "x"}).is_valid())
+
+    def test_recording_rechecks_ownership_states_offer_and_amount(self):
+        self.assertEqual(record_seller_payment(self.collection.pk, self.driver.pk + 100, "UPI", "ref").outcome, SELLER_PAYMENT_NOT_FOUND)
+        self.assertEqual(record_seller_payment(self.collection.pk, self.driver.pk, "UPI", " ").outcome, SELLER_PAYMENT_INELIGIBLE)
+        self.pickup.request_status = "IN_PROGRESS"
+        self.pickup.save(update_fields=("request_status",))
+        self.assertEqual(record_seller_payment(self.collection.pk, self.driver.pk, "CASH", "").outcome, SELLER_PAYMENT_STALE)
+        self.pickup.request_status = "COMPLETED"
+        self.pickup.save(update_fields=("request_status",))
+        self.collection.total_amount = "0"
+        self.collection.save(update_fields=("total_amount",))
+        self.assertEqual(record_seller_payment(self.collection.pk, self.driver.pk, "CASH", "").outcome, SELLER_PAYMENT_INELIGIBLE)
+        self.assertFalse(SellerPayment.objects.exists())
+
+    def test_recording_rejects_driver_collection_and_eligibility_mismatches(self):
+        other = User.objects.create_user(email="pay-mismatch@example.com", name="Other", password="StrongPassword!123", phone="9876500110", role="DRIVER")
+        self.collection.driver = other
+        self.collection.save(update_fields=("driver",))
+        self.assertEqual(record_seller_payment(self.collection.pk, self.driver.pk, "CASH", "").outcome, SELLER_PAYMENT_INELIGIBLE)
+        self.collection.driver = self.driver
+        self.collection.warehouse_verification_status = "VERIFIED"
+        self.collection.save(update_fields=("driver", "warehouse_verification_status"))
+        self.assertEqual(record_seller_payment(self.collection.pk, self.driver.pk, "CASH", "").outcome, SELLER_PAYMENT_INELIGIBLE)
+        self.collection.warehouse_verification_status = "PENDING"
+        self.collection.seller_offer_status = "PENDING"
+        self.collection.save(update_fields=("warehouse_verification_status", "seller_offer_status"))
+        self.assertEqual(record_seller_payment(self.collection.pk, self.driver.pk, "CASH", "").outcome, SELLER_PAYMENT_INELIGIBLE)
+        self.assertFalse(SellerPayment.objects.exists())
+
+    def test_driver_endpoint_is_post_only_and_ignores_forged_fields(self):
+        client = self.client
+        client.force_login(self.driver)
+        url = reverse("driver-pickup-record-payment", args=[self.pickup.pk])
+        self.assertEqual(client.get(url).status_code, 405)
+        response = client.post(url, {"payment_method": "UPI", "transaction_reference": "ref", "amount": "0.01", "seller": self.driver.pk, "collection": self.collection.pk + 1, "payment_status": "PAID", "payment_date": "2000-01-01", "verified_by": self.driver.pk, "verified_at": "2000-01-01", "remarks": "forged"})
+        self.assertEqual(response.status_code, 302)
+        payment = SellerPayment.objects.get()
+        self.assertEqual((payment.amount, payment.seller_id, payment.payment_status, payment.payment_date, payment.verified_by_id, payment.verified_at, payment.remarks), (Decimal("61.25"), self.seller.pk, "PENDING", None, None, None, ""))
+
+    def test_driver_endpoint_rejects_anonymous_inactive_non_driver_staff_and_other_driver(self):
+        url = reverse("driver-pickup-record-payment", args=[self.pickup.pk])
+        payload = {"payment_method": "CASH", "transaction_reference": ""}
+        self.assertEqual(self.client.post(url, payload).status_code, 302)
+        self.driver.status = "INACTIVE"
+        self.driver.save(update_fields=("status",))
+        self.client.force_login(self.driver)
+        self.assertEqual(self.client.post(url, payload).status_code, 302)
+        self.driver.status = "ACTIVE"
+        self.driver.save(update_fields=("status",))
+        self.driver.is_staff = True
+        self.driver.save(update_fields=("is_staff",))
+        self.assertEqual(self.client.post(url, payload).status_code, 403)
+        other = User.objects.create_user(email="pay-other@example.com", name="Other", password="StrongPassword!123", phone="9876500103", role="DRIVER")
+        self.client.force_login(other)
+        self.assertEqual(self.client.post(url, payload).status_code, 404)
+        seller_client = self.client
+        seller_client.force_login(self.seller)
+        self.assertEqual(seller_client.post(url, payload).status_code, 403)
+        self.assertFalse(SellerPayment.objects.exists())
+
+    def test_admin_verification_transitions_are_audited_and_terminal(self):
+        User.objects.create_user(email="pay-nostaff@example.com", name="No Staff", password="StrongPassword!123", phone="9876500104", role="ADMIN")
+        nostaff = User.objects.get(email="pay-nostaff@example.com")
+        self.assertEqual(verify_seller_payment(1, nostaff.pk, "PAID").outcome, SELLER_PAYMENT_VERIFY_UNAUTHORIZED)
+        admin_user = User.objects.create_user(email="pay-admin@example.com", name="Admin", password="StrongPassword!123", phone="9876500105", role="ADMIN", is_staff=True)
+        change_permission = Permission.objects.get(content_type__app_label="waste_collection", codename="change_sellerpayment")
+        admin_user.user_permissions.add(change_permission)
+        payment = SellerPayment.objects.create(collection=self.collection, seller=self.seller, amount="61.25", payment_method="UPI", transaction_reference="ref")
+        before = self.workflow_snapshot()
+        paid = verify_seller_payment(payment.pk, admin_user.pk, "PAID")
+        payment.refresh_from_db()
+        self.assertEqual(paid.outcome, SELLER_PAYMENT_VERIFIED_PAID)
+        self.assertEqual((payment.payment_status, payment.verified_by_id), ("PAID", admin_user.pk))
+        self.assertIsNotNone(payment.payment_date)
+        self.assertIsNotNone(payment.verified_at)
+        self.assertEqual(self.workflow_snapshot(), before)
+        self.assertEqual(Inventory.objects.count(), 0)
+        self.assertEqual(verify_seller_payment(payment.pk, admin_user.pk, "FAILED").outcome, SELLER_PAYMENT_VERIFY_STALE)
+        self.assertEqual(verify_seller_payment(payment.pk, admin_user.pk, "PAID").outcome, SELLER_PAYMENT_VERIFY_STALE)
+
+    def test_admin_failure_has_no_payment_date_and_non_admin_staff_is_denied(self):
+        payment = SellerPayment.objects.create(collection=self.collection, seller=self.seller, amount="61.25", payment_method="CASH")
+        staff = User.objects.create_user(email="pay-staff@example.com", name="Staff", password="StrongPassword!123", phone="9876500106", role="BUYER_ADMIN", is_staff=True, is_superuser=True)
+        self.assertEqual(verify_seller_payment(payment.pk, staff.pk, "FAILED").outcome, SELLER_PAYMENT_VERIFY_UNAUTHORIZED)
+        admin_user = User.objects.create_user(email="pay-admin-fail@example.com", name="Admin", password="StrongPassword!123", phone="9876500107", role="ADMIN", is_staff=True)
+        admin_user.user_permissions.add(Permission.objects.get(content_type__app_label="waste_collection", codename="change_sellerpayment"))
+        before = self.workflow_snapshot()
+        result = verify_seller_payment(payment.pk, admin_user.pk, "FAILED")
+        payment.refresh_from_db()
+        self.assertEqual(result.outcome, SELLER_PAYMENT_VERIFIED_FAILED)
+        self.assertEqual((payment.payment_status, payment.payment_date, payment.verified_by_id), ("FAILED", None, admin_user.pk))
+        self.assertIsNotNone(payment.verified_at)
+        self.assertEqual(self.workflow_snapshot(), before)
+        self.assertEqual(Inventory.objects.count(), 0)
+        self.assertEqual(verify_seller_payment(payment.pk, admin_user.pk, "PAID").outcome, SELLER_PAYMENT_VERIFY_STALE)
+
+    def test_inactive_admin_and_invalid_outcome_cannot_verify(self):
+        payment = SellerPayment.objects.create(collection=self.collection, seller=self.seller, amount="61.25", payment_method="CASH")
+        inactive = User.objects.create_user(email="pay-inactive-admin@example.com", name="Admin", password="StrongPassword!123", phone="9876500108", role="ADMIN", is_staff=True, status="INACTIVE")
+        inactive.user_permissions.add(Permission.objects.get(content_type__app_label="waste_collection", codename="change_sellerpayment"))
+        self.assertEqual(verify_seller_payment(payment.pk, inactive.pk, "PAID").outcome, SELLER_PAYMENT_VERIFY_UNAUTHORIZED)
+        admin_user = User.objects.create_user(email="pay-invalid-admin@example.com", name="Admin", password="StrongPassword!123", phone="9876500109", role="ADMIN", is_staff=True)
+        admin_user.user_permissions.add(Permission.objects.get(content_type__app_label="waste_collection", codename="change_sellerpayment"))
+        self.assertEqual(verify_seller_payment(payment.pk, admin_user.pk, "PENDING").outcome, "invalid")
+        payment.refresh_from_db()
+        self.assertEqual((payment.payment_status, payment.verified_by_id, payment.verified_at), ("PENDING", None, None))
+
+    def test_registered_admin_paid_action_uses_verification_service_and_reports_success(self):
+        payment = SellerPayment.objects.create(collection=self.collection, seller=self.seller, amount="61.25", payment_method="CASH")
+        admin_user = self.make_admin_user()
+        before = self.workflow_snapshot()
+        with patch("waste_collection.admin.verify_seller_payment", wraps=verify_seller_payment) as verify:
+            response = self.run_payment_admin_action(admin_user, "verify_selected_as_paid", payment)
+        payment.refresh_from_db()
+        self.assertEqual(verify.call_count, 1)
+        self.assertEqual(verify.call_args.args, (payment.pk, admin_user.pk, "PAID"))
+        self.assertContains(response, "1 payment(s) verified as paid; 0 unchanged")
+        self.assertEqual((payment.payment_status, payment.verified_by_id), ("PAID", admin_user.pk))
+        self.assertIsNotNone(payment.payment_date)
+        self.assertEqual(self.workflow_snapshot(), before)
+        self.assertEqual(Inventory.objects.count(), 0)
+
+    def test_registered_admin_failed_action_reports_success_and_preserves_workflow_state(self):
+        payment = SellerPayment.objects.create(collection=self.collection, seller=self.seller, amount="61.25", payment_method="CASH")
+        admin_user = self.make_admin_user()
+        before = self.workflow_snapshot()
+        with patch("waste_collection.admin.verify_seller_payment", wraps=verify_seller_payment) as verify:
+            response = self.run_payment_admin_action(admin_user, "mark_selected_as_failed", payment)
+        payment.refresh_from_db()
+        self.assertEqual(verify.call_count, 1)
+        self.assertEqual(verify.call_args.args, (payment.pk, admin_user.pk, "FAILED"))
+        self.assertContains(response, "1 payment(s) marked as failed; 0 unchanged")
+        self.assertEqual((payment.payment_status, payment.payment_date, payment.verified_by_id), ("FAILED", None, admin_user.pk))
+        self.assertIsNotNone(payment.verified_at)
+        self.assertEqual(self.workflow_snapshot(), before)
+        self.assertEqual(Inventory.objects.count(), 0)
+
+    def test_registered_admin_actions_reject_non_admin_and_inactive_admin(self):
+        payment = SellerPayment.objects.create(collection=self.collection, seller=self.seller, amount="61.25", payment_method="CASH")
+        for user in (
+            self.make_admin_user(role="BUYER_ADMIN"),
+            self.make_admin_user(status="INACTIVE"),
+        ):
+            with self.subTest(role=user.role, status=user.status):
+                response = self.run_payment_admin_action(user, "verify_selected_as_paid", payment)
+                payment.refresh_from_db()
+                self.assertNotEqual(payment.payment_status, "PAID")
+                self.assertIsNone(payment.verified_by_id)
+                self.assertNotContains(response, "1 payment(s) verified as paid")
+
+    def test_registered_admin_action_leaves_verified_payment_unchanged_and_reports_stale(self):
+        admin_user = self.make_admin_user()
+        payment = SellerPayment.objects.create(
+            collection=self.collection, seller=self.seller, amount="61.25",
+            payment_method="CASH", payment_status="FAILED",
+            verified_by=admin_user, verified_at=timezone.now(),
+        )
+        before = (payment.payment_status, payment.payment_date, payment.verified_by_id, payment.verified_at)
+        with patch("waste_collection.admin.verify_seller_payment", wraps=verify_seller_payment) as verify:
+            response = self.run_payment_admin_action(admin_user, "verify_selected_as_paid", payment)
+        payment.refresh_from_db()
+        self.assertEqual(verify.call_count, 1)
+        self.assertContains(response, "0 payment(s) verified as paid; 1 unchanged")
+        self.assertEqual((payment.payment_status, payment.payment_date, payment.verified_by_id, payment.verified_at), before)
+
+    def test_registered_admin_action_cannot_bypass_service_permission_and_transition_checks(self):
+        admin_user = self.make_admin_user()
+        payment = SellerPayment.objects.create(collection=self.collection, seller=self.seller, amount="61.25", payment_method="CASH")
+        before = (payment.payment_status, payment.payment_date, payment.verified_by_id, payment.verified_at)
+        with patch("waste_collection.admin.verify_seller_payment", return_value=SellerPaymentVerificationResult(SELLER_PAYMENT_VERIFY_UNAUTHORIZED, payment.pk)) as verify:
+            response = self.run_payment_admin_action(admin_user, "verify_selected_as_paid", payment)
+        payment.refresh_from_db()
+        verify.assert_called_once_with(payment.pk, admin_user.pk, "PAID")
+        self.assertContains(response, "0 payment(s) verified as paid; 1 unchanged")
+        self.assertEqual((payment.payment_status, payment.payment_date, payment.verified_by_id, payment.verified_at), before)
+
+
+class SellerPaymentConcurrencyTests(TransactionTestCase):
+    """Prove concurrent submissions serialize on PostgreSQL row locks."""
+    reset_sequences = True
+
+    def test_two_simultaneous_submissions_create_one_pending_payment(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("select_for_update concurrency requires PostgreSQL")
+
+        seller = User.objects.create_user(
+            email="concurrent-payment-seller@example.com", name="Seller",
+            password="StrongPassword!123", phone="9876500201", role="SELLER",
+        )
+        driver = User.objects.create_user(
+            email="concurrent-payment-driver@example.com", name="Driver",
+            password="StrongPassword!123", phone="9876500202", role="DRIVER",
+        )
+        material = Material.objects.create(material_name="Concurrent Payment Material")
+        rate = MaterialRate.objects.create(
+            material=material, quality_grade="A", age_band="",
+            quality_criteria="Concurrency test rate", purchase_rate="24.50",
+            selling_rate="30.00", status="ACTIVE",
+        )
+        pickup = PickupRequest.objects.create(
+            seller=seller, material=material, estimated_weight="3.000",
+            waste_photo="pickup_photos/concurrent-payment.jpg",
+            pickup_address="Concurrency test address", preferred_date=date.today(),
+            assigned_driver=driver, request_status="COMPLETED",
+        )
+        collection = Collection.objects.create(
+            request=pickup, driver=driver, rate=rate, actual_weight="2.500",
+            quality_grade="A", purchase_rate="24.50", total_amount="61.25",
+            seller_offer_status="ACCEPTED", collection_status="WAREHOUSE_PENDING",
+            warehouse_verification_status="PENDING",
+        )
+
+        worker_ready = [Event(), Event()]
+        start_submissions = Event()
+        worker_cleaned_up = [Event(), Event()]
+        worker_backend_pids_captured = [None, None]
+        worker_connections_closed = [False, False]
+
+        def submit_payment(worker_index):
+            close_old_connections()
+            worker_connection = None
+            try:
+                worker_connection = connections["default"]
+                worker_connection.ensure_connection()
+                # Bound any unexpected database wait so executor shutdown cannot
+                # leave this test hanging after its parent lock is released.
+                with worker_connection.cursor() as cursor:
+                    cursor.execute("SET statement_timeout = '25000ms'")
+                worker_connection_id = id(worker_connection.connection)
+                with worker_connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid()")
+                    worker_backend_pid = cursor.fetchone()[0]
+                worker_backend_pids_captured[worker_index] = worker_backend_pid
+                worker_ready[worker_index].set()
+                if not start_submissions.wait(timeout=10):
+                    raise TimeoutError("Parent did not release the synchronized payment submissions.")
+                result = record_seller_payment(collection.pk, driver.pk, "UPI", "concurrent-ref")
+                return result, worker_connection_id, worker_backend_pid
+            finally:
+                try:
+                    connections.close_all()
+                finally:
+                    worker_connections_closed[worker_index] = (
+                        worker_connection is not None and worker_connection.connection is None
+                    )
+                    worker_cleaned_up[worker_index].set()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(submit_payment, index) for index in range(2)]
+            contention_failure = None
+            with transaction.atomic():
+                PickupRequest.objects.select_for_update().get(pk=pickup.pk)
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid()")
+                    parent_backend_pid = cursor.fetchone()[0]
+
+                ready_deadline = monotonic() + 10
+                for index, ready in enumerate(worker_ready):
+                    remaining = ready_deadline - monotonic()
+                    if remaining <= 0 or not ready.wait(timeout=max(0, remaining)):
+                        contention_failure = (
+                            f"Worker {index} did not open its PostgreSQL connection and reach "
+                            "the payment submission before the readiness timeout."
+                        )
+                        break
+
+                if contention_failure is None:
+                    # Both workers have separate connections and captured PIDs.
+                    # Start their service calls only after the parent owns the row lock.
+                    start_submissions.set()
+
+                worker_backend_pids = list(worker_backend_pids_captured)
+
+                if contention_failure is None and len(worker_backend_pids) != 2:
+                    contention_failure = "Both worker PostgreSQL backend PIDs were not captured."
+
+                if contention_failure is None:
+                    lock_deadline = monotonic() + 10
+                    blocking_pids = {}
+                    blocking_paths = {}
+                    while monotonic() < lock_deadline:
+                        blocking_pids = {}
+
+                        def find_parent_blocking_path(worker_backend_pid):
+                            pending = [(worker_backend_pid, [worker_backend_pid])]
+                            visited = set()
+                            while pending:
+                                blocked_pid, path = pending.pop(0)
+                                if blocked_pid == parent_backend_pid:
+                                    return path
+                                if blocked_pid in visited:
+                                    continue
+                                visited.add(blocked_pid)
+                                with connection.cursor() as cursor:
+                                    cursor.execute("SELECT pg_blocking_pids(%s)", [blocked_pid])
+                                    direct_blockers = cursor.fetchone()[0]
+                                blocking_pids[blocked_pid] = direct_blockers
+                                pending.extend(
+                                    (blocker_pid, path + [blocker_pid])
+                                    for blocker_pid in direct_blockers
+                                    if blocker_pid not in visited
+                                )
+                            return None
+
+                        blocking_paths = {
+                            worker_backend_pid: find_parent_blocking_path(worker_backend_pid)
+                            for worker_backend_pid in worker_backend_pids
+                        }
+                        if all(
+                            path and path[-1] == parent_backend_pid
+                            for path in blocking_paths.values()
+                        ):
+                            break
+                        Event().wait(min(0.025, max(0, lock_deadline - monotonic())))
+                    else:
+                        contention_failure = (
+                            "PostgreSQL did not report a blocking path from both payment worker "
+                            f"backends to parent backend {parent_backend_pid} within 10 seconds; "
+                            f"paths were {blocking_paths!r}, direct blockers were {blocking_pids!r}."
+                        )
+
+            # On any failure, release workers only after leaving the parent lock
+            # transaction so they can finish and close their thread-local connections.
+            start_submissions.set()
+
+            # Collect both worker results even if one raises; this exposes every
+            # thread exception (including database errors) in the test failure.
+            results = []
+            worker_errors = []
+            for index, future in enumerate(futures):
+                try:
+                    results.append(future.result(timeout=30))
+                except Exception as exc:
+                    worker_errors.append(f"worker {index}: {type(exc).__name__}: {exc}")
+            self.assertTrue(all(event.is_set() for event in worker_cleaned_up), "A worker did not complete connection cleanup.")
+            self.assertTrue(all(worker_connections_closed), "A worker PostgreSQL connection remained open after cleanup.")
+            self.assertFalse(worker_errors, "Unhandled payment worker exception(s): " + "; ".join(worker_errors))
+            if contention_failure:
+                self.fail(contention_failure)
+
+        outcomes = [result.outcome for result, _connection_id, _backend_pid in results]
+        worker_connection_ids = {connection_id for _result, connection_id, _backend_pid in results}
+        worker_backend_pids = {backend_pid for _result, _connection_id, backend_pid in results}
+        self.assertEqual(len(worker_connection_ids), 2)
+        self.assertEqual(len(worker_backend_pids), 2)
+        self.assertNotIn(parent_backend_pid, worker_backend_pids)
+        self.assertEqual(outcomes.count(SELLER_PAYMENT_RECORDED), 1)
+        self.assertEqual(
+            sum(outcome in (SELLER_PAYMENT_DUPLICATE, SELLER_PAYMENT_STALE) for outcome in outcomes),
+            1,
+        )
+
+        payments = SellerPayment.objects.filter(collection=collection)
+        self.assertEqual(payments.count(), 1)
+        payment = payments.get()
+        self.assertEqual(
+            (payment.amount, payment.seller_id, payment.payment_status),
+            (Decimal("61.25"), seller.pk, "PENDING"),
+        )

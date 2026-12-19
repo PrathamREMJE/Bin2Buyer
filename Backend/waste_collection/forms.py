@@ -3,7 +3,7 @@ from django.utils import timezone
 
 from materials.models import Material
 from materials.models import MaterialRate
-from .models import Collection, PickupRequest
+from .models import Collection, PickupRequest, SellerPayment
 
 
 MAX_WASTE_PHOTO_SIZE = 5 * 1024 * 1024
@@ -120,3 +120,20 @@ class InspectionForm(forms.ModelForm):
 
     def clean_inspection_photo(self):
         return self.cleaned_data["inspection_photo"]
+
+
+class SellerPaymentForm(forms.ModelForm):
+    class Meta:
+        model = SellerPayment
+        fields = ("payment_method", "transaction_reference")
+
+    def clean_transaction_reference(self):
+        return self.cleaned_data["transaction_reference"].strip()
+
+    def clean(self):
+        cleaned_data = super().clean()
+        method = cleaned_data.get("payment_method")
+        reference = cleaned_data.get("transaction_reference", "")
+        if method == "UPI" and not reference:
+            self.add_error("transaction_reference", "Enter the UPI transaction reference.")
+        return cleaned_data
