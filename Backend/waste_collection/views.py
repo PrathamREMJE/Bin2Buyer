@@ -7,7 +7,7 @@ from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 
-from .forms import InspectionForm, PickupRequestForm
+from .forms import InspectionForm, PickupRequestForm, SellerPaymentForm
 from .models import Collection, PickupRequest
 from .services import (
     OFFER_AMBIGUOUS_RATE,
@@ -24,6 +24,11 @@ from .services import (
     _has_valid_offer_snapshots,
     decide_seller_offer,
     generate_seller_offer,
+    record_seller_payment,
+    SELLER_PAYMENT_RECORDED,
+    SELLER_PAYMENT_NOT_FOUND,
+    SELLER_PAYMENT_DUPLICATE,
+    SELLER_PAYMENT_STALE,
 )
 
 
@@ -202,16 +207,28 @@ def driver_assigned_pickup_detail(request, request_id):
     if not _active_driver_only(request):
         return _driver_forbidden(request)
     pickup = get_object_or_404(
-        PickupRequest.objects.select_related("material"), request_id=request_id,
+        PickupRequest.objects.select_related("material", "collection__seller_payment"), request_id=request_id,
         assigned_driver=request.user,
     )
     collection = getattr(pickup, "collection", None)
+    seller_payment = getattr(collection, "seller_payment", None) if collection else None
     can_confirm_collection = bool(
         collection
         and pickup.request_status == "IN_PROGRESS"
         and collection.seller_offer_status == "ACCEPTED"
         and collection.collection_status == "ACCEPTED"
         and _has_valid_offer_snapshots(collection, pickup)
+    )
+    can_record_seller_payment = bool(
+        collection
+        and seller_payment is None
+        and pickup.request_status == "COMPLETED"
+        and collection.driver_id == request.user.pk
+        and collection.collection_status == "WAREHOUSE_PENDING"
+        and collection.warehouse_verification_status == "PENDING"
+        and collection.seller_offer_status == "ACCEPTED"
+        and _has_valid_offer_snapshots(collection, pickup)
+        and collection.total_amount > 0
     )
     return render(
         request,
@@ -221,6 +238,9 @@ def driver_assigned_pickup_detail(request, request_id):
             "available": False,
             "collection": collection,
             "can_confirm_collection": can_confirm_collection,
+            "seller_payment": seller_payment,
+            "can_record_seller_payment": can_record_seller_payment,
+            "seller_payment_form": SellerPaymentForm() if can_record_seller_payment else None,
         },
     )
 
@@ -238,6 +258,43 @@ def driver_confirm_collection(request, request_id):
         messages.error(request, "This pickup is not assigned to your account or no longer exists.")
     else:
         messages.error(request, "This pickup or accepted offer is no longer eligible for collection confirmation.")
+    return redirect("driver-pickup-assigned-detail", request_id=request_id)
+
+
+@login_required
+@require_POST
+def driver_record_seller_payment(request, request_id):
+    if not _active_driver_only(request):
+        return _driver_forbidden(request)
+    pickup = get_object_or_404(
+        PickupRequest.objects.select_related("collection"),
+        request_id=request_id,
+        assigned_driver=request.user,
+    )
+    form = SellerPaymentForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Please provide valid payment details.")
+        return redirect("driver-pickup-assigned-detail", request_id=request_id)
+    collection = getattr(pickup, "collection", None)
+    if collection is None:
+        messages.error(request, "This collection is not eligible for payment recording.")
+        return redirect("driver-pickup-assigned-detail", request_id=request_id)
+    result = record_seller_payment(
+        collection.pk,
+        request.user.pk,
+        form.cleaned_data["payment_method"],
+        form.cleaned_data["transaction_reference"],
+    )
+    if result.outcome == SELLER_PAYMENT_RECORDED:
+        messages.success(request, "Payment details recorded and are pending admin verification.")
+    elif result.outcome == SELLER_PAYMENT_DUPLICATE:
+        messages.info(request, "Payment details have already been recorded for this collection.")
+    elif result.outcome == SELLER_PAYMENT_NOT_FOUND:
+        messages.error(request, "This pickup is not assigned to your account or no longer exists.")
+    elif result.outcome == SELLER_PAYMENT_STALE:
+        messages.error(request, "This payment could not be recorded because the collection changed.")
+    else:
+        messages.error(request, "This collection is not eligible for payment recording.")
     return redirect("driver-pickup-assigned-detail", request_id=request_id)
 
 

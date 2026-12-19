@@ -77,7 +77,7 @@
             {% elif collection.collection_status == 'WAREHOUSE_PENDING' %}
               <div class="driver-collection-status" role="status">
                 <h3>Physical collection confirmed</h3>
-                <p>The pickup task is complete. Warehouse verification and seller payment are still pending.</p>
+                <p>The pickup task is complete. Warehouse verification remains pending.</p>
               </div>
             {% elif collection.collection_status == 'COLLECTED' %}
               <div class="driver-collection-status" role="status">
@@ -86,6 +86,48 @@
               </div>
             {% elif collection.seller_offer_status == 'ACCEPTED' and collection.collection_status == 'ACCEPTED' %}
               <p class="driver-offer-note">Collection confirmation is unavailable for this offer.</p>
+            {% endif %}
+
+            {% if seller_payment %}
+              <section class="driver-payment-panel" aria-labelledby="driver-payment-heading">
+                <div class="driver-payment-heading">
+                  <h3 id="driver-payment-heading">Seller payment</h3>
+                  <span class="driver-payment-status driver-payment-status-{{ seller_payment.payment_status|lower }}">{{ seller_payment.get_payment_status_display }}</span>
+                </div>
+                <dl class="dash-dl">
+                  <div class="dash-dl-row"><dt>Amount</dt><dd>&#8377;{{ seller_payment.amount }}</dd></div>
+                  <div class="dash-dl-row"><dt>Payment method</dt><dd>{{ seller_payment.get_payment_method_display }}</dd></div>
+                  {% if seller_payment.transaction_reference %}<div class="dash-dl-row"><dt>Transaction reference</dt><dd>{{ seller_payment.transaction_reference }}</dd></div>{% endif %}
+                  {% if seller_payment.payment_status == 'PAID' and seller_payment.payment_date %}<div class="dash-dl-row"><dt>Payment date</dt><dd>{{ seller_payment.payment_date|date:"d M Y, H:i" }}</dd></div>{% endif %}
+                </dl>
+                {% if seller_payment.payment_status == 'PENDING' %}
+                  <p class="driver-payment-message">Payment details are awaiting admin verification.</p>
+                {% elif seller_payment.payment_status == 'FAILED' %}
+                  <p class="driver-payment-message">This payment record requires admin follow-up. No further submission is available here.</p>
+                {% elif seller_payment.payment_status == 'PAID' %}
+                  <p class="driver-payment-message">Payment verified and marked as paid.</p>
+                {% endif %}
+              </section>
+            {% elif can_record_seller_payment %}
+              <section class="driver-payment-panel" aria-labelledby="driver-payment-heading">
+                <h3 id="driver-payment-heading">Record seller payment</h3>
+                <p class="driver-payment-message">Accepted offer amount: <strong>&#8377;{{ collection.total_amount }}</strong>. This amount comes from the accepted offer and cannot be changed here.</p>
+                <p class="driver-payment-help">Cash does not require a transaction reference. UPI requires a transaction reference. Payment remains pending until an admin verifies the details.</p>
+                <form method="post" action="{% url 'driver-pickup-record-payment' pickup.request_id %}" class="driver-payment-form">
+                  {% csrf_token %}
+                  <div class="driver-payment-field">
+                    <label for="{{ seller_payment_form.payment_method.id_for_label }}">Payment method</label>
+                    {{ seller_payment_form.payment_method }}
+                    {{ seller_payment_form.payment_method.errors }}
+                  </div>
+                  <div class="driver-payment-field">
+                    <label for="{{ seller_payment_form.transaction_reference.id_for_label }}">Transaction reference <span>(required for UPI)</span></label>
+                    {{ seller_payment_form.transaction_reference }}
+                    {{ seller_payment_form.transaction_reference.errors }}
+                  </div>
+                  <button class="sp-primary" type="submit">Record payment details</button>
+                </form>
+              </section>
             {% endif %}
 
             {% if collection.inspection_photo %}

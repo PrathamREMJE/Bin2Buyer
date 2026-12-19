@@ -248,6 +248,19 @@ class SellerPayment(models.Model):
         blank=True
     )
 
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='verified_seller_payments',
+    )
+
+    verified_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
     remarks = models.TextField(
         blank=True
     )

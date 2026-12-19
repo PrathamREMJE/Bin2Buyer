@@ -17,9 +17,29 @@
 .driver-collection-status { border-color: #d4e1eb; background: #f5f8fb; }
 .driver-collection-status p { margin-bottom: 0; }
 .driver-offer-note { margin-top: 18px; margin-bottom: 0; }
+.driver-payment-panel { margin-top: 18px; padding: 20px; border: 1px solid #c8e4d8; border-radius: 14px; background: #fbfdfb; }
+.driver-payment-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+.driver-payment-panel h3 { margin: 0 0 10px; color: #04382c; font-size: 18px; }
+.driver-payment-heading h3 { margin: 0; }
+.driver-payment-status { padding: 5px 10px; border-radius: 999px; background: #fff4d8; color: #765400; font-size: 12px; font-weight: 750; }
+.driver-payment-status-paid { background: #e3f5e9; color: #17633b; }
+.driver-payment-status-failed { background: #fde8e6; color: #9b2c24; }
+.driver-payment-message, .driver-payment-help { margin: 0 0 12px; color: #4d617e; line-height: 1.55; }
+.driver-payment-message strong { color: #04382c; font-size: 17px; }
+.driver-payment-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: end; }
+.driver-payment-field { display: flex; min-width: 0; flex-direction: column; gap: 7px; }
+.driver-payment-field label { color: #24364b; font-size: 13px; font-weight: 700; }
+.driver-payment-field label span { color: #68788d; font-weight: 500; }
+.driver-payment-field input, .driver-payment-field select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #cbd6e2; border-radius: 9px; background: #fff; color: #172b42; font: inherit; }
+.driver-payment-field ul.errorlist { margin: 0; padding-left: 18px; color: #9b2c24; font-size: 13px; }
+.driver-payment-form .sp-primary { min-height: 44px; cursor: pointer; }
 @media (max-width: 760px) { .driver-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) {
   .driver-offer-heading { flex-direction: column; }
   .driver-confirm-panel, .driver-collection-status { padding: 16px; }
   .driver-confirm-panel .sp-primary { width: 100%; }
+  .driver-payment-panel { padding: 16px; }
+  .driver-payment-form { grid-template-columns: 1fr; }
+  .driver-payment-form .sp-primary { width: 100%; }
+  .driver-payment-heading { align-items: flex-start; flex-direction: column; }
 }
