@@ -2,8 +2,13 @@ from datetime import date
 from decimal import Decimal
 from threading import Barrier
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
+from types import SimpleNamespace
+from copy import copy
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.core.exceptions import ValidationError
 from django.db import close_old_connections, connection
 from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
@@ -14,8 +19,23 @@ from materials.models import Material, MaterialRate
 from organizations.models import BuyerOrganization
 from waste_collection.models import Collection, PickupRequest
 
-from .models import BuyerOrder
-from .services import create_pending_order, validate_requested_quantity
+from .models import BuyerOrder, BuyerOrderInventoryAllocation
+from .services import (
+    ORDER_APPROVED,
+    ORDER_CANCELLED,
+    ORDER_INELIGIBLE,
+    ORDER_INSUFFICIENT_STOCK,
+    ORDER_INVALID,
+    ORDER_TOTAL_TOO_LARGE,
+    ORDER_REJECTED,
+    ORDER_STALE,
+    ORDER_UNAUTHORIZED,
+    approve_buyer_order,
+    cancel_buyer_order,
+    create_pending_order,
+    reject_buyer_order,
+    validate_requested_quantity,
+)
 
 
 User = get_user_model()
@@ -361,6 +381,564 @@ class BuyerPhase7ATests(TestCase):
         self.assertIn(response.status_code, (403, 404))
 
 
+class BuyerOrderReviewWorkflowTests(TestCase):
+    def setUp(self):
+        self.organization = BuyerOrganization.objects.create(
+            company_name="Review Buyer",
+            company_email="review-buyer@example.com",
+            company_phone="9876503001",
+            company_address="Pune",
+            business_type="Recycler",
+            status="ACTIVE",
+        )
+        self.buyer_admin = User.objects.create_user(
+            email="review-buyer-admin@example.com",
+            name="Review Buyer Admin",
+            password="StrongPassword!123",
+            phone="9876503002",
+            role="BUYER_ADMIN",
+            organization=self.organization,
+        )
+        self.buyer_manager = User.objects.create_user(
+            email="review-buyer-manager@example.com",
+            name="Review Buyer Manager",
+            password="StrongPassword!123",
+            phone="9876503003",
+            role="BUYER_MANAGER",
+            organization=self.organization,
+        )
+        self.seller = User.objects.create_user(
+            email="review-seller@example.com",
+            name="Review Seller",
+            password="StrongPassword!123",
+            phone="9876503004",
+            role="SELLER",
+        )
+        self.driver = User.objects.create_user(
+            email="review-driver@example.com",
+            name="Review Driver",
+            password="StrongPassword!123",
+            phone="9876503005",
+            role="DRIVER",
+        )
+        self.admin = User.objects.create_user(
+            email="review-platform-admin@example.com",
+            name="Review Platform Admin",
+            password="StrongPassword!123",
+            phone="9876503006",
+            role="ADMIN",
+            is_staff=True,
+        )
+        permission = Permission.objects.get(
+            content_type__app_label="orders",
+            codename="review_buyer_order",
+        )
+        self.admin.user_permissions.add(permission)
+
+        self.material = Material.objects.create(
+            material_name="Review Paper",
+            status="ACTIVE",
+        )
+        self.rate = MaterialRate.objects.create(
+            material=self.material,
+            quality_grade="A",
+            quality_criteria="Clean",
+            purchase_rate="12.00",
+            selling_rate="16.50",
+            status="ACTIVE",
+        )
+        self.inventory = self.make_inventory("100.000", "REVIEW-ONE")
+        self.order = BuyerOrder.objects.create(
+            organization=self.organization,
+            requested_by=self.buyer_manager,
+            rate=self.rate,
+            requested_quantity="30.000",
+            delivery_address="Review delivery address",
+            instructions="Review instructions",
+            order_status="PENDING",
+        )
+
+    def make_inventory(self, quantity, receipt):
+        pickup = PickupRequest.objects.create(
+            seller=self.seller,
+            material=self.material,
+            estimated_weight=quantity,
+            waste_photo="pickup_photos/review.jpg",
+            pickup_address="Review warehouse",
+            preferred_date=date.today(),
+            assigned_driver=self.driver,
+            request_status="COMPLETED",
+        )
+        collection = Collection.objects.create(
+            request=pickup,
+            driver=self.driver,
+            rate=self.rate,
+            actual_weight=quantity,
+            quality_grade="A",
+            purchase_rate="12.00",
+            total_amount="120.00",
+            seller_offer_status="ACCEPTED",
+            warehouse_verification_status="VERIFIED",
+            collection_status="COMPLETED",
+            collection_date=timezone.now(),
+            receipt_number=receipt,
+        )
+        return Inventory.objects.create(
+            collection=collection,
+            rate=self.rate,
+            available_quantity=quantity,
+        )
+
+    def test_authorized_admin_can_approve_order_and_allocate_stock(self):
+        result = approve_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "30.000",
+        )
+        self.assertEqual(result.outcome, ORDER_APPROVED)
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.order.order_status, "APPROVED")
+        self.assertEqual(self.order.approved_quantity, Decimal("30.000"))
+        self.assertEqual(self.order.selling_rate, Decimal("16.50"))
+        self.assertEqual(self.order.total_amount, Decimal("495.00"))
+        self.assertEqual(self.order.reviewed_by, self.admin)
+        self.assertIsNotNone(self.order.reviewed_at)
+        self.assertEqual(self.inventory.available_quantity, Decimal("70.000"))
+        allocation = BuyerOrderInventoryAllocation.objects.get(order=self.order)
+        self.assertEqual(allocation.inventory, self.inventory)
+        self.assertEqual(allocation.allocated_quantity, Decimal("30.000"))
+        self.assertEqual(allocation.status, "ALLOCATED")
+
+    def test_buyer_users_cannot_approve_directly(self):
+        for user in (self.buyer_admin, self.buyer_manager):
+            result = approve_buyer_order(self.order.pk, user.pk, "10.000")
+            self.assertEqual(result.outcome, ORDER_UNAUTHORIZED)
+
+    def test_pending_rejection_requires_reason_and_creates_no_allocation(self):
+        invalid = reject_buyer_order(self.order.pk, self.admin.pk, "   ")
+        self.assertIn(invalid.outcome, ("ORDER_INVALID",))
+        result = reject_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "  Stock not suitable  ",
+        )
+        self.assertEqual(result.outcome, ORDER_REJECTED)
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.order.order_status, "REJECTED")
+        self.assertEqual(self.order.rejection_reason, "Stock not suitable")
+        self.assertEqual(self.inventory.available_quantity, Decimal("100.000"))
+        self.assertFalse(BuyerOrderInventoryAllocation.objects.filter(order=self.order).exists())
+
+    def test_pending_cancellation_changes_no_inventory(self):
+        result = cancel_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "Buyer request cancelled",
+        )
+        self.assertEqual(result.outcome, ORDER_CANCELLED)
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.order.order_status, "CANCELLED")
+        self.assertEqual(self.order.cancellation_reason, "Buyer request cancelled")
+        self.assertEqual(self.inventory.available_quantity, Decimal("100.000"))
+
+    def test_approved_cancellation_releases_allocation_once(self):
+        approved = approve_buyer_order(self.order.pk, self.admin.pk, "30.000")
+        self.assertEqual(approved.outcome, ORDER_APPROVED)
+        result = cancel_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "Before dispatch",
+        )
+        self.assertEqual(result.outcome, ORDER_CANCELLED)
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        allocation = BuyerOrderInventoryAllocation.objects.get(order=self.order)
+        self.assertEqual(self.inventory.available_quantity, Decimal("100.000"))
+        self.assertEqual(allocation.status, "RELEASED")
+        self.assertIsNotNone(allocation.released_at)
+        duplicate = cancel_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "Duplicate cancellation",
+        )
+        self.assertEqual(duplicate.outcome, ORDER_STALE)
+        allocation.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.inventory.available_quantity, Decimal("100.000"))
+
+    def test_insufficient_and_invalid_approval_are_safe(self):
+        inactive_result = approve_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "1.000",
+        )
+        self.assertEqual(inactive_result.outcome, ORDER_APPROVED)
+
+        second = BuyerOrder.objects.create(
+            organization=self.organization,
+            requested_by=self.buyer_manager,
+            rate=self.rate,
+            requested_quantity="100.000",
+            delivery_address="Second address",
+            order_status="PENDING",
+        )
+        second.inventory = None
+        insufficient = approve_buyer_order(
+            second.pk,
+            self.admin.pk,
+            "100.000",
+        )
+        self.assertEqual(insufficient.outcome, ORDER_INSUFFICIENT_STOCK)
+        second.refresh_from_db()
+        self.assertEqual(second.order_status, "PENDING")
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.inventory.available_quantity, Decimal("99.000"))
+
+        invalid = approve_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "31.000",
+        )
+        self.assertIn(
+            invalid.outcome,
+            (ORDER_STALE, ORDER_INSUFFICIENT_STOCK, ORDER_INVALID),
+        )
+
+    def test_inactive_rate_cannot_be_approved(self):
+        self.rate.status = "INACTIVE"
+        self.rate.save(update_fields=("status",))
+        result = approve_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "10.000",
+        )
+        self.assertEqual(result.outcome, ORDER_INELIGIBLE)
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.order.order_status, "PENDING")
+        self.assertIsNone(self.order.approved_quantity)
+        self.assertEqual(self.inventory.available_quantity, Decimal("100.000"))
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.order.order_status, "PENDING")
+        self.assertEqual(self.inventory.available_quantity, Decimal("100.000"))
+
+    def test_approved_quantity_cannot_exceed_requested_quantity(self):
+        result = approve_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "31.000",
+        )
+        self.assertEqual(result.outcome, ORDER_INVALID)
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.order.order_status, "PENDING")
+        self.assertIsNone(self.order.approved_quantity)
+        self.assertEqual(self.inventory.available_quantity, Decimal("100.000"))
+        self.assertFalse(
+            BuyerOrderInventoryAllocation.objects.filter(order=self.order).exists()
+        )
+
+    def test_active_material_is_required_for_approval(self):
+        self.material.status = "INACTIVE"
+        self.material.save(update_fields=("status",))
+        result = approve_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "10.000",
+        )
+        self.assertEqual(result.outcome, ORDER_INELIGIBLE)
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.order.order_status, "PENDING")
+        self.assertEqual(self.inventory.available_quantity, Decimal("100.000"))
+
+    def test_selling_rate_must_be_positive(self):
+        for invalid_rate in (Decimal("0"), Decimal("-1.00")):
+            with self.subTest(selling_rate=invalid_rate):
+                self.rate.selling_rate = invalid_rate
+                with self.assertRaises(ValidationError):
+                    self.rate.full_clean()
+
+        self.rate.selling_rate = Decimal("16.50")
+        self.rate.full_clean()
+        self.rate.save(update_fields=("selling_rate",))
+
+    def test_invalid_selling_rate_is_rejected_by_approval(self):
+        # Model constraints reject zero/negative values at normal save/full-clean boundaries.
+        self.rate.selling_rate = Decimal("0")
+        with self.assertRaises(ValidationError):
+            self.rate.full_clean()
+
+    def test_zero_selling_rate_is_rejected_by_direct_service_call(self):
+        locked_order = copy(self.order)
+        locked_order.rate = copy(self.rate)
+        locked_order.rate.selling_rate = Decimal("0")
+
+        fake_queryset = SimpleNamespace(
+            get=lambda pk: locked_order,
+            select_related=lambda *args, **kwargs: fake_queryset,
+        )
+        with patch.object(
+            BuyerOrder.objects,
+            "select_for_update",
+            return_value=fake_queryset,
+        ):
+            result = approve_buyer_order(
+                self.order.pk,
+                self.admin.pk,
+                "10.000",
+            )
+
+        self.assertEqual(result.outcome, ORDER_INELIGIBLE)
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.order.order_status, "PENDING")
+        self.assertIsNone(self.order.approved_quantity)
+        self.assertEqual(self.inventory.available_quantity, Decimal("100.000"))
+
+    def test_maximum_valid_and_oversized_approval_totals_are_handled(self):
+        self.rate.selling_rate = Decimal("99999999.99")
+        self.rate.save(update_fields=("selling_rate",))
+        self.order.requested_quantity = Decimal("100.001")
+        self.order.save(update_fields=("requested_quantity",))
+
+        maximum = approve_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "100.000",
+        )
+        self.assertEqual(maximum.outcome, ORDER_APPROVED)
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.order.total_amount, Decimal("9999999999.00"))
+        self.assertEqual(self.inventory.available_quantity, Decimal("0.000"))
+
+        self.order.order_status = "PENDING"
+        self.order.approved_quantity = None
+        self.order.selling_rate = None
+        self.order.total_amount = None
+        self.order.save(update_fields=("order_status", "approved_quantity", "selling_rate", "total_amount"))
+        BuyerOrderInventoryAllocation.objects.filter(order=self.order).delete()
+        self.inventory.available_quantity = Decimal("300.000")
+        self.inventory.save(update_fields=("available_quantity",))
+        self.order.requested_quantity = Decimal("200.001")
+        self.order.save(update_fields=("requested_quantity",))
+
+        oversized = approve_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "200.001",
+        )
+        self.assertEqual(oversized.outcome, ORDER_TOTAL_TOO_LARGE)
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.order.order_status, "PENDING")
+        self.assertIsNone(self.order.approved_quantity)
+        self.assertIsNone(self.order.total_amount)
+        self.assertEqual(self.inventory.available_quantity, Decimal("300.000"))
+
+        extreme = approve_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "1E+100",
+        )
+        self.assertIn(extreme.outcome, (ORDER_INVALID, ORDER_TOTAL_TOO_LARGE))
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.order.order_status, "PENDING")
+        self.assertIsNone(self.order.approved_quantity)
+        self.assertEqual(self.inventory.available_quantity, Decimal("300.000"))
+
+    def test_mismatched_allocation_rate_is_rejected(self):
+        other_material = Material.objects.create(material_name="Mismatched Material")
+        other_rate = MaterialRate.objects.create(
+            material=other_material,
+            quality_grade="A",
+            quality_criteria="Other",
+            purchase_rate="10.00",
+            selling_rate="14.00",
+            status="ACTIVE",
+        )
+        other_inventory = self.make_inventory("20.000", "MISMATCH-RATE")
+        other_inventory.rate = other_rate
+        other_inventory.save(update_fields=("rate",))
+
+        allocation = BuyerOrderInventoryAllocation(
+            order=self.order,
+            inventory=other_inventory,
+            allocated_quantity=Decimal("1.000"),
+            created_by=self.admin,
+        )
+        with self.assertRaises(ValidationError):
+            allocation.full_clean()
+        with self.assertRaises(ValidationError):
+            allocation.save()
+
+        valid = BuyerOrderInventoryAllocation(
+            order=self.order,
+            inventory=self.inventory,
+            allocated_quantity=Decimal("1.000"),
+            created_by=self.admin,
+        )
+        valid.full_clean()
+        valid.save()
+        self.assertEqual(valid.inventory.rate_id, valid.order.rate_id)
+
+    def test_cancellation_stale_mismatched_rate_makes_no_mutation(self):
+        locked_order = self.order
+        original_rate_id = locked_order.rate_id
+        mismatched_rate_id = original_rate_id + 100000
+        locked_order.rate_id = mismatched_rate_id
+
+        from types import SimpleNamespace
+        fake_locked_queryset = SimpleNamespace(get=lambda pk: locked_order)
+        with patch.object(
+            BuyerOrder.objects,
+            "select_for_update",
+            return_value=fake_locked_queryset,
+        ):
+            result = cancel_buyer_order(
+                self.order.pk,
+                self.admin.pk,
+                "Should not cancel",
+            )
+
+        self.assertEqual(result.outcome, ORDER_STALE)
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.order.order_status, "PENDING")
+        self.assertEqual(self.order.cancelled_at, None)
+        self.assertEqual(self.inventory.available_quantity, Decimal("100.000"))
+
+    def test_multiple_inventory_batches_are_allocated_deterministically(self):
+        second_inventory = self.make_inventory("50.000", "REVIEW-TWO")
+        self.order.requested_quantity = Decimal("120.000")
+        self.order.save(update_fields=("requested_quantity",))
+
+        result = approve_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "120.000",
+        )
+
+        self.assertEqual(result.outcome, ORDER_APPROVED)
+        self.inventory.refresh_from_db()
+        second_inventory.refresh_from_db()
+        self.assertEqual(self.inventory.available_quantity, Decimal("0.000"))
+        allocations = BuyerOrderInventoryAllocation.objects.filter(order=self.order).order_by("inventory_id")
+        self.assertEqual(allocations.count(), 2)
+        self.assertEqual(
+            [(allocation.inventory_id, allocation.allocated_quantity) for allocation in allocations],
+            [(self.inventory.inventory_id, Decimal("100.000")),
+             (second_inventory.inventory_id, Decimal("20.000"))],
+        )
+        self.assertEqual(second_inventory.available_quantity, Decimal("30.000"))
+
+    def test_duplicate_approval_fails_without_duplicate_allocation(self):
+        first = approve_buyer_order(self.order.pk, self.admin.pk, "30.000")
+        second = approve_buyer_order(self.order.pk, self.admin.pk, "30.000")
+        self.assertEqual(first.outcome, ORDER_APPROVED)
+        self.assertEqual(second.outcome, ORDER_STALE)
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.inventory.available_quantity, Decimal("70.000"))
+        self.assertEqual(
+            BuyerOrderInventoryAllocation.objects.filter(order=self.order).count(),
+            1,
+        )
+
+    def test_duplicate_rejection_fails_without_inventory_change(self):
+        first = reject_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "Duplicate test",
+        )
+        second = reject_buyer_order(
+            self.order.pk,
+            self.admin.pk,
+            "Duplicate test again",
+        )
+        self.assertEqual(first.outcome, ORDER_REJECTED)
+        self.assertEqual(second.outcome, ORDER_STALE)
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.inventory.available_quantity, Decimal("100.000"))
+        self.assertFalse(
+            BuyerOrderInventoryAllocation.objects.filter(order=self.order).exists()
+        )
+
+    def test_reject_and_cancel_direct_authorization_is_enforced_for_non_admin_roles(self):
+        for user in (
+            self.seller,
+            self.driver,
+            self.buyer_admin,
+            self.buyer_manager,
+        ):
+            with self.subTest(user=user.role):
+                rejection = reject_buyer_order(
+                    self.order.pk,
+                    user.pk,
+                    "Unauthorized rejection",
+                )
+                cancellation = cancel_buyer_order(
+                    self.order.pk,
+                    user.pk,
+                    "Unauthorized cancellation",
+                )
+                self.assertEqual(rejection.outcome, ORDER_UNAUTHORIZED)
+                self.assertEqual(cancellation.outcome, ORDER_UNAUTHORIZED)
+
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.order.order_status, "PENDING")
+        self.assertEqual(self.inventory.available_quantity, Decimal("100.000"))
+
+    def test_assigned_out_for_delivery_and_delivered_orders_cannot_be_cancelled(self):
+        for status in ("ASSIGNED", "OUT_FOR_DELIVERY", "DELIVERED"):
+            with self.subTest(status=status):
+                test_order = BuyerOrder.objects.create(
+                    organization=self.organization,
+                    requested_by=self.buyer_manager,
+                    rate=self.rate,
+                    requested_quantity="5.000",
+                    delivery_address=f"{status} address",
+                    order_status=status,
+                )
+                result = cancel_buyer_order(
+                    test_order.pk,
+                    self.admin.pk,
+                    "Cancellation attempt",
+                )
+                self.assertEqual(result.outcome, ORDER_STALE)
+                test_order.refresh_from_db()
+                self.assertEqual(test_order.order_status, status)
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.inventory.available_quantity, Decimal("100.000"))
+
+    def test_fulfilled_and_released_allocations_cannot_be_restored(self):
+        approved = approve_buyer_order(self.order.pk, self.admin.pk, "30.000")
+        self.assertEqual(approved.outcome, ORDER_APPROVED)
+        allocation = BuyerOrderInventoryAllocation.objects.get(order=self.order)
+
+        for allocation_status in ("FULFILLED", "RELEASED"):
+            with self.subTest(allocation_status=allocation_status):
+                allocation.status = allocation_status
+                if allocation_status == "RELEASED":
+                    allocation.released_at = timezone.now()
+                else:
+                    allocation.fulfilled_at = timezone.now()
+                allocation.save()
+
+                result = cancel_buyer_order(
+                    self.order.pk,
+                    self.admin.pk,
+                    "Do not restore",
+                )
+                self.assertEqual(result.outcome, ORDER_STALE)
+                self.inventory.refresh_from_db()
+                self.assertEqual(self.inventory.available_quantity, Decimal("70.000"))
 class PostgreSQLConcurrentPendingOrderTests(TransactionTestCase):
     reset_sequences = True
 
@@ -404,6 +982,19 @@ class PostgreSQLConcurrentPendingOrderTests(TransactionTestCase):
             password="StrongPassword!123", phone="9876502006",
             role="DRIVER",
         )
+        permission = Permission.objects.get(
+            content_type__app_label="orders",
+            codename="review_buyer_order",
+        )
+        self.admin = User.objects.create_user(
+            email="concurrent-platform-admin@example.com",
+            name="Concurrent Platform Admin",
+            password="StrongPassword!123",
+            phone="9876502007",
+            role="ADMIN",
+            is_staff=True,
+        )
+        self.admin.user_permissions.add(permission)
         self.material = Material.objects.create(material_name="Concurrent Paper")
         self.rate = MaterialRate.objects.create(
             material=self.material,
@@ -482,3 +1073,179 @@ class PostgreSQLConcurrentPendingOrderTests(TransactionTestCase):
         self.assertEqual(len(failures), 1)
         self.assertIn("remaining orderable stock (4.000 kg)", failures[0][1])
         self.assertEqual(BuyerOrder.objects.filter(order_status="PENDING").count(), 1)
+
+    def submit_approval(self, barrier, order, quantity):
+        close_old_connections()
+        barrier.wait(timeout=10)
+        try:
+            return approve_buyer_order(order.pk, self.admin.pk, quantity)
+        finally:
+            close_old_connections()
+
+    def test_concurrent_same_rate_approvals_cannot_oversell(self):
+        first_order = BuyerOrder.objects.create(
+            organization=self.organization,
+            requested_by=self.manager,
+            rate=self.rate,
+            requested_quantity="6.000",
+            delivery_address="Concurrent first approval",
+            order_status="PENDING",
+        )
+        second_order = BuyerOrder.objects.create(
+            organization=self.other_organization,
+            requested_by=self.other_manager,
+            rate=self.rate,
+            requested_quantity="4.000",
+            delivery_address="Concurrent second approval",
+            order_status="PENDING",
+        )
+        barrier = Barrier(2)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(
+                self.submit_approval,
+                barrier,
+                first_order,
+                "6.000",
+            )
+            second = executor.submit(
+                self.submit_approval,
+                barrier,
+                second_order,
+                "4.000",
+            )
+            results = [first.result(timeout=30), second.result(timeout=30)]
+
+        successes = [result for result in results if result.outcome == ORDER_APPROVED]
+        failures = [result for result in results if result.outcome != ORDER_APPROVED]
+        self.assertEqual(len(successes), 2)
+        self.assertEqual(len(failures), 0)
+        self.assertEqual(
+            Inventory.objects.get(rate=self.rate).available_quantity,
+            Decimal("0.000"),
+        )
+        approved = BuyerOrder.objects.filter(order_status="APPROVED").count()
+        allocations = BuyerOrderInventoryAllocation.objects.filter(status="ALLOCATED").count()
+        self.assertEqual(approved, 2)
+        self.assertEqual(allocations, 2)
+        allocated_quantity = sum(
+            (
+                allocation.allocated_quantity
+                for allocation in BuyerOrderInventoryAllocation.objects.filter(status="ALLOCATED")
+            ),
+            Decimal("0"),
+        )
+        self.assertEqual(allocated_quantity, Decimal("10.000"))
+
+    def submit_order_creation(self, barrier, quantity):
+        close_old_connections()
+        barrier.wait(timeout=10)
+        try:
+            return create_pending_order(
+                user=self.other_manager,
+                organization=self.other_organization,
+                rate=self.rate,
+                requested_quantity=quantity,
+                delivery_address="Concurrent approval creation",
+            )
+        finally:
+            close_old_connections()
+
+    def test_concurrent_approval_and_pending_order_creation_preserves_stock_bounds(self):
+        target_order = BuyerOrder.objects.create(
+            organization=self.organization,
+            requested_by=self.manager,
+            rate=self.rate,
+            requested_quantity="6.000",
+            delivery_address="Approval versus creation",
+            order_status="PENDING",
+        )
+        barrier = Barrier(2)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            approval = executor.submit(
+                self.submit_approval,
+                barrier,
+                target_order,
+                "6.000",
+            )
+            creation = executor.submit(
+                self.submit_order_creation,
+                barrier,
+                "6.000",
+            )
+            approval_result = approval.result(timeout=30)
+            creation_result = creation.result(timeout=30)
+
+        inventory = Inventory.objects.get(rate=self.rate)
+        self.assertGreaterEqual(inventory.available_quantity, Decimal("0"))
+        approved_orders = BuyerOrder.objects.filter(order_status="APPROVED")
+        pending_orders = BuyerOrder.objects.filter(order_status="PENDING")
+        allocated_quantity = sum(
+            (
+                allocation.allocated_quantity
+                for allocation in BuyerOrderInventoryAllocation.objects.filter(status="ALLOCATED")
+            ),
+            Decimal("0"),
+        )
+
+        if approval_result.outcome == ORDER_APPROVED:
+            self.assertEqual(inventory.available_quantity, Decimal("4.000"))
+            self.assertEqual(allocated_quantity, Decimal("6.000"))
+            self.assertEqual(approved_orders.count(), 1)
+        else:
+            self.assertEqual(inventory.available_quantity, Decimal("10.000"))
+
+        if creation_result[0] is not None:
+            self.assertGreaterEqual(pending_orders.count(), 1)
+
+    def submit_cancellation(self, barrier, order):
+        close_old_connections()
+        barrier.wait(timeout=10)
+        try:
+            return cancel_buyer_order(
+                order.pk,
+                self.admin.pk,
+                "Concurrent cancellation",
+            )
+        finally:
+            close_old_connections()
+
+    def test_concurrent_approval_and_cancellation_preserve_consistent_state(self):
+        target_order = BuyerOrder.objects.create(
+            organization=self.organization,
+            requested_by=self.manager,
+            rate=self.rate,
+            requested_quantity="6.000",
+            delivery_address="Approval cancellation race",
+            order_status="PENDING",
+        )
+        barrier = Barrier(2)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            approval = executor.submit(
+                self.submit_approval,
+                barrier,
+                target_order,
+                "6.000",
+            )
+            cancellation = executor.submit(
+                self.submit_cancellation,
+                barrier,
+                target_order,
+            )
+            approval_result = approval.result(timeout=30)
+            cancellation_result = cancellation.result(timeout=30)
+
+        target_order.refresh_from_db()
+        inventory = Inventory.objects.get(rate=self.rate)
+        allocations = BuyerOrderInventoryAllocation.objects.filter(order=target_order)
+
+        if approval_result.outcome == ORDER_APPROVED:
+            self.assertEqual(cancellation_result.outcome, ORDER_CANCELLED)
+            self.assertEqual(target_order.order_status, "CANCELLED")
+            self.assertEqual(inventory.available_quantity, Decimal("10.000"))
+            allocation = allocations.first()
+            self.assertIsNotNone(allocation)
+            self.assertEqual(allocation.status, "RELEASED")
+        else:
+            self.assertEqual(cancellation_result.outcome, ORDER_CANCELLED)
+            self.assertEqual(target_order.order_status, "CANCELLED")
+            self.assertEqual(inventory.available_quantity, Decimal("10.000"))

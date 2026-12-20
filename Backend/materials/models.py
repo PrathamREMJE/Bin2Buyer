@@ -1,5 +1,6 @@
 
 from django.db import models
+from django.core.exceptions import ValidationError
 
 
 class Material(models.Model):
@@ -97,7 +98,18 @@ class MaterialRate(models.Model):
                 condition=models.Q(status="ACTIVE"),
                 name="uniq_active_material_rate_grade",
             ),
+            models.CheckConstraint(
+                condition=models.Q(selling_rate__gt=0),
+                name="material_rate_selling_rate_positive",
+            ),
         ]
+
+    def clean(self):
+        super().clean()
+        if self.selling_rate is not None and self.selling_rate <= 0:
+            raise ValidationError(
+                {"selling_rate": "Selling rate must be greater than zero."}
+            )
 
     def __str__(self):
         return f"{self.material.material_name} - Grade {self.quality_grade}"

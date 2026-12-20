@@ -70,3 +70,44 @@ class BuyerOrderForm(forms.ModelForm):
                         f"Requested quantity exceeds remaining orderable stock ({remaining} kg).",
                     )
         return cleaned_data
+
+
+class BuyerOrderApprovalForm(forms.Form):
+    approved_quantity = forms.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        min_value=0,
+        widget=forms.NumberInput(attrs={"step": "0.001", "min": "0.001"}),
+    )
+
+    def clean_approved_quantity(self):
+        quantity = self.cleaned_data["approved_quantity"]
+        if quantity <= 0:
+            raise forms.ValidationError("Approved quantity must be greater than zero.")
+        return quantity
+
+
+class BuyerOrderRejectionForm(forms.Form):
+    rejection_reason = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 4}),
+        error_messages={"required": "Enter a reason for rejecting this order."},
+    )
+
+    def clean_rejection_reason(self):
+        reason = self.cleaned_data["rejection_reason"].strip()
+        if not reason:
+            raise forms.ValidationError("Enter a reason for rejecting this order.")
+        return reason
+
+
+class BuyerOrderCancellationForm(forms.Form):
+    cancellation_reason = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 4}),
+        error_messages={"required": "Enter a reason for cancelling this order."},
+    )
+
+    def clean_cancellation_reason(self):
+        reason = self.cleaned_data["cancellation_reason"].strip()
+        if not reason:
+            raise forms.ValidationError("Enter a reason for cancelling this order.")
+        return reason
