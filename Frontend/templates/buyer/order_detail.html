@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Order #{{ order.order_id }} | Bin2Buyer{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}">{% endblock %}
+
+{% block content %}
+<div class="dash-page">
+  <header class="dash-nav"><div class="dash-wrap dash-nav-inner">
+    <a class="dash-brand" href="{% url 'buyer-dashboard' %}"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span></a>
+    <nav class="dash-links" aria-label="Primary"><a href="{% url 'buyer-dashboard' %}">Dashboard</a><a href="{% url 'buyer-catalogue' %}">Catalogue</a><a href="{% url 'buyer-order-list' %}">Orders</a></nav>
+  </div></header>
+  <main class="dash-main"><div class="dash-wrap">
+    {% if messages %}<div class="dash-alerts">{% for message in messages %}<div class="dash-alert">{{ message }}</div>{% endfor %}</div>{% endif %}
+    <section class="dash-card">
+      <p class="dash-eyebrow">Order #{{ order.order_id }}</p><h1>{{ order.rate.material.material_name }} — Grade {{ order.rate.quality_grade }}</h1>
+      <dl class="dash-dl">
+        <div class="dash-dl-row"><dt>Status</dt><dd><span class="dash-status-pill">{{ order.get_order_status_display }}</span></dd></div>
+        <div class="dash-dl-row"><dt>Requested quantity</dt><dd>{{ order.requested_quantity }} kg</dd></div>
+        <div class="dash-dl-row"><dt>Approved quantity</dt><dd>{% if order.approved_quantity %}{{ order.approved_quantity }} kg{% else %}Not approved yet{% endif %}</dd></div>
+        <div class="dash-dl-row"><dt>Delivery address</dt><dd>{{ order.delivery_address }}</dd></div>
+        <div class="dash-dl-row"><dt>Requested by</dt><dd>{{ order.requested_by.name }}</dd></div>
+        <div class="dash-dl-row"><dt>Requested on</dt><dd>{{ order.order_date|date:"d M Y, H:i" }}</dd></div>
+        {% if order.instructions %}<div class="dash-dl-row"><dt>Instructions</dt><dd>{{ order.instructions }}</dd></div>{% endif %}
+      </dl>
+      <a class="buyer-secondary-btn" href="{% url 'buyer-order-list' %}">Back to orders</a>
+    </section>
+  </div></main>
+</div>
+{% endblock %}

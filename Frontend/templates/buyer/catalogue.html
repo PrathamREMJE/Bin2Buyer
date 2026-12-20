@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Available Inventory | Bin2Buyer{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}">{% endblock %}
+
+{% block content %}
+<div class="dash-page">
+  <header class="dash-nav">
+    <div class="dash-wrap dash-nav-inner">
+      <a class="dash-brand" href="{% url 'buyer-dashboard' %}"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span></a>
+      <nav class="dash-links" aria-label="Primary"><a href="{% url 'buyer-dashboard' %}">Dashboard</a><a href="{% url 'buyer-catalogue' %}" aria-current="page">Catalogue</a><a href="{% url 'buyer-order-list' %}">Orders</a></nav>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="dash-logout-btn" type="submit">Log out</button></form>
+    </div>
+  </header>
+  <main class="dash-main">
+    <div class="dash-wrap">
+      <section class="dash-hero"><div><p class="dash-eyebrow">Verified stock</p><h1>Available inventory</h1><p>Browse eligible warehouse-verified batches and create a purchase request.</p></div></section>
+      <form method="get" class="buyer-filter-bar">
+        <label>Search <input type="search" name="q" value="{{ search }}" placeholder="Material or grade"></label>
+        <label>Grade
+          <select name="grade">
+            <option value="">All grades</option>
+            {% for available_grade in grades %}<option value="{{ available_grade }}" {% if grade == available_grade %}selected{% endif %}>Grade {{ available_grade }}</option>{% endfor %}
+          </select>
+        </label>
+        <button class="buyer-primary-btn" type="submit">Apply</button>
+      </form>
+      {% if catalogue %}
+        <section class="buyer-card-grid">
+          {% for item in catalogue %}
+            <article class="buyer-stock-card">
+              <p class="dash-eyebrow">{{ item.rate.material.material_name }}</p>
+              <h2>Grade {{ item.rate.quality_grade }}</h2>
+              <dl class="dash-dl">
+                <div class="dash-dl-row"><dt>Available quantity</dt><dd>{{ item.available_quantity }} kg</dd></div>
+                <div class="dash-dl-row"><dt>Selling rate</dt><dd>₹{{ item.rate.selling_rate }} / kg</dd></div>
+              </dl>
+              <a class="buyer-primary-btn" href="{% url 'buyer-order-create' %}?rate={{ item.rate.rate_id }}">Request stock</a>
+            </article>
+          {% endfor %}
+        </section>
+      {% else %}
+        <section class="dash-card buyer-empty"><h2>No eligible stock is available</h2><p>Verified inventory will appear here when it becomes available.</p></section>
+      {% endif %}
+    </div>
+  </main>
+</div>
+{% endblock %}

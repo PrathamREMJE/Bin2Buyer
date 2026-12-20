@@ -14,6 +14,8 @@ urlpatterns = [
     path('', views.home, name='home'),
     path('', include("accounts.urls")),
     path('', include("waste_collection.urls")),
+    path('', include("organizations.urls")),
+    path('', include("orders.urls")),
     path('about-us/',views.about_us_view,name='about-us'),
     path('materials/',views.materials_view,name='materials'),
     path('how-it-works/',views.how_it_works_view,name='how-it-works'),

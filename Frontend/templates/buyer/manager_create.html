@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Add Buyer Manager | Bin2Buyer{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}">{% endblock %}
+
+{% block content %}
+<div class="dash-page">
+  <header class="dash-nav">
+    <div class="dash-wrap dash-nav-inner">
+      <a class="dash-brand" href="{% url 'buyer-dashboard' %}"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span></a>
+      <nav class="dash-links" aria-label="Primary">
+        <a href="{% url 'buyer-dashboard' %}">Dashboard</a>
+        <a href="{% url 'buyer-catalogue' %}">Catalogue</a>
+        <a href="{% url 'buyer-order-list' %}">Orders</a>
+      </nav>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="dash-logout-btn" type="submit">Log out</button></form>
+    </div>
+  </header>
+  <main class="dash-main">
+    <div class="dash-wrap">
+      {% if messages %}
+        <div class="dash-alerts">{% for message in messages %}<div class="dash-alert">{{ message }}</div>{% endfor %}</div>
+      {% endif %}
+      {% if form.non_field_errors %}<div class="dash-alert is-error">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+      <section class="dash-card">
+        <h1>Add Buyer Manager</h1>
+        <p class="dash-card-sub">New managers for {{ organization.company_name }} will be assigned automatically.</p>
+        <form method="post" class="buyer-form">
+          {% csrf_token %}
+          {% for field in form %}
+            <div class="buyer-field">
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+              {% for error in field.errors %}<p class="buyer-error">{{ error }}</p>{% endfor %}
+            </div>
+          {% endfor %}
+          <div class="buyer-actions">
+            <button class="buyer-primary-btn" type="submit">Create Manager</button>
+            <a class="buyer-secondary-btn" href="{% url 'buyer-dashboard' %}">Cancel</a>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+</div>
+{% endblock %}

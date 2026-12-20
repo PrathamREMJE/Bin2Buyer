@@ -1,0 +1,72 @@
+from django import forms
+from django.core.exceptions import ValidationError
+from django.db.models import Sum
+
+from .models import BuyerOrder
+from .services import eligible_catalogue, validate_requested_quantity
+
+
+class BuyerOrderForm(forms.ModelForm):
+    class Meta:
+        model = BuyerOrder
+        fields = ("rate", "requested_quantity", "delivery_address", "instructions")
+        widgets = {
+            "requested_quantity": forms.NumberInput(attrs={"step": "0.001", "min": "0.001"}),
+            "delivery_address": forms.TextInput(),
+            "instructions": forms.Textarea(attrs={"rows": 4}),
+        }
+        error_messages = {
+            "rate": {"required": "Choose a material and grade."},
+            "requested_quantity": {"required": "Enter the requested quantity."},
+            "delivery_address": {"required": "Enter the delivery address."},
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        catalogue = eligible_catalogue()
+        self.available_by_rate = {item["rate"].rate_id: item["available_quantity"] for item in catalogue}
+        self.fields["rate"].queryset = BuyerOrder._meta.get_field("rate").remote_field.model.objects.filter(
+            rate_id__in=self.available_by_rate
+        ).select_related("material").order_by("material__material_name", "quality_grade")
+        self.fields["instructions"].required = False
+
+    def clean_requested_quantity(self):
+        quantity = self.cleaned_data["requested_quantity"]
+        try:
+            return validate_requested_quantity(quantity)
+        except ValidationError as error:
+            raise forms.ValidationError(error.messages[0])
+
+    def clean_delivery_address(self):
+        address = self.cleaned_data["delivery_address"].strip()
+        if not address:
+            raise forms.ValidationError("Delivery address cannot be empty.")
+        return address
+
+    def clean_instructions(self):
+        return self.cleaned_data.get("instructions", "").strip()
+
+    def clean(self):
+        cleaned_data = super().clean()
+        rate = cleaned_data.get("rate")
+        quantity = cleaned_data.get("requested_quantity")
+        if rate and quantity:
+            available = self.available_by_rate.get(rate.rate_id)
+            if available is None:
+                self.add_error("rate", "This stock is no longer available.")
+            else:
+                pending_quantity = (
+                    BuyerOrder.objects
+                    .filter(rate_id=rate.rate_id, order_status="PENDING")
+                    .aggregate(total=Sum("requested_quantity"))["total"]
+                    or 0
+                )
+                remaining = available - pending_quantity
+                if remaining < 0:
+                    remaining = 0
+                if quantity > remaining:
+                    self.add_error(
+                        "requested_quantity",
+                        f"Requested quantity exceeds remaining orderable stock ({remaining} kg).",
+                    )
+        return cleaned_data
