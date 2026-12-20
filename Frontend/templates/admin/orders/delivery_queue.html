@@ -1,0 +1,5 @@
+{% extends "admin/base_site.html" %}
+{% block content %}<h1>Approved orders awaiting driver assignment</h1>
+{% if messages %}{% for message in messages %}<p class="messagelist">{{ message }}</p>{% endfor %}{% endif %}
+<table><thead><tr><th>Order</th><th>Buyer</th><th>Material</th><th>Quantity</th><th>Status</th><th></th></tr></thead><tbody>
+{% for order in orders %}<tr><td>#{{ order.pk }}</td><td>{{ order.organization.company_name }}</td><td>{{ order.rate.material.material_name }} · {{ order.rate.quality_grade }}</td><td>{{ order.approved_quantity }} kg</td><td>{{ order.get_order_status_display }}</td><td><a class="button" href="{% url 'admin-assign-driver' order.pk %}">Assign driver</a></td></tr>{% empty %}<tr><td colspan="6">No approved orders are awaiting assignment.</td></tr>{% endfor %}</tbody></table>{% endblock %}

@@ -1,6 +1,8 @@
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db.models import Sum
+from django.contrib.auth import get_user_model
+from waste_collection.forms import LimitedImageField, MAX_WASTE_PHOTO_SIZE
 
 from .models import BuyerOrder
 from .services import eligible_catalogue, validate_requested_quantity
@@ -110,4 +112,44 @@ class BuyerOrderCancellationForm(forms.Form):
         reason = self.cleaned_data["cancellation_reason"].strip()
         if not reason:
             raise forms.ValidationError("Enter a reason for cancelling this order.")
+        return reason
+
+
+class DriverAssignmentForm(forms.Form):
+    driver = forms.ModelChoiceField(queryset=get_user_model().objects.none())
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["driver"].queryset = get_user_model().objects.filter(role="DRIVER", status="ACTIVE").order_by("name")
+
+
+class DeliveryRejectionForm(forms.Form):
+    rejection_reason = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
+
+    def clean_rejection_reason(self):
+        reason = self.cleaned_data["rejection_reason"].strip()
+        if not reason:
+            raise forms.ValidationError("Enter a reason for rejecting this assignment.")
+        return reason
+
+
+class DeliverySubmissionForm(forms.Form):
+    delivered_quantity = forms.DecimalField(max_digits=12, decimal_places=3, min_value=0.001,
+                                             widget=forms.NumberInput(attrs={"step": "0.001", "min": "0.001"}))
+    delivery_photo = LimitedImageField(error_messages={"required": "Upload delivery evidence.", "invalid_image": "Upload a valid image file."})
+
+    def clean_delivery_photo(self):
+        photo = self.cleaned_data["delivery_photo"]
+        if photo.size > MAX_WASTE_PHOTO_SIZE:
+            raise forms.ValidationError("Image must be 5 MB or smaller.")
+        return photo
+
+
+class BuyerInspectionRejectionForm(forms.Form):
+    rejection_reason = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
+
+    def clean_rejection_reason(self):
+        reason = self.cleaned_data["rejection_reason"].strip()
+        if not reason:
+            raise forms.ValidationError("Enter a reason for rejecting this delivery.")
         return reason

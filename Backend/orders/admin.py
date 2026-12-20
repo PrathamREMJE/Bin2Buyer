@@ -96,6 +96,13 @@ class BuyerOrderAdmin(admin.ModelAdmin):
     def changelist_view(self, request, extra_context=None):
         extra_context = extra_context or {}
         extra_context["can_review_orders"] = self._can_review_buyer_order(request)
+        extra_context["can_assign_delivery"] = (
+            request.user.is_authenticated
+            and request.user.role == "ADMIN"
+            and request.user.status == "ACTIVE"
+            and request.user.is_staff
+            and request.user.has_perm("orders.assign_buyer_order_driver")
+        )
         return super().changelist_view(request, extra_context=extra_context)
 
     def pending_order_queue(self, request):

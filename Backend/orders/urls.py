@@ -8,4 +8,10 @@ urlpatterns = [
     path("buyer/orders/", views.buyer_order_list, name="buyer-order-list"),
     path("buyer/orders/create/", views.buyer_order_create, name="buyer-order-create"),
     path("buyer/orders/<int:order_id>/", views.buyer_order_detail, name="buyer-order-detail"),
+    path("admin/buyer-deliveries/", views.admin_delivery_queue, name="admin-delivery-queue"),
+    path("admin/buyer-deliveries/<int:order_id>/assign/", views.admin_assign_driver, name="admin-assign-driver"),
+    path("driver/deliveries/", views.driver_delivery_list, name="driver-delivery-list"),
+    path("driver/deliveries/<int:order_id>/", views.driver_delivery_detail, name="driver-delivery-detail"),
+    path("buyer/deliveries/", views.buyer_delivery_list, name="buyer-delivery-list"),
+    path("buyer/deliveries/<int:order_id>/", views.buyer_delivery_detail, name="buyer-delivery-detail"),
 ]

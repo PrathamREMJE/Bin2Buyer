@@ -132,6 +132,7 @@ class BuyerOrder(models.Model):
     class Meta:
         permissions = [
             ('review_buyer_order', 'Can review buyer orders'),
+            ('assign_buyer_order_driver', 'Can assign drivers to buyer orders'),
         ]
 
     def __str__(self):
@@ -297,6 +298,26 @@ class Delivery(models.Model):
         null=True,
         blank=True
     )
+
+    inspected_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='inspected_deliveries',
+    )
+
+    inspected_at = models.DateTimeField(null=True, blank=True)
+
+
+class DeliveryEvent(models.Model):
+    """Append-only audit trail for assignment and inspection decisions."""
+
+    delivery = models.ForeignKey(Delivery, on_delete=models.PROTECT, related_name='events')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    event_type = models.CharField(max_length=40)
+    reason = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
         return f"Delivery #{self.delivery_id}"

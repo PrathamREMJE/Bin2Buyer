@@ -1,0 +1,4 @@
+{% extends "admin/base_site.html" %}
+{% block content %}<h1>Assign driver to order #{{ order.pk }}</h1><p>{{ order.organization.company_name }} · {{ order.rate.material.material_name }} · {{ order.approved_quantity }} kg</p>
+{% if messages %}{% for message in messages %}<p>{{ message }}</p>{% endfor %}{% endif %}
+<form method="post">{% csrf_token %}{{ form.as_p }}<button class="button" type="submit">Assign driver</button></form>{% endblock %}

@@ -19,7 +19,7 @@ from materials.models import Material, MaterialRate
 from organizations.models import BuyerOrganization
 from waste_collection.models import Collection, PickupRequest
 
-from .models import BuyerOrder, BuyerOrderInventoryAllocation
+from .models import BuyerOrder, BuyerOrderInventoryAllocation, Delivery, DeliveryEvent
 from .services import (
     ORDER_APPROVED,
     ORDER_CANCELLED,
@@ -35,6 +35,14 @@ from .services import (
     create_pending_order,
     reject_buyer_order,
     validate_requested_quantity,
+    assign_order_driver,
+    driver_assignment_decision,
+    submit_delivery,
+    inspect_delivery,
+    DELIVERY_OK,
+    DELIVERY_INVALID,
+    DELIVERY_STALE,
+    DELIVERY_UNAUTHORIZED,
 )
 
 
@@ -434,6 +442,10 @@ class BuyerOrderReviewWorkflowTests(TestCase):
             codename="review_buyer_order",
         )
         self.admin.user_permissions.add(permission)
+        self.admin.user_permissions.add(Permission.objects.get(
+            content_type__app_label="orders",
+            codename="assign_buyer_order_driver",
+        ))
 
         self.material = Material.objects.create(
             material_name="Review Paper",
@@ -457,6 +469,64 @@ class BuyerOrderReviewWorkflowTests(TestCase):
             instructions="Review instructions",
             order_status="PENDING",
         )
+
+    def prepare_delivery(self):
+        self.assertEqual(approve_buyer_order(self.order.pk, self.admin.pk, "30.000").outcome, ORDER_APPROVED)
+        self.assertEqual(assign_order_driver(self.order.pk, self.admin.pk, self.driver.pk).outcome, DELIVERY_OK)
+        return Delivery.objects.get(order=self.order)
+
+    def test_assignment_permissions_driver_validation_and_duplicate_protection(self):
+        self.assertEqual(assign_order_driver(self.order.pk, self.buyer_admin.pk, self.driver.pk).outcome, DELIVERY_UNAUTHORIZED)
+        approve_buyer_order(self.order.pk, self.admin.pk, "30.000")
+        inactive = User.objects.create_user(email="inactive-driver@example.com", name="Inactive", password="StrongPassword!123", phone="1", role="DRIVER", status="INACTIVE")
+        seller = User.objects.create_user(email="delivery-seller@example.com", name="Seller", password="StrongPassword!123", phone="2", role="SELLER")
+        self.assertEqual(assign_order_driver(self.order.pk, self.admin.pk, inactive.pk).outcome, DELIVERY_INVALID)
+        self.assertEqual(assign_order_driver(self.order.pk, self.admin.pk, seller.pk).outcome, DELIVERY_INVALID)
+        self.assertEqual(assign_order_driver(self.order.pk, self.admin.pk, self.driver.pk).outcome, DELIVERY_OK)
+        self.assertEqual(assign_order_driver(self.order.pk, self.admin.pk, self.driver.pk).outcome, DELIVERY_STALE)
+
+    def test_driver_rejection_can_be_reassigned_with_audit_history(self):
+        delivery = self.prepare_delivery()
+        other = User.objects.create_user(email="other-delivery-driver@example.com", name="Other", password="StrongPassword!123", phone="3", role="DRIVER")
+        self.assertEqual(driver_assignment_decision(self.order.pk, other.pk, accept=True).outcome, DELIVERY_UNAUTHORIZED)
+        self.assertEqual(driver_assignment_decision(self.order.pk, self.driver.pk, accept=False, reason=" Vehicle issue ").outcome, DELIVERY_OK)
+        self.assertEqual(delivery.events.get(event_type="DRIVER_REJECTED").reason, "Vehicle issue")
+        self.assertEqual(assign_order_driver(self.order.pk, self.admin.pk, other.pk).outcome, DELIVERY_OK)
+        self.assertEqual(delivery.events.count(), 3)
+
+    def test_delivery_submission_inspection_fulfills_without_rededucting_inventory(self):
+        delivery = self.prepare_delivery()
+        self.assertEqual(driver_assignment_decision(self.order.pk, self.driver.pk, accept=True).outcome, DELIVERY_OK)
+        self.assertEqual(submit_delivery(self.order.pk, self.driver.pk, "31.000", "delivery/evidence.png").outcome, DELIVERY_INVALID)
+        self.assertEqual(submit_delivery(self.order.pk, self.driver.pk, "30.000", None).outcome, DELIVERY_INVALID)
+        self.assertEqual(submit_delivery(self.order.pk, self.driver.pk, "29.500", "delivery/evidence.png").outcome, DELIVERY_OK)
+        self.assertEqual(inspect_delivery(self.order.pk, self.buyer_admin.pk, accept=True).outcome, DELIVERY_OK)
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        delivery.refresh_from_db()
+        self.assertEqual(self.order.order_status, "DELIVERED")
+        self.assertEqual(self.inventory.available_quantity, Decimal("70.000"))
+        self.assertEqual(BuyerOrderInventoryAllocation.objects.get(order=self.order).status, "FULFILLED")
+        self.assertEqual(delivery.inspected_by, self.buyer_admin)
+        self.assertEqual(inspect_delivery(self.order.pk, self.buyer_admin.pk, accept=True).outcome, DELIVERY_STALE)
+
+    def test_buyer_scope_and_rejection_do_not_restore_inventory(self):
+        delivery = self.prepare_delivery()
+        driver_assignment_decision(self.order.pk, self.driver.pk, accept=True)
+        submit_delivery(self.order.pk, self.driver.pk, "30.000", "delivery/evidence.png")
+        other_org = BuyerOrganization.objects.create(company_name="Other Inspection", company_email="other-inspection@example.com", company_phone="9876503999", company_address="Delhi", business_type="Recycler", status="ACTIVE")
+        other_buyer = User.objects.create_user(email="other-inspector@example.com", name="Other Buyer", password="StrongPassword!123", phone="9876503998", role="BUYER_ADMIN", organization=other_org)
+        self.assertEqual(inspect_delivery(self.order.pk, other_buyer.pk, accept=True).outcome, DELIVERY_UNAUTHORIZED)
+        self.assertEqual(inspect_delivery(self.order.pk, self.buyer_manager.pk, accept=False, reason="  ").outcome, DELIVERY_INVALID)
+        self.assertEqual(inspect_delivery(self.order.pk, self.buyer_manager.pk, accept=False, reason="Damaged packaging").outcome, DELIVERY_OK)
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        delivery.refresh_from_db()
+        self.assertEqual(self.order.order_status, "OUT_FOR_DELIVERY")
+        self.assertEqual(delivery.buyer_confirmation, "REJECTED")
+        self.assertEqual(delivery.rejection_reason, "Damaged packaging")
+        self.assertEqual(self.inventory.available_quantity, Decimal("70.000"))
+        self.assertEqual(BuyerOrderInventoryAllocation.objects.get(order=self.order).status, "ALLOCATED")
 
     def make_inventory(self, quantity, receipt):
         pickup = PickupRequest.objects.create(
@@ -995,6 +1065,10 @@ class PostgreSQLConcurrentPendingOrderTests(TransactionTestCase):
             is_staff=True,
         )
         self.admin.user_permissions.add(permission)
+        self.admin.user_permissions.add(Permission.objects.get(
+            content_type__app_label="orders",
+            codename="assign_buyer_order_driver",
+        ))
         self.material = Material.objects.create(material_name="Concurrent Paper")
         self.rate = MaterialRate.objects.create(
             material=self.material,
@@ -1033,6 +1107,55 @@ class PostgreSQLConcurrentPendingOrderTests(TransactionTestCase):
             rate=self.rate,
             available_quantity="10.000",
         )
+
+    def _inspect_concurrently(self, barrier, order_id):
+        close_old_connections()
+        try:
+            barrier.wait(timeout=10)
+            return inspect_delivery(order_id, self.manager.pk, accept=True)
+        finally:
+            close_old_connections()
+
+    def test_concurrent_buyer_inspection_acceptance_is_applied_once(self):
+        order = BuyerOrder.objects.create(
+            organization=self.organization,
+            requested_by=self.manager,
+            rate=self.rate,
+            requested_quantity="5.000",
+            approved_quantity="5.000",
+            selling_rate="14.00",
+            total_amount="70.00",
+            delivery_address="Concurrent delivery address",
+            order_status="OUT_FOR_DELIVERY",
+            assigned_driver=self.driver,
+        )
+        inventory = Inventory.objects.get(rate=self.rate)
+        allocation = BuyerOrderInventoryAllocation.objects.create(
+            order=order,
+            inventory=inventory,
+            allocated_quantity="5.000",
+            created_by=self.admin,
+        )
+        delivery = Delivery.objects.create(
+            order=order,
+            driver=self.driver,
+            delivered_quantity="5.000",
+            delivery_photo="delivery_photos/concurrent.png",
+            delivery_status="DELIVERED",
+            buyer_confirmation="PENDING",
+        )
+        barrier = Barrier(2)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(self._inspect_concurrently, barrier, order.pk)
+            second = executor.submit(self._inspect_concurrently, barrier, order.pk)
+            results = [first.result(timeout=30), second.result(timeout=30)]
+        self.assertEqual(sum(result.outcome == DELIVERY_OK for result in results), 1)
+        self.assertEqual(sum(result.outcome == DELIVERY_STALE for result in results), 1)
+        order.refresh_from_db()
+        allocation.refresh_from_db()
+        self.assertEqual(order.order_status, "DELIVERED")
+        self.assertEqual(allocation.status, "FULFILLED")
+        self.assertEqual(DeliveryEvent.objects.filter(delivery=delivery, event_type="BUYER_ACCEPTED").count(), 1)
 
     def submit_order(self, barrier, user, organization, quantity):
         close_old_connections()

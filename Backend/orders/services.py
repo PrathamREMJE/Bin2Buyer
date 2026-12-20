@@ -16,7 +16,7 @@ from django.utils import timezone
 from inventory.models import Inventory
 from materials.models import MaterialRate
 
-from .models import BuyerOrder, BuyerOrderInventoryAllocation
+from .models import BuyerOrder, BuyerOrderInventoryAllocation, Delivery, DeliveryEvent
 
 
 ORDER_APPROVED = "ORDER_APPROVED"
@@ -29,12 +29,172 @@ ORDER_INVALID = "ORDER_INVALID"
 ORDER_INELIGIBLE = "ORDER_INELIGIBLE"
 ORDER_INSUFFICIENT_STOCK = "ORDER_INSUFFICIENT_STOCK"
 ORDER_TOTAL_TOO_LARGE = "ORDER_TOTAL_TOO_LARGE"
+DELIVERY_OK = "DELIVERY_OK"
+DELIVERY_INVALID = "DELIVERY_INVALID"
+DELIVERY_STALE = "DELIVERY_STALE"
+DELIVERY_UNAUTHORIZED = "DELIVERY_UNAUTHORIZED"
+DELIVERY_NOT_FOUND = "DELIVERY_NOT_FOUND"
 
 
 @dataclass(frozen=True)
 class BuyerOrderDecisionResult:
     outcome: str
     order_id: int | None = None
+
+
+def _delivery_result(outcome, order=None):
+    return BuyerOrderDecisionResult(outcome, order.pk if order else None)
+
+
+def _active_driver(user_id):
+    User = get_user_model()
+    return User.objects.filter(pk=user_id, role="DRIVER", status="ACTIVE").first()
+
+
+def _authorized_delivery_admin(admin_id):
+    User = get_user_model()
+    return User.objects.filter(
+        pk=admin_id,
+        role="ADMIN",
+        status="ACTIVE",
+        is_staff=True,
+        user_permissions__codename="assign_buyer_order_driver",
+        user_permissions__content_type__app_label="orders",
+    ).distinct().first()
+
+
+@transaction.atomic
+def assign_order_driver(order_id, admin_id, driver_id):
+    admin = _authorized_delivery_admin(admin_id)
+    if admin is None:
+        return _delivery_result(DELIVERY_UNAUTHORIZED)
+    try:
+        order = BuyerOrder.objects.select_for_update().get(pk=order_id)
+    except (BuyerOrder.DoesNotExist, ValueError, TypeError):
+        return _delivery_result(DELIVERY_NOT_FOUND)
+    driver = _active_driver(driver_id)
+    if driver is None:
+        return _delivery_result(DELIVERY_INVALID, order)
+    if order.order_status != "APPROVED":
+        return _delivery_result(DELIVERY_STALE, order)
+    allocations = list(BuyerOrderInventoryAllocation.objects.select_for_update()
+                       .filter(order=order).order_by("allocation_id"))
+    if (not allocations or any(a.status != "ALLOCATED" for a in allocations)
+            or sum((a.allocated_quantity for a in allocations), Decimal("0")) != order.approved_quantity):
+        return _delivery_result(DELIVERY_INVALID, order)
+    delivery = Delivery.objects.select_for_update().filter(order=order).first()
+    if delivery and delivery.delivery_status != "REJECTED":
+        return _delivery_result(DELIVERY_STALE, order)
+    if delivery:
+        delivery.driver = driver
+        delivery.delivery_status = "PENDING"
+        delivery.buyer_confirmation = "PENDING"
+        delivery.delivered_quantity = None
+        delivery.delivery_photo = None
+        delivery.delivery_date = None
+        delivery.save(update_fields=("driver", "delivery_status", "buyer_confirmation",
+                                     "delivered_quantity", "delivery_photo", "delivery_date"))
+    else:
+        delivery = Delivery.objects.create(order=order, driver=driver)
+    order.assigned_driver = driver
+    order.order_status = "ASSIGNED"
+    order.save(update_fields=("assigned_driver", "order_status"))
+    DeliveryEvent.objects.create(delivery=delivery, actor=admin, event_type="DRIVER_ASSIGNED")
+    return _delivery_result(DELIVERY_OK, order)
+
+
+@transaction.atomic
+def driver_assignment_decision(order_id, driver_id, *, accept, reason=""):
+    try:
+        order = BuyerOrder.objects.select_for_update().get(pk=order_id)
+    except (BuyerOrder.DoesNotExist, ValueError, TypeError):
+        return _delivery_result(DELIVERY_NOT_FOUND)
+    driver = _active_driver(driver_id)
+    if driver is None or order.assigned_driver_id != driver.pk:
+        return _delivery_result(DELIVERY_UNAUTHORIZED, order)
+    delivery = Delivery.objects.select_for_update().filter(order=order).first()
+    if order.order_status != "ASSIGNED" or not delivery or delivery.driver_id != driver.pk or delivery.delivery_status != "PENDING":
+        return _delivery_result(DELIVERY_STALE, order)
+    if accept:
+        order.order_status = "OUT_FOR_DELIVERY"
+        delivery.delivery_status = "OUT_FOR_DELIVERY"
+        event_type = "DRIVER_ACCEPTED"
+    else:
+        reason = reason.strip() if isinstance(reason, str) else ""
+        if not reason:
+            return _delivery_result(DELIVERY_INVALID, order)
+        order.order_status = "APPROVED"
+        order.assigned_driver = None
+        delivery.delivery_status = "REJECTED"
+        delivery.rejection_reason = reason
+        event_type = "DRIVER_REJECTED"
+    order.save(update_fields=("order_status", "assigned_driver"))
+    delivery.save(update_fields=("delivery_status", "rejection_reason"))
+    DeliveryEvent.objects.create(delivery=delivery, actor=driver, event_type=event_type, reason=reason if not accept else "")
+    return _delivery_result(DELIVERY_OK, order)
+
+
+@transaction.atomic
+def submit_delivery(order_id, driver_id, quantity, photo):
+    try:
+        order = BuyerOrder.objects.select_for_update().get(pk=order_id)
+    except (BuyerOrder.DoesNotExist, ValueError, TypeError):
+        return _delivery_result(DELIVERY_NOT_FOUND)
+    driver = _active_driver(driver_id)
+    delivery = Delivery.objects.select_for_update().filter(order=order).first()
+    if driver is None or order.assigned_driver_id != driver.pk or not delivery or delivery.driver_id != driver.pk:
+        return _delivery_result(DELIVERY_UNAUTHORIZED, order)
+    if order.order_status != "OUT_FOR_DELIVERY" or delivery.delivery_status != "OUT_FOR_DELIVERY":
+        return _delivery_result(DELIVERY_STALE, order)
+    try:
+        quantity = validate_requested_quantity(quantity)
+    except ValidationError:
+        return _delivery_result(DELIVERY_INVALID, order)
+    if quantity > order.approved_quantity or photo is None:
+        return _delivery_result(DELIVERY_INVALID, order)
+    delivery.delivered_quantity = quantity
+    delivery.delivery_photo = photo
+    delivery.delivery_status = "DELIVERED"
+    delivery.delivery_date = timezone.now()
+    delivery.save(update_fields=("delivered_quantity", "delivery_photo", "delivery_status", "delivery_date"))
+    DeliveryEvent.objects.create(delivery=delivery, actor=driver, event_type="DELIVERY_SUBMITTED")
+    return _delivery_result(DELIVERY_OK, order)
+
+
+@transaction.atomic
+def inspect_delivery(order_id, buyer_id, *, accept, reason=""):
+    User = get_user_model()
+    buyer = User.objects.filter(pk=buyer_id, status="ACTIVE", role__in=("BUYER_ADMIN", "BUYER_MANAGER")).select_related("organization").first()
+    try:
+        order = BuyerOrder.objects.select_for_update().get(pk=order_id)
+    except (BuyerOrder.DoesNotExist, ValueError, TypeError):
+        return _delivery_result(DELIVERY_NOT_FOUND)
+    if buyer is None or buyer.organization_id != order.organization_id:
+        return _delivery_result(DELIVERY_UNAUTHORIZED, order)
+    delivery = Delivery.objects.select_for_update().filter(order=order).first()
+    if order.order_status != "OUT_FOR_DELIVERY" or not delivery or delivery.delivery_status != "DELIVERED" or delivery.buyer_confirmation != "PENDING" or not delivery.delivered_quantity or not delivery.delivery_photo:
+        return _delivery_result(DELIVERY_STALE, order)
+    now = timezone.now()
+    delivery.inspected_by = buyer
+    delivery.inspected_at = now
+    if accept:
+        order.order_status = "DELIVERED"
+        delivery.buyer_confirmation = "ACCEPTED"
+        event_type = "BUYER_ACCEPTED"
+    else:
+        reason = reason.strip() if isinstance(reason, str) else ""
+        if not reason:
+            return _delivery_result(DELIVERY_INVALID, order)
+        delivery.buyer_confirmation = "REJECTED"
+        delivery.delivery_status = "REJECTED"
+        delivery.rejection_reason = reason
+        event_type = "BUYER_REJECTED"
+    delivery.save(update_fields=("inspected_by", "inspected_at", "buyer_confirmation", "delivery_status", "rejection_reason"))
+    if accept:
+        order.save(update_fields=("order_status",))
+        BuyerOrderInventoryAllocation.objects.filter(order=order, status="ALLOCATED").update(status="FULFILLED", fulfilled_at=now)
+    DeliveryEvent.objects.create(delivery=delivery, actor=buyer, event_type=event_type, reason=reason if not accept else "")
+    return _delivery_result(DELIVERY_OK, order)
 
 
 def eligible_inventory_queryset():
