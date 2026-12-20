@@ -24,6 +24,8 @@
         {% if order.instructions %}<div class="dash-dl-row"><dt>Instructions</dt><dd>{{ order.instructions }}</dd></div>{% endif %}
       </dl>
       <a class="buyer-secondary-btn" href="{% url 'buyer-order-list' %}">Back to orders</a>
+      {% if order.order_status == 'DELIVERED' %}<a class="buyer-primary-btn" href="{% url 'buyer-order-payment' order.order_id %}">Payment details</a>{% endif %}
+      {% if payments %}<section class="dash-card"><h2>Payment history</h2>{% for payment in payments %}<p>Payment #{{ payment.payment_id }} · {{ payment.get_payment_status_display }} · &#8377;{{ payment.amount }} · {{ payment.get_payment_method_display }}{% if payment.payment_date %} · {{ payment.payment_date|date:"d M Y, H:i" }}{% endif %}</p>{% endfor %}</section>{% endif %}
     </section>
   </div></main>
 </div>

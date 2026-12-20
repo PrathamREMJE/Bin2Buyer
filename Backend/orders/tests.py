@@ -8,7 +8,9 @@ from copy import copy
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection
 from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
@@ -19,7 +21,7 @@ from materials.models import Material, MaterialRate
 from organizations.models import BuyerOrganization
 from waste_collection.models import Collection, PickupRequest
 
-from .models import BuyerOrder, BuyerOrderInventoryAllocation, Delivery, DeliveryEvent
+from .models import BuyerOrder, BuyerOrderInventoryAllocation, Delivery, DeliveryEvent, BuyerPayment
 from .services import (
     ORDER_APPROVED,
     ORDER_CANCELLED,
@@ -43,6 +45,15 @@ from .services import (
     DELIVERY_INVALID,
     DELIVERY_STALE,
     DELIVERY_UNAUTHORIZED,
+    submit_buyer_payment,
+    verify_buyer_payment,
+    BUYER_PAYMENT_RECORDED,
+    BUYER_PAYMENT_DUPLICATE,
+    BUYER_PAYMENT_INVALID,
+    BUYER_PAYMENT_STALE,
+    BUYER_PAYMENT_UNAUTHORIZED,
+    BUYER_PAYMENT_VERIFIED_PAID,
+    BUYER_PAYMENT_VERIFIED_FAILED,
 )
 
 
@@ -1009,6 +1020,214 @@ class BuyerOrderReviewWorkflowTests(TestCase):
                 self.assertEqual(result.outcome, ORDER_STALE)
                 self.inventory.refresh_from_db()
                 self.assertEqual(self.inventory.available_quantity, Decimal("70.000"))
+class BuyerPaymentWorkflowTests(TestCase):
+    def setUp(self):
+        self.organization = BuyerOrganization.objects.create(
+            company_name="Payment Buyer", company_email="payment-buyer@example.com",
+            company_phone="9876505001", company_address="Pune",
+            business_type="Recycler", status="ACTIVE",
+        )
+        self.other_organization = BuyerOrganization.objects.create(
+            company_name="Other Payment Buyer", company_email="other-payment@example.com",
+            company_phone="9876505002", company_address="Mumbai",
+            business_type="Recycler", status="ACTIVE",
+        )
+        self.buyer_admin = User.objects.create_user(
+            email="payment-admin@example.com", name="Buyer Admin", password="StrongPassword!123",
+            phone="9876505003", role="BUYER_ADMIN", organization=self.organization,
+        )
+        self.buyer_manager = User.objects.create_user(
+            email="payment-manager@example.com", name="Buyer Manager", password="StrongPassword!123",
+            phone="9876505004", role="BUYER_MANAGER", organization=self.organization,
+        )
+        self.other_buyer = User.objects.create_user(
+            email="other-payment-manager@example.com", name="Other Manager", password="StrongPassword!123",
+            phone="9876505005", role="BUYER_MANAGER", organization=self.other_organization,
+        )
+        self.seller = User.objects.create_user(
+            email="payment-seller@example.com", name="Seller", password="StrongPassword!123",
+            phone="9876505006", role="SELLER",
+        )
+        self.driver = User.objects.create_user(
+            email="payment-driver@example.com", name="Driver", password="StrongPassword!123",
+            phone="9876505007", role="DRIVER",
+        )
+        self.admin = User.objects.create_user(
+            email="payment-platform-admin@example.com", name="Platform Admin", password="StrongPassword!123",
+            phone="9876505008", role="ADMIN", is_staff=True,
+        )
+        permission = Permission.objects.get(content_type__app_label="orders", codename="verify_buyer_payment")
+        self.admin.user_permissions.add(permission)
+        self.unprivileged_admin = User.objects.create_user(
+            email="unprivileged-payment-admin@example.com", name="Unprivileged Admin", password="StrongPassword!123",
+            phone="9876505009", role="ADMIN", is_staff=True,
+        )
+        self.material = Material.objects.create(material_name="Payment Paper", status="ACTIVE")
+        self.rate = MaterialRate.objects.create(
+            material=self.material, quality_grade="A", quality_criteria="Clean",
+            purchase_rate="10.00", selling_rate="20.00", status="ACTIVE",
+        )
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight="20.000",
+            waste_photo="pickup_photos/payment.jpg", pickup_address="Warehouse",
+            preferred_date=date.today(), assigned_driver=self.driver, request_status="COMPLETED",
+        )
+        collection = Collection.objects.create(
+            request=pickup, driver=self.driver, rate=self.rate, actual_weight="20.000",
+            quality_grade="A", purchase_rate="10.00", total_amount="200.00",
+            seller_offer_status="ACCEPTED", warehouse_verification_status="VERIFIED",
+            collection_status="COMPLETED", collection_date=timezone.now(),
+            receipt_number="PAYMENT-WAREHOUSE",
+        )
+        self.inventory = Inventory.objects.create(collection=collection, rate=self.rate, available_quantity="20.000")
+        self.order = self.make_delivered_order()
+
+    def make_delivered_order(self, *, status="DELIVERED", buyer=None, suffix="one"):
+        order = BuyerOrder.objects.create(
+            organization=self.organization,
+            requested_by=buyer or self.buyer_admin,
+            rate=self.rate,
+            requested_quantity="5.000",
+            approved_quantity="5.000",
+            selling_rate="20.00",
+            total_amount="100.00",
+            delivery_address="Buyer warehouse",
+            order_status=status,
+            assigned_driver=self.driver,
+        )
+        allocation = BuyerOrderInventoryAllocation.objects.create(
+            order=order, inventory=self.inventory, allocated_quantity="5.000",
+            status="FULFILLED", fulfilled_at=timezone.now(), created_by=self.admin,
+        )
+        Delivery.objects.create(
+            order=order, driver=self.driver, delivered_quantity="5.000",
+            delivery_photo="delivery_photos/payment.png", delivery_status="DELIVERED",
+            buyer_confirmation="ACCEPTED", inspected_by=buyer or self.buyer_admin,
+            inspected_at=timezone.now(),
+        )
+        return order
+
+    def test_buyer_roles_submit_snapshot_amount_and_server_owned_fields(self):
+        client = Client()
+        client.force_login(self.buyer_admin)
+        response = client.post(reverse("buyer-order-payment", args=[self.order.pk]), {
+            "payment_method": "UPI", "transaction_reference": "  bank-ref-1  ",
+            "amount": "0.01", "organization": self.other_organization.pk,
+            "paid_by": self.other_buyer.pk, "payment_status": "PAID", "payment_date": "2000-01-01",
+            "verified_by": self.unprivileged_admin.pk,
+        })
+        self.assertRedirects(response, reverse("buyer-order-detail", args=[self.order.pk]))
+        payment = BuyerPayment.objects.get(order=self.order)
+        self.assertEqual(payment.amount, Decimal("100.00"))
+        self.assertEqual(payment.organization, self.organization)
+        self.assertEqual(payment.paid_by, self.buyer_admin)
+        self.assertEqual(payment.payment_status, "PENDING")
+        self.assertIsNone(payment.payment_date)
+        second_order = self.make_delivered_order(buyer=self.buyer_manager, suffix="two")
+        self.assertEqual(submit_buyer_payment(second_order.pk, self.buyer_manager.pk, "BANK").outcome, BUYER_PAYMENT_RECORDED)
+
+    def test_wrong_roles_cross_organization_and_non_delivered_orders_are_denied(self):
+        for user in (self.seller, self.driver, self.other_buyer, self.unprivileged_admin):
+            with self.subTest(role=user.role, user=user.email):
+                self.assertEqual(submit_buyer_payment(self.order.pk, user.pk, "BANK").outcome, BUYER_PAYMENT_UNAUTHORIZED)
+        pending = self.make_delivered_order(status="APPROVED", suffix="approved")
+        self.assertEqual(submit_buyer_payment(pending.pk, self.buyer_admin.pk, "BANK").outcome, BUYER_PAYMENT_STALE)
+        self.assertFalse(BuyerPayment.objects.exists())
+
+    def test_reference_proof_validation_and_duplicate_history(self):
+        self.assertEqual(submit_buyer_payment(self.order.pk, self.buyer_admin.pk, "UPI", " ").outcome, BUYER_PAYMENT_INVALID)
+        client = Client()
+        client.force_login(self.buyer_admin)
+        response = client.post(reverse("buyer-order-payment", args=[self.order.pk]), {
+            "payment_method": "BANK", "transaction_reference": "bank-ref",
+            "payment_proof": SimpleUploadedFile("proof.png", b"not an image", content_type="image/png"),
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(BuyerPayment.objects.exists())
+        first = submit_buyer_payment(self.order.pk, self.buyer_admin.pk, "BANK", "first-ref")
+        self.assertEqual(first.outcome, BUYER_PAYMENT_RECORDED)
+        self.assertEqual(submit_buyer_payment(self.order.pk, self.buyer_manager.pk, "BANK", "second-ref").outcome, BUYER_PAYMENT_DUPLICATE)
+        self.assertEqual(verify_buyer_payment(first.payment_id, self.admin.pk, "FAILED").outcome, BUYER_PAYMENT_VERIFIED_FAILED)
+        failed = BuyerPayment.objects.get(pk=first.payment_id)
+        self.assertEqual(failed.payment_status, "FAILED")
+        self.assertIsNone(failed.payment_date)
+        self.assertEqual(failed.verified_by, self.admin)
+        self.assertIsNotNone(failed.verified_at)
+        retry = submit_buyer_payment(self.order.pk, self.buyer_manager.pk, "BANK", "retry-ref")
+        self.assertEqual(retry.outcome, BUYER_PAYMENT_RECORDED)
+        self.assertEqual(verify_buyer_payment(retry.payment_id, self.admin.pk, "PAID").outcome, BUYER_PAYMENT_VERIFIED_PAID)
+        paid = BuyerPayment.objects.get(pk=retry.payment_id)
+        self.assertIsNotNone(paid.payment_date)
+        self.assertIsNotNone(paid.verified_at)
+        self.assertEqual(submit_buyer_payment(self.order.pk, self.buyer_admin.pk, "BANK").outcome, BUYER_PAYMENT_DUPLICATE)
+        self.assertEqual(BuyerPayment.objects.filter(order=self.order).count(), 2)
+
+    def test_admin_authorization_stale_verification_and_no_inventory_mutation(self):
+        created = submit_buyer_payment(self.order.pk, self.buyer_admin.pk, "BANK")
+        self.assertEqual(verify_buyer_payment(created.payment_id, self.unprivileged_admin.pk, "PAID").outcome, BUYER_PAYMENT_UNAUTHORIZED)
+        before_stock = self.inventory.available_quantity
+        before_allocation = BuyerOrderInventoryAllocation.objects.get(order=self.order).status
+        client = Client()
+        self.assertFalse(self.unprivileged_admin.has_perm("orders.verify_buyer_payment"))
+        client.force_login(self.unprivileged_admin)
+        client.cookies[settings.ADMIN_SESSION_COOKIE_NAME] = client.cookies[settings.SESSION_COOKIE_NAME].value
+        denied = client.get(reverse("admin-buyer-payment-queue"))
+        self.assertEqual(denied.status_code, 403)
+        client.force_login(self.admin)
+        client.cookies[settings.ADMIN_SESSION_COOKIE_NAME] = client.cookies[settings.SESSION_COOKIE_NAME].value
+        pending_response = client.get(reverse("admin-buyer-payment-queue"))
+        self.assertEqual(pending_response.status_code, 200, pending_response.get("Location", ""))
+        self.assertEqual(client.post(reverse("admin-verify-buyer-payment", args=[created.payment_id]), {"outcome": "PAID"}).status_code, 302)
+        payment = BuyerPayment.objects.get(pk=created.payment_id)
+        self.assertEqual(payment.payment_status, "PAID")
+        self.assertEqual(payment.verified_by, self.admin)
+        self.assertIsNotNone(payment.payment_date)
+        self.assertEqual(verify_buyer_payment(created.payment_id, self.admin.pk, "FAILED").outcome, BUYER_PAYMENT_STALE)
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.inventory.available_quantity, Decimal(str(before_stock)))
+        self.assertEqual(BuyerOrderInventoryAllocation.objects.get(order=self.order).status, before_allocation)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.order_status, "DELIVERED")
+
+
+class BuyerPaymentConcurrencyTests(TransactionTestCase):
+    reset_sequences = True
+
+    def setUp(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("Buyer payment submission row-lock concurrency requires PostgreSQL.")
+        self.organization = BuyerOrganization.objects.create(
+            company_name="Concurrent Payment Buyer", company_email="concurrent-payment@example.com",
+            company_phone="9876505101", company_address="Pune", business_type="Recycler", status="ACTIVE",
+        )
+        self.buyer = User.objects.create_user(
+            email="concurrent-payment-buyer@example.com", name="Buyer", password="StrongPassword!123",
+            phone="9876505102", role="BUYER_MANAGER", organization=self.organization,
+        )
+        material = Material.objects.create(material_name="Concurrent Payment Paper")
+        rate = MaterialRate.objects.create(material=material, quality_grade="A", quality_criteria="Clean", purchase_rate="10.00", selling_rate="20.00", status="ACTIVE")
+        self.order = BuyerOrder.objects.create(
+            organization=self.organization, requested_by=self.buyer, rate=rate,
+            requested_quantity="2.000", approved_quantity="2.000", selling_rate="20.00",
+            total_amount="40.00", delivery_address="Concurrent payment delivery", order_status="DELIVERED",
+        )
+
+    def test_two_connections_create_only_one_pending_payment(self):
+        barrier = Barrier(2)
+        def submit():
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                return submit_buyer_payment(self.order.pk, self.buyer.pk, "BANK", "same-order")
+            finally:
+                close_old_connections()
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = [future.result(timeout=30) for future in [executor.submit(submit), executor.submit(submit)]]
+        self.assertEqual(sum(result.outcome == BUYER_PAYMENT_RECORDED for result in results), 1)
+        self.assertEqual(sum(result.outcome == BUYER_PAYMENT_DUPLICATE for result in results), 1)
+        self.assertEqual(BuyerPayment.objects.filter(order=self.order, payment_status="PENDING").count(), 1)
+
+
 class PostgreSQLConcurrentPendingOrderTests(TransactionTestCase):
     reset_sequences = True
 

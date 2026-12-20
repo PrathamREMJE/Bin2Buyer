@@ -1,15 +1,18 @@
-from django.contrib import messages
+from django.contrib import admin, messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.http import Http404, HttpResponseForbidden
 from django.views.decorators.http import require_http_methods
 
 from accounts.permissions import buyer_object_404, buyer_required
 from .forms import (BuyerOrderForm, DriverAssignmentForm, DeliveryRejectionForm,
-                    DeliverySubmissionForm, BuyerInspectionRejectionForm)
-from .models import BuyerOrder, Delivery
+                    DeliverySubmissionForm, BuyerInspectionRejectionForm,
+                    BuyerPaymentSubmissionForm)
+from .models import BuyerOrder, Delivery, BuyerPayment
 from .services import (create_pending_order, eligible_catalogue, assign_order_driver,
                        driver_assignment_decision, submit_delivery, inspect_delivery,
-                       DELIVERY_OK)
+                       DELIVERY_OK, submit_buyer_payment, BUYER_PAYMENT_RECORDED,
+                       verify_buyer_payment, BUYER_PAYMENT_VERIFIED_PAID,
+                       BUYER_PAYMENT_VERIFIED_FAILED)
 
 
 def _admin_can_assign(user):
@@ -103,7 +106,77 @@ def buyer_order_detail(request, order_id):
         organization=request.buyer_organization,
         order_id=order_id,
     )
-    return render(request, "buyer/order_detail.html", {"order": order})
+    payments = order.payments.order_by("-payment_id")
+    return render(request, "buyer/order_detail.html", {"order": order, "payments": payments})
+
+
+@buyer_required
+@require_http_methods(["GET", "POST"])
+def buyer_order_payment(request, order_id):
+    order = buyer_object_404(
+        BuyerOrder.objects.select_related("organization"),
+        organization=request.buyer_organization,
+        order_id=order_id,
+    )
+    form = BuyerPaymentSubmissionForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and form.is_valid():
+        result = submit_buyer_payment(
+            order.pk,
+            request.user.pk,
+            form.cleaned_data["payment_method"],
+            form.cleaned_data["transaction_reference"],
+            form.cleaned_data["payment_proof"],
+        )
+        if result.outcome == BUYER_PAYMENT_RECORDED:
+            messages.success(request, "Payment details were submitted for verification.")
+            return redirect("buyer-order-detail", order_id=order.pk)
+        messages.error(request, "Payment could not be submitted. Check the order status and existing payment history.")
+    active_payment = order.payments.filter(payment_status__in=("PENDING", "PAID")).first()
+    return render(request, "buyer/payment_submit.html", {
+        "order": order,
+        "form": form,
+        "payments": order.payments.order_by("-payment_id"),
+        "active_payment": active_payment,
+    })
+
+
+def _authorized_payment_admin(user):
+    return (user.is_authenticated and user.is_staff and user.status == "ACTIVE"
+            and user.role == "ADMIN" and user.has_perm("orders.verify_buyer_payment"))
+
+
+def admin_buyer_payment_queue(request):
+    from django.contrib.auth.views import redirect_to_login
+    if not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path())
+    if not _authorized_payment_admin(request.user):
+        return HttpResponseForbidden("You are not authorized to verify buyer payments.")
+    if request.method != "GET":
+        return HttpResponseForbidden("Invalid request method.")
+    payments = BuyerPayment.objects.filter(payment_status="PENDING").select_related("order", "organization", "paid_by").order_by("payment_id")
+    context = {**admin.site.each_context(request), "payments": payments, "opts": BuyerPayment._meta}
+    return render(request, "admin/orders/buyerpayment/pending_queue.html", context)
+
+
+def admin_verify_buyer_payment(request, payment_id):
+    from django.contrib.auth.views import redirect_to_login
+    if not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path())
+    if not _authorized_payment_admin(request.user):
+        return HttpResponseForbidden("You are not authorized to verify buyer payments.")
+    payment = get_object_or_404(BuyerPayment.objects.select_related("order", "organization", "paid_by", "verified_by"), pk=payment_id)
+    if request.method == "POST":
+        outcome = request.POST.get("outcome")
+        result = verify_buyer_payment(payment.pk, request.user.pk, outcome)
+        if result.outcome in (BUYER_PAYMENT_VERIFIED_PAID, BUYER_PAYMENT_VERIFIED_FAILED):
+            messages.success(request, f"Payment #{payment.pk} marked {outcome.lower()}.")
+        else:
+            messages.warning(request, "This payment is already verified or the requested action is invalid.")
+        return redirect("admin-buyer-payment-queue")
+    if request.method != "GET":
+        return HttpResponseForbidden("Invalid request method.")
+    context = {**admin.site.each_context(request), "payment": payment, "opts": BuyerPayment._meta}
+    return render(request, "admin/orders/buyerpayment/verify.html", context)
 
 
 def admin_delivery_queue(request):

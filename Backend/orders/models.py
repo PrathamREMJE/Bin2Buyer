@@ -338,10 +338,10 @@ class BuyerPayment(models.Model):
 
     payment_id = models.AutoField(primary_key=True)
 
-    order = models.OneToOneField(
+    order = models.ForeignKey(
         BuyerOrder,
         on_delete=models.PROTECT,
-        related_name='payment'
+        related_name='payments'
     )
 
     organization = models.ForeignKey(
@@ -385,6 +385,37 @@ class BuyerPayment(models.Model):
     remarks = models.TextField(
         blank=True
     )
+
+    payment_proof = models.ImageField(
+        upload_to='buyer_payment_proofs/',
+        null=True,
+        blank=True,
+    )
+
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='verified_buyer_payments',
+    )
+
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        permissions = [
+            ('verify_buyer_payment', 'Can verify buyer payments'),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=('order',), condition=models.Q(payment_status='PENDING'),
+                name='uniq_pending_buyer_payment_per_order',
+            ),
+            models.UniqueConstraint(
+                fields=('order',), condition=models.Q(payment_status='PAID'),
+                name='uniq_paid_buyer_payment_per_order',
+            ),
+        ]
 
     def __str__(self):
         return f"Buyer Payment #{self.payment_id}"

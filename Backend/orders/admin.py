@@ -254,6 +254,8 @@ class BuyerPaymentAdmin(admin.ModelAdmin):
         'payment_method',
         'payment_status',
         'payment_date',
+        'verified_by',
+        'verified_at',
     )
 
     list_filter = (
@@ -267,6 +269,23 @@ class BuyerPaymentAdmin(admin.ModelAdmin):
         'organization__company_name',
         'paid_by__email',
     )
+
+    readonly_fields = tuple(field.name for field in BuyerPayment._meta.fields)
+
+    def has_view_permission(self, request, obj=None):
+        user = request.user
+        return (user.is_authenticated and user.role == "ADMIN" and user.status == "ACTIVE"
+                and user.is_staff and user.has_perm("orders.verify_buyer_payment"))
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
 
 
 @admin.register(BuyerOrderInventoryAllocation)

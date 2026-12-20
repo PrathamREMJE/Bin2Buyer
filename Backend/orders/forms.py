@@ -4,7 +4,7 @@ from django.db.models import Sum
 from django.contrib.auth import get_user_model
 from waste_collection.forms import LimitedImageField, MAX_WASTE_PHOTO_SIZE
 
-from .models import BuyerOrder
+from .models import BuyerOrder, BuyerPayment
 from .services import eligible_catalogue, validate_requested_quantity
 
 
@@ -153,3 +153,24 @@ class BuyerInspectionRejectionForm(forms.Form):
         if not reason:
             raise forms.ValidationError("Enter a reason for rejecting this delivery.")
         return reason
+
+
+class BuyerPaymentSubmissionForm(forms.Form):
+    payment_method = forms.ChoiceField(choices=BuyerPayment.METHOD_CHOICES)
+    transaction_reference = forms.CharField(max_length=100, required=False)
+    payment_proof = LimitedImageField(required=False, error_messages={"invalid_image": "Upload a valid payment proof image."})
+
+    def clean_transaction_reference(self):
+        return self.cleaned_data.get("transaction_reference", "").strip()
+
+    def clean_payment_proof(self):
+        proof = self.cleaned_data.get("payment_proof")
+        if proof and proof.size > MAX_WASTE_PHOTO_SIZE:
+            raise forms.ValidationError("Image must be 5 MB or smaller.")
+        return proof
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get("payment_method") == "UPI" and not cleaned_data.get("transaction_reference"):
+            self.add_error("transaction_reference", "Enter the UPI transaction reference.")
+        return cleaned_data

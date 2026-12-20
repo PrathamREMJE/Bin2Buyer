@@ -16,7 +16,7 @@ from django.utils import timezone
 from inventory.models import Inventory
 from materials.models import MaterialRate
 
-from .models import BuyerOrder, BuyerOrderInventoryAllocation, Delivery, DeliveryEvent
+from .models import BuyerOrder, BuyerOrderInventoryAllocation, Delivery, DeliveryEvent, BuyerPayment
 
 
 ORDER_APPROVED = "ORDER_APPROVED"
@@ -34,12 +34,112 @@ DELIVERY_INVALID = "DELIVERY_INVALID"
 DELIVERY_STALE = "DELIVERY_STALE"
 DELIVERY_UNAUTHORIZED = "DELIVERY_UNAUTHORIZED"
 DELIVERY_NOT_FOUND = "DELIVERY_NOT_FOUND"
+BUYER_PAYMENT_RECORDED = "BUYER_PAYMENT_RECORDED"
+BUYER_PAYMENT_DUPLICATE = "BUYER_PAYMENT_DUPLICATE"
+BUYER_PAYMENT_INVALID = "BUYER_PAYMENT_INVALID"
+BUYER_PAYMENT_STALE = "BUYER_PAYMENT_STALE"
+BUYER_PAYMENT_UNAUTHORIZED = "BUYER_PAYMENT_UNAUTHORIZED"
+BUYER_PAYMENT_NOT_FOUND = "BUYER_PAYMENT_NOT_FOUND"
+BUYER_PAYMENT_VERIFIED_PAID = "BUYER_PAYMENT_VERIFIED_PAID"
+BUYER_PAYMENT_VERIFIED_FAILED = "BUYER_PAYMENT_VERIFIED_FAILED"
 
 
 @dataclass(frozen=True)
 class BuyerOrderDecisionResult:
     outcome: str
     order_id: int | None = None
+
+
+@dataclass(frozen=True)
+class BuyerPaymentResult:
+    outcome: str
+    payment_id: int | None = None
+
+
+@dataclass(frozen=True)
+class BuyerPaymentVerificationResult:
+    outcome: str
+    payment_id: int | None = None
+
+
+@transaction.atomic
+def submit_buyer_payment(order_id, buyer_id, payment_method, transaction_reference="", payment_proof=None):
+    """Record one buyer payment attempt using the approved order total snapshot."""
+    User = get_user_model()
+    buyer = User.objects.filter(
+        pk=buyer_id,
+        status="ACTIVE",
+        role__in=("BUYER_ADMIN", "BUYER_MANAGER"),
+    ).first()
+    if buyer is None:
+        return BuyerPaymentResult(BUYER_PAYMENT_UNAUTHORIZED)
+    if payment_method not in dict(BuyerPayment.METHOD_CHOICES):
+        return BuyerPaymentResult(BUYER_PAYMENT_INVALID)
+    reference = transaction_reference.strip() if isinstance(transaction_reference, str) else ""
+    if payment_method == "UPI" and not reference:
+        return BuyerPaymentResult(BUYER_PAYMENT_INVALID)
+    try:
+        order = BuyerOrder.objects.select_for_update().get(pk=order_id)
+    except (BuyerOrder.DoesNotExist, ValueError, TypeError):
+        return BuyerPaymentResult(BUYER_PAYMENT_NOT_FOUND)
+    if buyer.organization_id != order.organization_id:
+        return BuyerPaymentResult(BUYER_PAYMENT_UNAUTHORIZED)
+    if order.order_status != "DELIVERED":
+        return BuyerPaymentResult(BUYER_PAYMENT_STALE)
+    amount = order.total_amount
+    if amount is None or not amount.is_finite() or amount <= 0:
+        return BuyerPaymentResult(BUYER_PAYMENT_INVALID)
+    existing = BuyerPayment.objects.filter(order=order, payment_status__in=("PENDING", "PAID")).first()
+    if existing:
+        return BuyerPaymentResult(BUYER_PAYMENT_DUPLICATE, existing.pk)
+    try:
+        with transaction.atomic():
+            payment = BuyerPayment.objects.create(
+                order=order,
+                organization=order.organization,
+                paid_by=buyer,
+                amount=amount,
+                payment_method=payment_method,
+                transaction_reference=reference,
+                payment_status="PENDING",
+                payment_proof=payment_proof,
+            )
+    except IntegrityError:
+        existing = BuyerPayment.objects.filter(order=order, payment_status__in=("PENDING", "PAID")).first()
+        return BuyerPaymentResult(BUYER_PAYMENT_DUPLICATE if existing else BUYER_PAYMENT_STALE,
+                                  existing.pk if existing else None)
+    return BuyerPaymentResult(BUYER_PAYMENT_RECORDED, payment.pk)
+
+
+@transaction.atomic
+def verify_buyer_payment(payment_id, admin_id, outcome):
+    if outcome not in ("PAID", "FAILED"):
+        return BuyerPaymentVerificationResult(BUYER_PAYMENT_INVALID)
+    User = get_user_model()
+    admin_user = User.objects.filter(
+        pk=admin_id,
+        role="ADMIN",
+        status="ACTIVE",
+        is_staff=True,
+    ).first()
+    if admin_user is None or not admin_user.has_perm("orders.verify_buyer_payment"):
+        return BuyerPaymentVerificationResult(BUYER_PAYMENT_UNAUTHORIZED)
+    try:
+        payment = BuyerPayment.objects.select_for_update().get(pk=payment_id)
+    except (BuyerPayment.DoesNotExist, ValueError, TypeError):
+        return BuyerPaymentVerificationResult(BUYER_PAYMENT_NOT_FOUND)
+    if payment.payment_status != "PENDING":
+        return BuyerPaymentVerificationResult(BUYER_PAYMENT_STALE, payment.pk)
+    now = timezone.now()
+    payment.payment_status = outcome
+    payment.payment_date = now if outcome == "PAID" else None
+    payment.verified_by = admin_user
+    payment.verified_at = now
+    payment.save(update_fields=("payment_status", "payment_date", "verified_by", "verified_at"))
+    return BuyerPaymentVerificationResult(
+        BUYER_PAYMENT_VERIFIED_PAID if outcome == "PAID" else BUYER_PAYMENT_VERIFIED_FAILED,
+        payment.pk,
+    )
 
 
 def _delivery_result(outcome, order=None):
