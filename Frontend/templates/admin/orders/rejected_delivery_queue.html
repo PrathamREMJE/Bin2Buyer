@@ -1,0 +1,20 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>Buyer-rejected deliveries awaiting resolution</h1>
+<table>
+  <thead><tr><th>Order</th><th>Buyer</th><th>Delivery</th><th>Driver</th><th>Rejection</th><th>Order / payment / allocation</th><th></th></tr></thead>
+  <tbody>
+  {% for delivery in deliveries %}
+    <tr>
+      <td>#{{ delivery.order_id }}</td>
+      <td>{{ delivery.order.organization.company_name }}</td>
+      <td>#{{ delivery.delivery_id }} · {{ delivery.delivered_quantity }} kg</td>
+      <td>{{ delivery.driver }}</td>
+      <td>{{ delivery.rejection_reason }}</td>
+      <td>{{ delivery.order.get_order_status_display }}<br>Payments: {% for payment in delivery.order.payments.all %}{{ payment.get_payment_status_display }}{% if not forloop.last %}, {% endif %}{% empty %}none{% endfor %}<br>Allocations: {% for allocation in delivery.order.inventory_allocations.all %}{{ allocation.get_status_display }} ({{ allocation.allocated_quantity }} kg){% if not forloop.last %}, {% endif %}{% empty %}none{% endfor %}</td>
+      <td><a class="button" href="{% url 'admin-resolve-buyer-rejected-delivery' delivery.order_id %}">Resolve</a></td>
+    </tr>
+  {% empty %}<tr><td colspan="7">No buyer-rejected deliveries await resolution.</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

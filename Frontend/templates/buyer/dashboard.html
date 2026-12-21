@@ -27,6 +27,7 @@
 
       <div class="dash-actions">
         <span class="dash-greeting">Hi, {{ request.user.name }}</span>
+        <a href="{{ notification_list_url }}">Notifications ({{ unread_notification_count }})</a>
         <form method="post" action="{% url 'logout' %}">
           {% csrf_token %}
           <button class="dash-logout-btn" type="submit">Log out</button>
@@ -138,10 +139,55 @@
         </section>
       </div>
 
+      {% if request.user.role == 'BUYER_ADMIN' %}
+      <section class="dash-card" style="margin-top: 20px;" aria-labelledby="buyer-managers-heading">
+        <div class="buyer-section-heading">
+          <div>
+            <h2 id="buyer-managers-heading">Buyer Managers</h2>
+            <p class="dash-card-sub">Active managers in {{ organization.company_name }}.</p>
+          </div>
+          <a class="buyer-primary-btn" href="{% url 'buyer-manager-create' %}">Add manager</a>
+        </div>
+        {% if managers %}
+          <div class="buyer-manager-list">
+            {% for manager in managers %}
+              <div class="buyer-manager-row">
+                <div><strong>{{ manager.name }}</strong><span>{{ manager.email }}</span></div>
+                <span class="dash-status-pill">{{ manager.get_status_display }}</span>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="dash-card-sub">No active Buyer Managers are registered for this organisation.</p>
+        {% endif %}
+      </section>
+      {% endif %}
+
       <section class="dash-card" style="margin-top: 20px;" aria-labelledby="buyer-resources-heading">
         <h2 id="buyer-resources-heading">Quick Links</h2>
-        <p class="dash-card-sub">Review material categories, sourcing workflow, or contact our team.</p>
+        <p class="dash-card-sub">Browse eligible stock, manage purchase requests, or contact our team.</p>
         <div class="dash-links-grid">
+          <a class="dash-action-link" href="{% url 'buyer-catalogue' %}">
+            <div>
+              <strong>Browse Available Inventory</strong>
+              <span>View verified stock with grades and eligible selling rates</span>
+            </div>
+            <span class="dash-action-arrow" aria-hidden="true">&rarr;</span>
+          </a>
+          <a class="dash-action-link" href="{% url 'buyer-order-list' %}">
+            <div>
+              <strong>Buyer Orders</strong>
+              <span>Review and create organisation purchase requests</span>
+            </div>
+            <span class="dash-action-arrow" aria-hidden="true">&rarr;</span>
+          </a>
+          <a class="dash-action-link" href="{% url 'buyer-delivery-list' %}">
+            <div>
+              <strong>Order Deliveries</strong>
+              <span>Review delivery evidence and inspect completed drop-offs</span>
+            </div>
+            <span class="dash-action-arrow" aria-hidden="true">&rarr;</span>
+          </a>
           <a class="dash-action-link" href="{% url 'materials' %}">
             <div>
               <strong>Explore Material Catalogue</strong>
