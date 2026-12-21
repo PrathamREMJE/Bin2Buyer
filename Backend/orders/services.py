@@ -12,11 +12,17 @@ from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.contrib.auth import get_user_model
 from django.utils import timezone
+from django.utils.timezone import localdate
 
 from inventory.models import Inventory
 from materials.models import MaterialRate
 
 from .models import BuyerOrder, BuyerOrderInventoryAllocation, Delivery, DeliveryEvent, BuyerPayment
+from interactions.services import (
+    notify_admins_after_commit,
+    notify_buyer_organization_after_commit,
+    notify_driver_after_commit,
+)
 
 
 ORDER_APPROVED = "ORDER_APPROVED"
@@ -42,6 +48,7 @@ BUYER_PAYMENT_UNAUTHORIZED = "BUYER_PAYMENT_UNAUTHORIZED"
 BUYER_PAYMENT_NOT_FOUND = "BUYER_PAYMENT_NOT_FOUND"
 BUYER_PAYMENT_VERIFIED_PAID = "BUYER_PAYMENT_VERIFIED_PAID"
 BUYER_PAYMENT_VERIFIED_FAILED = "BUYER_PAYMENT_VERIFIED_FAILED"
+DELIVERY_RETURNED_CANCELLED = "DELIVERY_RETURNED_CANCELLED"
 
 
 @dataclass(frozen=True)
@@ -108,6 +115,11 @@ def submit_buyer_payment(order_id, buyer_id, payment_method, transaction_referen
         existing = BuyerPayment.objects.filter(order=order, payment_status__in=("PENDING", "PAID")).first()
         return BuyerPaymentResult(BUYER_PAYMENT_DUPLICATE if existing else BUYER_PAYMENT_STALE,
                                   existing.pk if existing else None)
+    notify_admins_after_commit(
+        "orders.verify_buyer_payment",
+        f"Payment #{payment.pk} was submitted for order #{order.pk}.",
+        "PAYMENT",
+    )
     return BuyerPaymentResult(BUYER_PAYMENT_RECORDED, payment.pk)
 
 
@@ -136,6 +148,11 @@ def verify_buyer_payment(payment_id, admin_id, outcome):
     payment.verified_by = admin_user
     payment.verified_at = now
     payment.save(update_fields=("payment_status", "payment_date", "verified_by", "verified_at"))
+    notify_buyer_organization_after_commit(
+        payment.organization_id,
+        f"Payment #{payment.pk} for order #{payment.order_id} was marked {outcome.lower()}.",
+        "PAYMENT",
+    )
     return BuyerPaymentVerificationResult(
         BUYER_PAYMENT_VERIFIED_PAID if outcome == "PAID" else BUYER_PAYMENT_VERIFIED_FAILED,
         payment.pk,
@@ -153,14 +170,15 @@ def _active_driver(user_id):
 
 def _authorized_delivery_admin(admin_id):
     User = get_user_model()
-    return User.objects.filter(
+    admin_user = User.objects.filter(
         pk=admin_id,
         role="ADMIN",
         status="ACTIVE",
         is_staff=True,
-        user_permissions__codename="assign_buyer_order_driver",
-        user_permissions__content_type__app_label="orders",
-    ).distinct().first()
+    ).first()
+    if admin_user is None or not admin_user.has_perm("orders.assign_buyer_order_driver"):
+        return None
+    return admin_user
 
 
 @transaction.atomic
@@ -199,8 +217,123 @@ def assign_order_driver(order_id, admin_id, driver_id):
     order.assigned_driver = driver
     order.order_status = "ASSIGNED"
     order.save(update_fields=("assigned_driver", "order_status"))
-    DeliveryEvent.objects.create(delivery=delivery, actor=admin, event_type="DRIVER_ASSIGNED")
+    event = DeliveryEvent.objects.create(delivery=delivery, actor=admin, event_type="DRIVER_ASSIGNED")
+    notify_driver_after_commit(driver.pk, f"You were assigned to buyer order #{order.pk} (update {event.pk}).", "DELIVERY")
     return _delivery_result(DELIVERY_OK, order)
+
+
+@transaction.atomic
+def redispatch_buyer_rejected_delivery(order_id, admin_id, driver_id, admin_note):
+    admin_user = _authorized_delivery_admin(admin_id)
+    if admin_user is None:
+        return _delivery_result(DELIVERY_UNAUTHORIZED)
+    note = admin_note.strip() if isinstance(admin_note, str) else ""
+    if not note:
+        return _delivery_result(DELIVERY_INVALID)
+    try:
+        order = BuyerOrder.objects.select_for_update().get(pk=order_id)
+    except (BuyerOrder.DoesNotExist, ValueError, TypeError):
+        return _delivery_result(DELIVERY_NOT_FOUND)
+    try:
+        delivery = Delivery.objects.select_for_update().get(order=order)
+    except Delivery.DoesNotExist:
+        return _delivery_result(DELIVERY_STALE, order)
+    allocations = list(BuyerOrderInventoryAllocation.objects.select_for_update()
+                       .filter(order=order).order_by("allocation_id"))
+    driver = _active_driver(driver_id)
+    if driver is None:
+        return _delivery_result(DELIVERY_INVALID, order)
+    if (order.order_status != "OUT_FOR_DELIVERY" or delivery.delivery_status != "REJECTED"
+            or delivery.buyer_confirmation != "REJECTED"
+            or not delivery.events.filter(event_type="BUYER_REJECTED").exists()):
+        return _delivery_result(DELIVERY_STALE, order)
+    if (not allocations or any(a.status != "ALLOCATED" for a in allocations)
+            or sum((a.allocated_quantity for a in allocations), Decimal("0")) != order.approved_quantity
+            or BuyerPayment.objects.filter(order=order, payment_status__in=("PENDING", "PAID")).exists()):
+        return _delivery_result(DELIVERY_INVALID, order)
+
+    delivery.driver = driver
+    delivery.delivery_status = "PENDING"
+    delivery.buyer_confirmation = "PENDING"
+    delivery.rejection_reason = ""
+    delivery.inspected_by = None
+    delivery.inspected_at = None
+    delivery.delivered_quantity = None
+    delivery.delivery_photo = None
+    delivery.delivery_date = None
+    delivery.save(update_fields=("driver", "delivery_status", "buyer_confirmation", "rejection_reason",
+                                 "inspected_by", "inspected_at", "delivered_quantity", "delivery_photo", "delivery_date"))
+    order.assigned_driver = driver
+    order.order_status = "ASSIGNED"
+    order.save(update_fields=("assigned_driver", "order_status"))
+    DeliveryEvent.objects.create(delivery=delivery, actor=admin_user,
+                                 event_type="ADMIN_REDISPATCHED", reason=note)
+    return _delivery_result(DELIVERY_OK, order)
+
+
+@transaction.atomic
+def return_buyer_rejected_delivery(order_id, admin_id, return_reason, *, confirmed=False):
+    admin_user = _authorized_delivery_admin(admin_id)
+    if admin_user is None:
+        return _delivery_result(DELIVERY_UNAUTHORIZED)
+    reason = return_reason.strip() if isinstance(return_reason, str) else ""
+    if not reason or confirmed is not True:
+        return _delivery_result(DELIVERY_INVALID)
+    try:
+        order_snapshot = BuyerOrder.objects.only("pk", "rate_id").get(pk=order_id)
+    except (BuyerOrder.DoesNotExist, ValueError, TypeError):
+        return _delivery_result(DELIVERY_NOT_FOUND)
+
+    # Match approve_buyer_order() and cancel_buyer_order(): inventory rows by
+    # rate are locked first, in inventory_id order, before locking the order.
+    locked_inventories = list(
+        Inventory.objects.filter(rate_id=order_snapshot.rate_id)
+        .order_by("inventory_id")
+        .select_for_update()
+    )
+    inventory_by_id = {item.pk: item for item in locked_inventories}
+    try:
+        order = BuyerOrder.objects.select_for_update().get(pk=order_id)
+    except (BuyerOrder.DoesNotExist, ValueError, TypeError):
+        return _delivery_result(DELIVERY_NOT_FOUND)
+    if order.rate_id != order_snapshot.rate_id:
+        return _delivery_result(DELIVERY_STALE, order)
+    try:
+        delivery = Delivery.objects.select_for_update().get(order=order)
+    except Delivery.DoesNotExist:
+        return _delivery_result(DELIVERY_STALE, order)
+    allocations = list(BuyerOrderInventoryAllocation.objects.select_for_update()
+                       .filter(order=order).order_by("allocation_id"))
+    is_buyer_rejection = (delivery.delivery_status == "REJECTED"
+                          and delivery.buyer_confirmation == "REJECTED"
+                          and delivery.events.filter(event_type="BUYER_REJECTED").exists())
+    if order.order_status != "OUT_FOR_DELIVERY" or not is_buyer_rejection:
+        return _delivery_result(DELIVERY_STALE, order)
+    if BuyerPayment.objects.filter(order=order, payment_status__in=("PENDING", "PAID")).exists():
+        return _delivery_result(DELIVERY_INVALID, order)
+    if (order.approved_quantity is None or delivery.delivered_quantity != order.approved_quantity
+            or not allocations or any(a.status != "ALLOCATED" for a in allocations)
+            or sum((a.allocated_quantity for a in allocations), Decimal("0")) != order.approved_quantity
+            or not {a.inventory_id for a in allocations}.issubset(inventory_by_id)):
+        return _delivery_result(DELIVERY_INVALID, order)
+
+    now = timezone.now()
+    for allocation in allocations:
+        inventory = inventory_by_id[allocation.inventory_id]
+        inventory.available_quantity += allocation.allocated_quantity
+        inventory.save(update_fields=("available_quantity", "last_updated"))
+        allocation.status = "RELEASED"
+        allocation.released_at = now
+        allocation.release_reason = reason
+        allocation.save(update_fields=("status", "released_at", "release_reason"))
+    order.order_status = "CANCELLED"
+    order.cancelled_by = admin_user
+    order.cancelled_at = now
+    order.cancellation_reason = reason
+    order.save(update_fields=("order_status", "cancelled_by", "cancelled_at", "cancellation_reason"))
+    DeliveryEvent.objects.create(delivery=delivery, actor=admin_user,
+                                 event_type="BUYER_RETURNED_CANCELLED", reason=reason)
+    return _delivery_result(DELIVERY_RETURNED_CANCELLED, order)
 
 
 @transaction.atomic
@@ -230,7 +363,12 @@ def driver_assignment_decision(order_id, driver_id, *, accept, reason=""):
         event_type = "DRIVER_REJECTED"
     order.save(update_fields=("order_status", "assigned_driver"))
     delivery.save(update_fields=("delivery_status", "rejection_reason"))
-    DeliveryEvent.objects.create(delivery=delivery, actor=driver, event_type=event_type, reason=reason if not accept else "")
+    event = DeliveryEvent.objects.create(delivery=delivery, actor=driver, event_type=event_type, reason=reason if not accept else "")
+    notify_admins_after_commit(
+        ("orders.assign_buyer_order_driver", "orders.review_buyer_order"),
+        f"The driver {'accepted' if accept else 'rejected'} buyer order #{order.pk} (update {event.pk}).",
+        "DELIVERY",
+    )
     return _delivery_result(DELIVERY_OK, order)
 
 
@@ -257,7 +395,10 @@ def submit_delivery(order_id, driver_id, quantity, photo):
     delivery.delivery_status = "DELIVERED"
     delivery.delivery_date = timezone.now()
     delivery.save(update_fields=("delivered_quantity", "delivery_photo", "delivery_status", "delivery_date"))
-    DeliveryEvent.objects.create(delivery=delivery, actor=driver, event_type="DELIVERY_SUBMITTED")
+    event = DeliveryEvent.objects.create(delivery=delivery, actor=driver, event_type="DELIVERY_SUBMITTED")
+    notify_buyer_organization_after_commit(
+        order.organization_id, f"Delivery update {event.pk} for buyer order #{order.pk} is ready for inspection.", "DELIVERY"
+    )
     return _delivery_result(DELIVERY_OK, order)
 
 
@@ -279,6 +420,8 @@ def inspect_delivery(order_id, buyer_id, *, accept, reason=""):
     delivery.inspected_at = now
     if accept:
         order.order_status = "DELIVERED"
+        if not order.invoice_number:
+            order.invoice_number = f"INV-{localdate().year}-{order.pk:06d}"
         delivery.buyer_confirmation = "ACCEPTED"
         event_type = "BUYER_ACCEPTED"
     else:
@@ -291,9 +434,19 @@ def inspect_delivery(order_id, buyer_id, *, accept, reason=""):
         event_type = "BUYER_REJECTED"
     delivery.save(update_fields=("inspected_by", "inspected_at", "buyer_confirmation", "delivery_status", "rejection_reason"))
     if accept:
-        order.save(update_fields=("order_status",))
+        order.save(update_fields=("order_status", "invoice_number"))
         BuyerOrderInventoryAllocation.objects.filter(order=order, status="ALLOCATED").update(status="FULFILLED", fulfilled_at=now)
-    DeliveryEvent.objects.create(delivery=delivery, actor=buyer, event_type=event_type, reason=reason if not accept else "")
+    event = DeliveryEvent.objects.create(delivery=delivery, actor=buyer, event_type=event_type, reason=reason if not accept else "")
+    notify_driver_after_commit(
+        delivery.driver_id,
+        f"Buyer {'accepted' if accept else 'rejected'} delivery for order #{order.pk} (update {event.pk}).",
+        "DELIVERY",
+    )
+    notify_admins_after_commit(
+        ("orders.assign_buyer_order_driver", "orders.review_buyer_order"),
+        f"Buyer {'accepted' if accept else 'rejected'} delivery for order #{order.pk} (update {event.pk}).",
+        "DELIVERY",
+    )
     return _delivery_result(DELIVERY_OK, order)
 
 
@@ -419,6 +572,9 @@ def create_pending_order(*, user, organization, rate, requested_quantity, delive
             delivery_address=delivery_address,
                 instructions=(instructions or "").strip() if isinstance(instructions, str) else "",
             order_status="PENDING",
+        )
+        notify_admins_after_commit(
+            "orders.review_buyer_order", f"Buyer order #{order.pk} was submitted for review.", "ORDER"
         )
     return order, None
 
@@ -594,6 +750,9 @@ def approve_buyer_order(order_id, admin_id, approved_quantity):
             "reviewed_at",
             "rejection_reason",
         ))
+        notify_buyer_organization_after_commit(
+            locked_order.organization_id, f"Buyer order #{locked_order.pk} was approved.", "ORDER"
+        )
         return BuyerOrderDecisionResult(ORDER_APPROVED, locked_order.pk)
 
 
@@ -636,6 +795,9 @@ def reject_buyer_order(order_id, admin_id, rejection_reason):
             "reviewed_by",
             "reviewed_at",
         ))
+        notify_buyer_organization_after_commit(
+            locked_order.organization_id, f"Buyer order #{locked_order.pk} was rejected.", "ORDER"
+        )
         return BuyerOrderDecisionResult(ORDER_REJECTED, locked_order.pk)
 
 

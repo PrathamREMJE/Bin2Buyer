@@ -1,18 +1,22 @@
 from django.contrib import admin, messages
+from django.contrib.auth.views import redirect_to_login
 from django.shortcuts import get_object_or_404, redirect, render
 from django.http import Http404, HttpResponseForbidden
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from accounts.permissions import buyer_object_404, buyer_required
 from .forms import (BuyerOrderForm, DriverAssignmentForm, DeliveryRejectionForm,
                     DeliverySubmissionForm, BuyerInspectionRejectionForm,
-                    BuyerPaymentSubmissionForm)
+                    BuyerPaymentSubmissionForm, BuyerRejectedRedispatchForm,
+                    BuyerRejectedReturnForm)
 from .models import BuyerOrder, Delivery, BuyerPayment
 from .services import (create_pending_order, eligible_catalogue, assign_order_driver,
                        driver_assignment_decision, submit_delivery, inspect_delivery,
                        DELIVERY_OK, submit_buyer_payment, BUYER_PAYMENT_RECORDED,
                        verify_buyer_payment, BUYER_PAYMENT_VERIFIED_PAID,
-                       BUYER_PAYMENT_VERIFIED_FAILED)
+                       BUYER_PAYMENT_VERIFIED_FAILED, redispatch_buyer_rejected_delivery,
+                       return_buyer_rejected_delivery, DELIVERY_RETURNED_CANCELLED)
 
 
 def _admin_can_assign(user):
@@ -111,6 +115,29 @@ def buyer_order_detail(request, order_id):
 
 
 @buyer_required
+def buyer_order_invoice(request, order_id):
+    order = buyer_object_404(
+        BuyerOrder.objects.select_related(
+            "organization", "rate", "rate__material", "delivery", "delivery__inspected_by", "delivery__driver"
+        ).filter(
+            order_status="DELIVERED",
+            invoice_number__isnull=False,
+            delivery__delivery_status="DELIVERED",
+            delivery__buyer_confirmation="ACCEPTED",
+        ).exclude(invoice_number=""),
+        organization=request.buyer_organization,
+        order_id=order_id,
+    )
+    latest_payment = order.payments.order_by("-payment_id").first()
+    return render(request, "buyer/invoice.html", {
+        "order": order,
+        "delivery": order.delivery,
+        "payment": latest_payment,
+        "invoice_date": order.delivery.inspected_at or order.delivery.delivery_date or order.order_date,
+    })
+
+
+@buyer_required
 @require_http_methods(["GET", "POST"])
 def buyer_order_payment(request, order_id):
     order = buyer_object_404(
@@ -146,9 +173,8 @@ def _authorized_payment_admin(user):
 
 
 def admin_buyer_payment_queue(request):
-    from django.contrib.auth.views import redirect_to_login
     if not request.user.is_authenticated:
-        return redirect_to_login(request.get_full_path())
+        return redirect_to_login(request.get_full_path(), login_url=reverse("admin:login"))
     if not _authorized_payment_admin(request.user):
         return HttpResponseForbidden("You are not authorized to verify buyer payments.")
     if request.method != "GET":
@@ -159,9 +185,8 @@ def admin_buyer_payment_queue(request):
 
 
 def admin_verify_buyer_payment(request, payment_id):
-    from django.contrib.auth.views import redirect_to_login
     if not request.user.is_authenticated:
-        return redirect_to_login(request.get_full_path())
+        return redirect_to_login(request.get_full_path(), login_url=reverse("admin:login"))
     if not _authorized_payment_admin(request.user):
         return HttpResponseForbidden("You are not authorized to verify buyer payments.")
     payment = get_object_or_404(BuyerPayment.objects.select_related("order", "organization", "paid_by", "verified_by"), pk=payment_id)
@@ -181,16 +206,18 @@ def admin_verify_buyer_payment(request, payment_id):
 
 def admin_delivery_queue(request):
     if not request.user.is_authenticated:
-        from django.contrib.auth.views import redirect_to_login
-        return redirect_to_login(request.get_full_path())
+        return redirect_to_login(request.get_full_path(), login_url=reverse("admin:login"))
     if not _admin_can_assign(request.user):
         return HttpResponseForbidden("You are not authorized to assign delivery drivers.")
     orders = BuyerOrder.objects.filter(order_status="APPROVED").select_related("organization", "rate", "rate__material")
-    return render(request, "admin/orders/delivery_queue.html", {"orders": orders})
+    context = {**admin.site.each_context(request), "orders": orders, "opts": BuyerOrder._meta}
+    return render(request, "admin/orders/delivery_queue.html", context)
 
 
 def admin_assign_driver(request, order_id):
-    if not request.user.is_authenticated or not _admin_can_assign(request.user):
+    if not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path(), login_url=reverse("admin:login"))
+    if not _admin_can_assign(request.user):
         return HttpResponseForbidden("You are not authorized to assign delivery drivers.")
     order = get_object_or_404(BuyerOrder, pk=order_id)
     form = DriverAssignmentForm(request.POST or None)
@@ -200,7 +227,67 @@ def admin_assign_driver(request, order_id):
             messages.success(request, f"Driver assigned to order #{order.pk}.")
             return redirect("admin-delivery-queue")
         messages.error(request, "The order or selected driver is no longer eligible for assignment.")
-    return render(request, "admin/orders/assign_driver.html", {"order": order, "form": form})
+    context = {**admin.site.each_context(request), "order": order, "form": form, "opts": BuyerOrder._meta}
+    return render(request, "admin/orders/assign_driver.html", context)
+
+
+def admin_buyer_rejected_delivery_queue(request):
+    if not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path(), login_url=reverse("admin:login"))
+    if not _admin_can_assign(request.user):
+        return HttpResponseForbidden("You are not authorized to resolve rejected deliveries.")
+    if request.method != "GET":
+        return HttpResponseForbidden("Invalid request method.")
+    deliveries = (Delivery.objects.filter(delivery_status="REJECTED", buyer_confirmation="REJECTED",
+                                          events__event_type="BUYER_REJECTED")
+                  .select_related("order", "order__organization", "order__rate", "order__rate__material", "driver")
+                  .prefetch_related("order__payments", "order__inventory_allocations")
+                  .distinct().order_by("delivery_id"))
+    context = {**admin.site.each_context(request), "deliveries": deliveries, "opts": BuyerOrder._meta}
+    return render(request, "admin/orders/rejected_delivery_queue.html", context)
+
+
+def admin_resolve_buyer_rejected_delivery(request, order_id):
+    if not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path(), login_url=reverse("admin:login"))
+    if not _admin_can_assign(request.user):
+        return HttpResponseForbidden("You are not authorized to resolve rejected deliveries.")
+    delivery = get_object_or_404(Delivery.objects.select_related(
+        "order", "order__organization", "order__rate", "order__rate__material", "driver"
+    ).prefetch_related("order__payments", "order__inventory_allocations"), order_id=order_id,
+        delivery_status="REJECTED", buyer_confirmation="REJECTED", events__event_type="BUYER_REJECTED").distinct()
+    redispatch_form = BuyerRejectedRedispatchForm(request.POST or None, prefix="redispatch")
+    return_form = BuyerRejectedReturnForm(request.POST or None, prefix="return")
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "redispatch" and redispatch_form.is_valid():
+            result = redispatch_buyer_rejected_delivery(
+                delivery.order_id, request.user.pk, redispatch_form.cleaned_data["driver"].pk,
+                redispatch_form.cleaned_data["admin_note"])
+        elif action == "return" and return_form.is_valid():
+            result = return_buyer_rejected_delivery(
+                delivery.order_id, request.user.pk, return_form.cleaned_data["return_reason"],
+                confirmed=return_form.cleaned_data["confirm_return"])
+        else:
+            return render(request, "admin/orders/resolve_rejected_delivery.html", {
+                **admin.site.each_context(request), "delivery": delivery,
+                "redispatch_form": redispatch_form, "return_form": return_form,
+                "opts": BuyerOrder._meta,
+            })
+        if result.outcome == DELIVERY_OK:
+            messages.success(request, f"Order #{delivery.order_id} was assigned for redispatch.")
+        elif result.outcome == DELIVERY_RETURNED_CANCELLED:
+            messages.success(request, f"Order #{delivery.order_id} was cancelled after confirmed return.")
+        elif result.outcome == DELIVERY_UNAUTHORIZED:
+            return HttpResponseForbidden("You are not authorized to resolve rejected deliveries.")
+        else:
+            messages.error(request, "The resolution is invalid or this delivery is no longer eligible.")
+        return redirect("admin-buyer-rejected-delivery-queue")
+    if request.method != "GET":
+        return HttpResponseForbidden("Invalid request method.")
+    context = {**admin.site.each_context(request), "delivery": delivery,
+               "redispatch_form": redispatch_form, "return_form": return_form, "opts": BuyerOrder._meta}
+    return render(request, "admin/orders/resolve_rejected_delivery.html", context)
 
 
 def driver_delivery_list(request):
@@ -243,7 +330,11 @@ def buyer_delivery_list(request):
 
 @buyer_required
 def buyer_delivery_detail(request, order_id):
-    delivery = buyer_object_404(Delivery.objects.select_related("order", "order__rate", "order__rate__material", "driver", "inspected_by"), organization=request.buyer_organization, order_id=order_id)
+    delivery = get_object_or_404(
+        Delivery.objects.select_related("order", "order__rate", "order__rate__material", "driver", "inspected_by"),
+        order__organization=request.buyer_organization,
+        order_id=order_id,
+    )
     rejection_form = BuyerInspectionRejectionForm(request.POST or None)
     if request.method == "POST":
         action = request.POST.get("action")

@@ -27,6 +27,7 @@
 
       <div class="dash-actions">
         <span class="dash-greeting">Hi, {{ request.user.name }}</span>
+        <a href="{{ notification_list_url }}">Notifications ({{ unread_notification_count }})</a>
         <form method="post" action="{% url 'logout' %}">
           {% csrf_token %}
           <button class="dash-logout-btn" type="submit">Log out</button>

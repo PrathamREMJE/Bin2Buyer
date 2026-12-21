@@ -8,6 +8,7 @@ from .models import (
     BuyerOrder,
     BuyerOrderInventoryAllocation,
     Delivery,
+    DeliveryEvent,
     BuyerPayment
 )
 from .forms import (
@@ -229,6 +230,8 @@ class DeliveryAdmin(admin.ModelAdmin):
         'buyer_confirmation',
         'delivery_status',
         'delivery_date',
+        'inspected_by',
+        'inspected_at',
     )
 
     list_filter = (
@@ -237,9 +240,56 @@ class DeliveryAdmin(admin.ModelAdmin):
     )
 
     search_fields = (
+        'order__order_id',
         'order__invoice_number',
         'driver__email',
     )
+
+    readonly_fields = tuple(field.name for field in Delivery._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(DeliveryEvent)
+class DeliveryEventAdmin(admin.ModelAdmin):
+
+    list_display = (
+        'id',
+        'delivery',
+        'event_type',
+        'actor',
+        'reason',
+        'created_at',
+    )
+
+    list_filter = (
+        'event_type',
+        'created_at',
+    )
+
+    search_fields = (
+        'delivery__order__order_id',
+        'actor__email',
+        'reason',
+    )
+
+    readonly_fields = tuple(field.name for field in DeliveryEvent._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(BuyerPayment)

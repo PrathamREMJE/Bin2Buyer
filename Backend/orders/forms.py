@@ -123,6 +123,34 @@ class DriverAssignmentForm(forms.Form):
         self.fields["driver"].queryset = get_user_model().objects.filter(role="DRIVER", status="ACTIVE").order_by("name")
 
 
+class BuyerRejectedRedispatchForm(forms.Form):
+    driver = forms.ModelChoiceField(queryset=get_user_model().objects.none())
+    admin_note = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["driver"].queryset = get_user_model().objects.filter(
+            role="DRIVER", status="ACTIVE"
+        ).order_by("name")
+
+    def clean_admin_note(self):
+        note = self.cleaned_data["admin_note"].strip()
+        if not note:
+            raise forms.ValidationError("Enter an admin note for redispatch.")
+        return note
+
+
+class BuyerRejectedReturnForm(forms.Form):
+    return_reason = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
+    confirm_return = forms.BooleanField(required=True, label="I confirm the goods have physically returned")
+
+    def clean_return_reason(self):
+        reason = self.cleaned_data["return_reason"].strip()
+        if not reason:
+            raise forms.ValidationError("Enter a return and cancellation reason.")
+        return reason
+
+
 class DeliveryRejectionForm(forms.Form):
     rejection_reason = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
 

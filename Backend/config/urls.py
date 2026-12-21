@@ -11,6 +11,7 @@ urlpatterns = [
     # Let the delivery assignment endpoints under /admin/ resolve before the
     # Django admin catch-all while preserving the existing admin routes.
     path('', include("orders.urls")),
+    path('', include("interactions.urls")),
     path('admin/', admin.site.urls),
 
     # Public pages

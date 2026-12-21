@@ -1,0 +1,2 @@
+{% extends "admin/base.html" %}
+{% block nav-global %}<div style="float:right;padding:8px 16px"><a href="{% url 'admin-notification-list' %}">Notifications ({{ unread_notification_count }})</a></div>{% endblock %}

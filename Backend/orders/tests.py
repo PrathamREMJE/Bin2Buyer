@@ -6,13 +6,15 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from copy import copy
 
+from django.contrib import admin
 from django.contrib.auth import get_user_model
-from django.contrib.auth.models import Permission
+from django.contrib.auth.models import Group, Permission
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import close_old_connections, connection
-from django.test import Client, TestCase, TransactionTestCase
+from django.db import close_old_connections, connection, transaction
+from django.db.models import Sum
+from django.test import Client, RequestFactory, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -20,8 +22,12 @@ from inventory.models import Inventory
 from materials.models import Material, MaterialRate
 from organizations.models import BuyerOrganization
 from waste_collection.models import Collection, PickupRequest
+from interactions.models import Notification
+from interactions.services import notify_driver_after_commit
+from interactions.views import notification_list
 
 from .models import BuyerOrder, BuyerOrderInventoryAllocation, Delivery, DeliveryEvent, BuyerPayment
+from .views import admin_buyer_rejected_delivery_queue, buyer_order_invoice
 from .services import (
     ORDER_APPROVED,
     ORDER_CANCELLED,
@@ -54,6 +60,9 @@ from .services import (
     BUYER_PAYMENT_UNAUTHORIZED,
     BUYER_PAYMENT_VERIFIED_PAID,
     BUYER_PAYMENT_VERIFIED_FAILED,
+    redispatch_buyer_rejected_delivery,
+    return_buyer_rejected_delivery,
+    DELIVERY_RETURNED_CANCELLED,
 )
 
 
@@ -1189,6 +1198,375 @@ class BuyerPaymentWorkflowTests(TestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.order_status, "DELIVERED")
 
+    def test_unauthenticated_payment_admin_routes_redirect_to_separated_admin_login(self):
+        client = Client()
+        routes = (
+            (reverse("admin-buyer-payment-queue"), "/admin/buyer-payments/"),
+            (
+                reverse("admin-verify-buyer-payment", args=[self.order.pk]),
+                f"/admin/buyer-payments/{self.order.pk}/verify/",
+            ),
+        )
+        for route, expected_next in routes:
+            with self.subTest(route=route):
+                response = client.get(route)
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(response["Location"], f"/admin/login/?next={expected_next}")
+
+
+class Phase7EBatch1RegressionTests(TestCase):
+    def setUp(self):
+        self.organization = BuyerOrganization.objects.create(
+            company_name="Batch1 Buyer",
+            company_email="batch1@example.com",
+            company_phone="9876506001",
+            company_address="Pune",
+            business_type="Recycler",
+            status="ACTIVE",
+        )
+        self.other_organization = BuyerOrganization.objects.create(
+            company_name="Batch1 Other Buyer",
+            company_email="batch1-other@example.com",
+            company_phone="9876506002",
+            company_address="Mumbai",
+            business_type="Manufacturer",
+            status="ACTIVE",
+        )
+        self.buyer_manager = User.objects.create_user(
+            email="batch1-manager@example.com", name="Batch1 Manager",
+            password="StrongPassword!123", phone="9876506003",
+            role="BUYER_MANAGER", organization=self.organization,
+        )
+        self.other_buyer = User.objects.create_user(
+            email="batch1-other@example.com", name="Batch1 Other Manager",
+            password="StrongPassword!123", phone="9876506004",
+            role="BUYER_MANAGER", organization=self.other_organization,
+        )
+        self.seller = User.objects.create_user(
+            email="batch1-seller@example.com", name="Batch1 Seller",
+            password="StrongPassword!123", phone="9876506005",
+            role="SELLER",
+        )
+        self.driver = User.objects.create_user(
+            email="batch1-driver@example.com", name="Batch1 Driver",
+            password="StrongPassword!123", phone="9876506006",
+            role="DRIVER",
+        )
+        self.review_perm = Permission.objects.get(
+            content_type__app_label="orders", codename="review_buyer_order"
+        )
+        self.assign_perm = Permission.objects.get(
+            content_type__app_label="orders", codename="assign_buyer_order_driver"
+        )
+        self.direct_admin = User.objects.create_user(
+            email="batch1-direct-admin@example.com", name="Direct Admin",
+            password="StrongPassword!123", phone="9876506007",
+            role="ADMIN", is_staff=True,
+        )
+        self.direct_admin.user_permissions.add(self.review_perm, self.assign_perm)
+
+        self.superuser = User.objects.create_superuser(
+            email="batch1-super@example.com", name="Batch1 Superuser",
+            password="StrongPassword!123", phone="9876506008",
+        )
+        self.group_admin = User.objects.create_user(
+            email="batch1-group-admin@example.com", name="Group Admin",
+            password="StrongPassword!123", phone="9876506009",
+            role="ADMIN", is_staff=True,
+        )
+        group = Group.objects.create(name="Batch1 Delivery Assigners")
+        group.permissions.add(self.assign_perm)
+        self.group_admin.groups.add(group)
+
+        self.unprivileged_admin = User.objects.create_user(
+            email="batch1-unpriv-admin@example.com", name="Unprivileged Admin",
+            password="StrongPassword!123", phone="9876506010",
+            role="ADMIN", is_staff=True,
+        )
+
+        self.material = Material.objects.create(material_name="Batch1 Paper", status="ACTIVE")
+        self.rate = MaterialRate.objects.create(
+            material=self.material, quality_grade="A", quality_criteria="Clean",
+            purchase_rate="10.00", selling_rate="18.00", status="ACTIVE",
+        )
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight="50.000",
+            waste_photo="pickup_photos/batch1.jpg", pickup_address="Warehouse",
+            preferred_date=date.today(), assigned_driver=self.driver, request_status="COMPLETED",
+        )
+        collection = Collection.objects.create(
+            request=pickup, driver=self.driver, rate=self.rate, actual_weight="50.000",
+            quality_grade="A", purchase_rate="10.00", total_amount="500.00",
+            seller_offer_status="ACCEPTED", warehouse_verification_status="VERIFIED",
+            collection_status="COMPLETED", collection_date=timezone.now(),
+            receipt_number="BATCH1-RECEIPT",
+        )
+        Inventory.objects.create(collection=collection, rate=self.rate, available_quantity="50.000")
+
+    def _create_approved_order(self, qty="10.000"):
+        order = BuyerOrder.objects.create(
+            organization=self.organization, requested_by=self.buyer_manager,
+            rate=self.rate, requested_quantity=qty, delivery_address="Batch1 address",
+            order_status="PENDING",
+        )
+        self.assertEqual(approve_buyer_order(order.pk, self.direct_admin.pk, qty).outcome, ORDER_APPROVED)
+        order.refresh_from_db()
+        return order
+
+    def _admin_login(self, client, user):
+        client.force_login(user)
+        client.cookies[settings.ADMIN_SESSION_COOKIE_NAME] = client.cookies[settings.SESSION_COOKIE_NAME].value
+
+    def test_buyer_delivery_detail_org_isolation_and_role_guards(self):
+        order = self._create_approved_order()
+        self.assertEqual(assign_order_driver(order.pk, self.direct_admin.pk, self.driver.pk).outcome, DELIVERY_OK)
+        delivery = Delivery.objects.get(order=order)
+        url = reverse("buyer-delivery-detail", args=[order.pk])
+
+        client = Client()
+        client.force_login(self.buyer_manager)
+        own_response = client.get(url)
+        self.assertEqual(own_response.status_code, 200)
+        self.assertContains(own_response, f"Delivery for order #{order.pk}")
+        self.assertEqual(own_response.context["delivery"].pk, delivery.pk)
+
+        client.force_login(self.other_buyer)
+        self.assertEqual(client.get(url).status_code, 404)
+
+        for unauthorized in (self.seller, self.driver, self.unprivileged_admin):
+            client.force_login(unauthorized)
+            with self.subTest(role=unauthorized.role):
+                self.assertEqual(client.get(url).status_code, 403)
+
+    def test_driver_assignment_allows_superuser_and_group_admin_and_blocks_unauthorized(self):
+        for admin_user in (self.superuser, self.group_admin):
+            order = self._create_approved_order("5.000")
+            with self.subTest(admin=admin_user.email):
+                result = assign_order_driver(order.pk, admin_user.pk, self.driver.pk)
+                self.assertEqual(result.outcome, DELIVERY_OK)
+                order.refresh_from_db()
+                self.assertEqual(order.order_status, "ASSIGNED")
+                self.assertEqual(order.assigned_driver, self.driver)
+
+        unauthorized_order = self._create_approved_order("5.000")
+        self.assertEqual(
+            assign_order_driver(unauthorized_order.pk, self.unprivileged_admin.pk, self.driver.pk).outcome,
+            DELIVERY_UNAUTHORIZED,
+        )
+        inactive_super = User.objects.create_superuser(
+            email="batch1-inactive-super@example.com", name="Inactive Super",
+            password="StrongPassword!123", phone="9876506011", status="INACTIVE",
+        )
+        self.assertEqual(
+            assign_order_driver(unauthorized_order.pk, inactive_super.pk, self.driver.pk).outcome,
+            DELIVERY_UNAUTHORIZED,
+        )
+        client = Client()
+        self._admin_login(client, self.group_admin)
+        self.assertEqual(client.get(reverse("admin-delivery-queue")).status_code, 200)
+        self.assertEqual(client.get(reverse("admin-assign-driver", args=[unauthorized_order.pk])).status_code, 200)
+        post_response = client.post(
+            reverse("admin-assign-driver", args=[unauthorized_order.pk]),
+            {"driver": self.driver.pk},
+        )
+        self.assertRedirects(post_response, reverse("admin-delivery-queue"))
+
+    def test_delivery_and_delivery_event_admins_are_readonly(self):
+        order = self._create_approved_order()
+        assign_order_driver(order.pk, self.direct_admin.pk, self.driver.pk)
+        delivery = Delivery.objects.get(order=order)
+        event = DeliveryEvent.objects.get(delivery=delivery)
+
+        request = RequestFactory().get("/admin/")
+        request.user = self.superuser
+
+        delivery_admin = admin.site._registry[Delivery]
+        self.assertFalse(delivery_admin.has_add_permission(request))
+        self.assertFalse(delivery_admin.has_change_permission(request, delivery))
+        self.assertFalse(delivery_admin.has_delete_permission(request, delivery))
+        self.assertEqual(
+            set(delivery_admin.get_readonly_fields(request, delivery)),
+            {field.name for field in Delivery._meta.fields},
+        )
+
+        self.assertIn(DeliveryEvent, admin.site._registry)
+        event_admin = admin.site._registry[DeliveryEvent]
+        self.assertFalse(event_admin.has_add_permission(request))
+        self.assertFalse(event_admin.has_change_permission(request, event))
+        self.assertFalse(event_admin.has_delete_permission(request, event))
+        self.assertEqual(
+            set(event_admin.get_readonly_fields(request, event)),
+            {field.name for field in DeliveryEvent._meta.fields},
+        )
+
+    def test_admin_login_redirect_and_buyerorder_changelist_links(self):
+        order = self._create_approved_order()
+        client = Client()
+        admin_login_url = reverse("admin:login")
+
+        for url in (
+            reverse("admin-delivery-queue"),
+            reverse("admin-assign-driver", args=[order.pk]),
+        ):
+            with self.subTest(url=url):
+                response = client.get(url)
+                self.assertEqual(response.status_code, 302)
+                self.assertRedirects(
+                    response,
+                    f"{admin_login_url}?next={url}",
+                    fetch_redirect_response=False,
+                )
+
+        self._admin_login(client, self.unprivileged_admin)
+        self.assertEqual(client.get(reverse("admin-delivery-queue")).status_code, 403)
+        self.assertEqual(client.get(reverse("admin-assign-driver", args=[order.pk])).status_code, 403)
+
+        self._admin_login(client, self.superuser)
+        changelist = client.get(reverse("admin:orders_buyerorder_changelist"))
+        self.assertEqual(changelist.status_code, 200)
+        self.assertContains(changelist, reverse("admin:orders_buyerorder_pending_queue"))
+        self.assertContains(changelist, reverse("admin-delivery-queue"))
+
+        self._admin_login(client, self.group_admin)
+        group_changelist = client.get(reverse("admin:orders_buyerorder_changelist"))
+        # Group admin has assign_buyer_order_driver but not review_buyer_order or view_buyerorder.
+        if group_changelist.status_code == 200:
+            self.assertNotContains(group_changelist, reverse("admin:orders_buyerorder_pending_queue"))
+            self.assertContains(group_changelist, reverse("admin-delivery-queue"))
+
+        view_only_admin = User.objects.create_user(
+            email="batch1-view-only@example.com", name="View Only Admin",
+            password="StrongPassword!123", phone="9876506012",
+            role="ADMIN", is_staff=True,
+        )
+        view_only_admin.user_permissions.add(
+            Permission.objects.get(content_type__app_label="orders", codename="view_buyerorder")
+        )
+        self._admin_login(client, view_only_admin)
+        view_changelist = client.get(reverse("admin:orders_buyerorder_changelist"))
+        self.assertEqual(view_changelist.status_code, 200)
+        self.assertNotContains(view_changelist, reverse("admin:orders_buyerorder_pending_queue"))
+        self.assertNotContains(view_changelist, reverse("admin-delivery-queue"))
+
+    def _buyer_rejected_order(self, quantity="10.000", delivered=None):
+        order = self._create_approved_order(quantity)
+        self.assertEqual(assign_order_driver(order.pk, self.direct_admin.pk, self.driver.pk).outcome, DELIVERY_OK)
+        self.assertEqual(driver_assignment_decision(order.pk, self.driver.pk, accept=True).outcome, DELIVERY_OK)
+        delivery = Delivery.objects.get(order=order)
+        self.assertEqual(submit_delivery(order.pk, self.driver.pk, delivered or quantity, "delivery/evidence.png").outcome, DELIVERY_OK)
+        self.assertEqual(inspect_delivery(order.pk, self.buyer_manager.pk, accept=False, reason="Damaged goods").outcome, DELIVERY_OK)
+        return order, delivery, BuyerOrderInventoryAllocation.objects.get(order=order)
+
+    def test_rejected_queue_distinguishes_buyer_rejection_and_enforces_admin_access(self):
+        buyer_rejected, _, _ = self._buyer_rejected_order()
+        driver_rejected = self._create_approved_order("5.000")
+        assign_order_driver(driver_rejected.pk, self.direct_admin.pk, self.driver.pk)
+        driver_assignment_decision(driver_rejected.pk, self.driver.pk, accept=False, reason="Vehicle issue")
+
+        queue_url = reverse("admin-buyer-rejected-delivery-queue")
+        client = Client()
+        response = client.get(queue_url)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], f"{reverse('admin:login')}?next={queue_url}")
+        self._admin_login(client, self.group_admin)
+        response = client.get(queue_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f"#{buyer_rejected.pk}")
+        self.assertNotContains(response, f"#{driver_rejected.pk}")
+        for user in (self.unprivileged_admin, self.buyer_manager, self.driver, self.other_buyer):
+            self._admin_login(client, user)
+            with self.subTest(user=user.email):
+                response = client.get(queue_url)
+                self.assertEqual(response.status_code, 403, f"{user.email}: {response.get('Location')}")
+        inactive = User.objects.create_user(email="inactive-resolver@example.com", name="Inactive Admin",
+            password="StrongPassword!123", phone="9876506013", role="ADMIN", is_staff=True, status="INACTIVE")
+        request = RequestFactory().get(queue_url)
+        request.user = inactive
+        self.assertEqual(admin_buyer_rejected_delivery_queue(request).status_code, 403)
+
+    def test_rejected_delivery_redispatch_preserves_allocation_and_event_history(self):
+        order, delivery, allocation = self._buyer_rejected_order()
+        old_event = delivery.events.get(event_type="BUYER_REJECTED")
+        inventory = allocation.inventory
+        inventory.refresh_from_db()
+        before = inventory.available_quantity
+        inactive = User.objects.create_user(email="inactive-redispatch@example.com", name="Inactive Driver",
+            password="StrongPassword!123", phone="9876506014", role="DRIVER", status="INACTIVE")
+        self.assertEqual(redispatch_buyer_rejected_delivery(order.pk, self.direct_admin.pk, inactive.pk, "note").outcome, DELIVERY_INVALID)
+        self.assertEqual(redispatch_buyer_rejected_delivery(order.pk, self.direct_admin.pk, self.driver.pk, "  ").outcome, DELIVERY_INVALID)
+        self.assertEqual(redispatch_buyer_rejected_delivery(order.pk, self.unprivileged_admin.pk, self.driver.pk, "note").outcome, DELIVERY_UNAUTHORIZED)
+        result = redispatch_buyer_rejected_delivery(order.pk, self.group_admin.pk, self.driver.pk, "  Buyer agreed to another attempt  ")
+        self.assertEqual(result.outcome, DELIVERY_OK)
+        order.refresh_from_db()
+        delivery.refresh_from_db()
+        allocation.refresh_from_db()
+        inventory.refresh_from_db()
+        self.assertEqual(order.order_status, "ASSIGNED")
+        self.assertEqual(delivery.delivery_status, "PENDING")
+        self.assertEqual(delivery.buyer_confirmation, "PENDING")
+        self.assertEqual(delivery.rejection_reason, "")
+        self.assertIsNone(delivery.inspected_at)
+        self.assertEqual(allocation.status, "ALLOCATED")
+        self.assertEqual(inventory.available_quantity, before)
+        old_event.refresh_from_db()
+        self.assertEqual(old_event.reason, "Damaged goods")
+        self.assertEqual(delivery.events.get(event_type="ADMIN_REDISPATCHED").reason, "Buyer agreed to another attempt")
+        self.assertEqual(redispatch_buyer_rejected_delivery(order.pk, self.group_admin.pk, self.driver.pk, "Again").outcome, DELIVERY_STALE)
+
+    def test_physical_return_requires_safe_full_allocations_and_restores_stock_once(self):
+        order, delivery, allocation = self._buyer_rejected_order(delivered="9.000")
+        self.assertEqual(return_buyer_rejected_delivery(order.pk, self.group_admin.pk, "returned", confirmed=True).outcome, DELIVERY_INVALID)
+        delivery.delivered_quantity = order.approved_quantity
+        delivery.save(update_fields=("delivered_quantity",))
+        self.assertEqual(return_buyer_rejected_delivery(order.pk, self.group_admin.pk, "  ", confirmed=True).outcome, DELIVERY_INVALID)
+        self.assertEqual(return_buyer_rejected_delivery(order.pk, self.group_admin.pk, "returned", confirmed=False).outcome, DELIVERY_INVALID)
+        self.assertEqual(return_buyer_rejected_delivery(order.pk, self.unprivileged_admin.pk, "returned", confirmed=True).outcome, DELIVERY_UNAUTHORIZED)
+        inventory = allocation.inventory
+        inventory.refresh_from_db()
+        before = inventory.available_quantity
+        self.assertEqual(return_buyer_rejected_delivery(order.pk, self.group_admin.pk, "Goods physically returned", confirmed=True).outcome, DELIVERY_RETURNED_CANCELLED)
+        inventory.refresh_from_db()
+        allocation.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(inventory.available_quantity, before + allocation.allocated_quantity)
+        self.assertEqual(allocation.status, "RELEASED")
+        self.assertIsNotNone(allocation.released_at)
+        self.assertEqual(allocation.release_reason, "Goods physically returned")
+        self.assertEqual(order.order_status, "CANCELLED")
+        self.assertEqual(delivery.events.filter(event_type="BUYER_REJECTED").count(), 1)
+        self.assertEqual(delivery.events.filter(event_type="BUYER_RETURNED_CANCELLED").count(), 1)
+        self.assertEqual(return_buyer_rejected_delivery(order.pk, self.group_admin.pk, "Again", confirmed=True).outcome, DELIVERY_STALE)
+
+    def test_pending_paid_and_unsafe_allocations_block_physical_return(self):
+        order, _, allocation = self._buyer_rejected_order()
+        payment = BuyerPayment.objects.create(order=order, organization=self.organization, paid_by=self.buyer_manager,
+            amount=order.total_amount, payment_method="BANK", payment_status="PENDING")
+        self.assertEqual(return_buyer_rejected_delivery(order.pk, self.group_admin.pk, "return", confirmed=True).outcome, DELIVERY_INVALID)
+        payment.payment_status = "FAILED"
+        payment.save(update_fields=("payment_status",))
+        allocation.status = "FULFILLED"
+        allocation.save(update_fields=("status",))
+        self.assertEqual(return_buyer_rejected_delivery(order.pk, self.group_admin.pk, "return", confirmed=True).outcome, DELIVERY_INVALID)
+        allocation.status = "RELEASED"
+        allocation.save(update_fields=("status",))
+        self.assertEqual(return_buyer_rejected_delivery(order.pk, self.group_admin.pk, "return", confirmed=True).outcome, DELIVERY_INVALID)
+        allocation.status = "ALLOCATED"
+        allocation.save(update_fields=("status",))
+        payment.payment_status = "PAID"
+        payment.save(update_fields=("payment_status",))
+        self.assertEqual(return_buyer_rejected_delivery(order.pk, self.group_admin.pk, "return", confirmed=True).outcome, DELIVERY_INVALID)
+
+    def test_failed_payment_history_alone_does_not_block_physical_return(self):
+        order, _, allocation = self._buyer_rejected_order()
+        BuyerPayment.objects.create(order=order, organization=self.organization, paid_by=self.buyer_manager,
+            amount=order.total_amount, payment_method="BANK", payment_status="FAILED")
+        inventory = allocation.inventory
+        inventory.refresh_from_db()
+        before = inventory.available_quantity
+        self.assertEqual(return_buyer_rejected_delivery(order.pk, self.group_admin.pk, "Returned after failed payment", confirmed=True).outcome, DELIVERY_RETURNED_CANCELLED)
+        inventory.refresh_from_db()
+        self.assertEqual(inventory.available_quantity, before + allocation.allocated_quantity)
+
 
 class BuyerPaymentConcurrencyTests(TransactionTestCase):
     reset_sequences = True
@@ -1375,6 +1753,139 @@ class PostgreSQLConcurrentPendingOrderTests(TransactionTestCase):
         self.assertEqual(order.order_status, "DELIVERED")
         self.assertEqual(allocation.status, "FULFILLED")
         self.assertEqual(DeliveryEvent.objects.filter(delivery=delivery, event_type="BUYER_ACCEPTED").count(), 1)
+
+    def _return_concurrently(self, barrier, order_id):
+        close_old_connections()
+        try:
+            barrier.wait(timeout=10)
+            return return_buyer_rejected_delivery(
+                order_id, self.admin.pk, "Concurrent physical return", confirmed=True
+            )
+        finally:
+            close_old_connections()
+
+    def test_concurrent_physical_return_restores_stock_once(self):
+        order = BuyerOrder.objects.create(
+            organization=self.organization, requested_by=self.manager, rate=self.rate,
+            requested_quantity="5.000", approved_quantity="5.000", selling_rate="14.00",
+            total_amount="70.00", delivery_address="Concurrent return address",
+            order_status="OUT_FOR_DELIVERY", assigned_driver=self.driver,
+        )
+        inventory = Inventory.objects.get(rate=self.rate)
+        inventory.available_quantity = Decimal("5.000")
+        inventory.save(update_fields=("available_quantity", "last_updated"))
+        allocation = BuyerOrderInventoryAllocation.objects.create(
+            order=order, inventory=inventory, allocated_quantity="5.000", created_by=self.admin,
+        )
+        delivery = Delivery.objects.create(
+            order=order, driver=self.driver, delivered_quantity="5.000",
+            delivery_status="REJECTED", buyer_confirmation="REJECTED", rejection_reason="Rejected",
+        )
+        DeliveryEvent.objects.create(delivery=delivery, actor=self.manager,
+                                     event_type="BUYER_REJECTED", reason="Rejected")
+        barrier = Barrier(2)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            first = executor.submit(self._return_concurrently, barrier, order.pk)
+            second = executor.submit(self._return_concurrently, barrier, order.pk)
+            results = [first.result(timeout=30), second.result(timeout=30)]
+        self.assertEqual(sum(result.outcome == DELIVERY_RETURNED_CANCELLED for result in results), 1)
+        self.assertEqual(sum(result.outcome == DELIVERY_STALE for result in results), 1)
+        inventory.refresh_from_db()
+        allocation.refresh_from_db()
+        self.assertEqual(inventory.available_quantity, Decimal("10.000"))
+        self.assertEqual(allocation.status, "RELEASED")
+        self.assertEqual(DeliveryEvent.objects.filter(delivery=delivery, event_type="BUYER_RETURNED_CANCELLED").count(), 1)
+
+    def _approve_concurrently(self, barrier, order_id):
+        close_old_connections()
+        try:
+            barrier.wait(timeout=10)
+            return approve_buyer_order(order_id, self.admin.pk, "5.000")
+        finally:
+            close_old_connections()
+
+    def test_physical_return_overlapping_approval_preserves_stock_accounting(self):
+        inventory = Inventory.objects.get(rate=self.rate)
+        inventory.available_quantity = Decimal("5.000")
+        inventory.save(update_fields=("available_quantity", "last_updated"))
+        rejected_order = BuyerOrder.objects.create(
+            organization=self.organization, requested_by=self.manager, rate=self.rate,
+            requested_quantity="5.000", approved_quantity="5.000", selling_rate="14.00",
+            total_amount="70.00", delivery_address="Rejected return race",
+            order_status="OUT_FOR_DELIVERY", assigned_driver=self.driver,
+        )
+        rejected_allocation = BuyerOrderInventoryAllocation.objects.create(
+            order=rejected_order, inventory=inventory, allocated_quantity="5.000", created_by=self.admin,
+        )
+        delivery = Delivery.objects.create(
+            order=rejected_order, driver=self.driver, delivered_quantity="5.000",
+            delivery_status="REJECTED", buyer_confirmation="REJECTED",
+        )
+        DeliveryEvent.objects.create(delivery=delivery, actor=self.manager, event_type="BUYER_REJECTED")
+        pending_order = BuyerOrder.objects.create(
+            organization=self.other_organization, requested_by=self.other_manager, rate=self.rate,
+            requested_quantity="5.000", delivery_address="Concurrent approval", order_status="PENDING",
+        )
+        barrier = Barrier(2)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            returning = executor.submit(self._return_concurrently, barrier, rejected_order.pk)
+            approving = executor.submit(self._approve_concurrently, barrier, pending_order.pk)
+            return_result, approval_result = returning.result(timeout=30), approving.result(timeout=30)
+        self.assertEqual(return_result.outcome, DELIVERY_RETURNED_CANCELLED)
+        self.assertEqual(approval_result.outcome, ORDER_APPROVED)
+        inventory.refresh_from_db()
+        rejected_allocation.refresh_from_db()
+        self.assertEqual(inventory.available_quantity, Decimal("5.000"))
+        self.assertEqual(rejected_allocation.status, "RELEASED")
+        self.assertEqual(BuyerOrderInventoryAllocation.objects.filter(order=pending_order, status="ALLOCATED").aggregate(total=Sum("allocated_quantity"))["total"], Decimal("5.000"))
+
+    def _cancel_concurrently(self, barrier, order_id):
+        close_old_connections()
+        try:
+            barrier.wait(timeout=10)
+            return cancel_buyer_order(order_id, self.admin.pk, "Concurrent cancellation")
+        finally:
+            close_old_connections()
+
+    def test_physical_return_overlapping_cancellation_restores_each_allocation_once(self):
+        inventory = Inventory.objects.get(rate=self.rate)
+        inventory.available_quantity = Decimal("3.000")
+        inventory.save(update_fields=("available_quantity", "last_updated"))
+        rejected_order = BuyerOrder.objects.create(
+            organization=self.organization, requested_by=self.manager, rate=self.rate,
+            requested_quantity="5.000", approved_quantity="5.000", selling_rate="14.00",
+            total_amount="70.00", delivery_address="Rejected return cancel race",
+            order_status="OUT_FOR_DELIVERY", assigned_driver=self.driver,
+        )
+        rejected_allocation = BuyerOrderInventoryAllocation.objects.create(
+            order=rejected_order, inventory=inventory, allocated_quantity="5.000", created_by=self.admin,
+        )
+        delivery = Delivery.objects.create(
+            order=rejected_order, driver=self.driver, delivered_quantity="5.000",
+            delivery_status="REJECTED", buyer_confirmation="REJECTED",
+        )
+        DeliveryEvent.objects.create(delivery=delivery, actor=self.manager, event_type="BUYER_REJECTED")
+        approved_order = BuyerOrder.objects.create(
+            organization=self.other_organization, requested_by=self.other_manager, rate=self.rate,
+            requested_quantity="2.000", approved_quantity="2.000", selling_rate="14.00",
+            total_amount="28.00", delivery_address="Concurrent cancellation", order_status="APPROVED",
+        )
+        cancellable_allocation = BuyerOrderInventoryAllocation.objects.create(
+            order=approved_order, inventory=inventory, allocated_quantity="2.000", created_by=self.admin,
+        )
+        barrier = Barrier(2)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            returning = executor.submit(self._return_concurrently, barrier, rejected_order.pk)
+            cancelling = executor.submit(self._cancel_concurrently, barrier, approved_order.pk)
+            return_result, cancel_result = returning.result(timeout=30), cancelling.result(timeout=30)
+        self.assertEqual(return_result.outcome, DELIVERY_RETURNED_CANCELLED)
+        self.assertEqual(cancel_result.outcome, ORDER_CANCELLED)
+        inventory.refresh_from_db()
+        rejected_allocation.refresh_from_db()
+        cancellable_allocation.refresh_from_db()
+        self.assertEqual(inventory.available_quantity, Decimal("10.000"))
+        self.assertEqual(rejected_allocation.status, "RELEASED")
+        self.assertEqual(cancellable_allocation.status, "RELEASED")
 
     def submit_order(self, barrier, user, organization, quantity):
         close_old_connections()
@@ -1591,3 +2102,276 @@ class PostgreSQLConcurrentPendingOrderTests(TransactionTestCase):
             self.assertEqual(cancellation_result.outcome, ORDER_CANCELLED)
             self.assertEqual(target_order.order_status, "CANCELLED")
             self.assertEqual(inventory.available_quantity, Decimal("10.000"))
+
+
+class BuyerInvoiceAndNotificationTests(TestCase):
+    def setUp(self):
+        self.organization = BuyerOrganization.objects.create(
+            company_name="Invoice Buyer Co", company_email="invoice-buyer@example.com",
+            company_phone="9876507001", company_address="Buyer Street, Pune",
+            business_type="Recycler", registration_number="BUYER-REG-42", status="ACTIVE",
+        )
+        self.other_organization = BuyerOrganization.objects.create(
+            company_name="Other Invoice Buyer", company_email="other-invoice@example.com",
+            company_phone="9876507002", company_address="Other Street", business_type="Manufacturer", status="ACTIVE",
+        )
+        self.buyer = User.objects.create_user(
+            email="invoice-buyer-admin@example.com", name="Buyer Admin", password="StrongPassword!123",
+            phone="9876507003", role="BUYER_ADMIN", organization=self.organization,
+        )
+        self.buyer_manager = User.objects.create_user(
+            email="invoice-buyer-manager@example.com", name="Buyer Manager", password="StrongPassword!123",
+            phone="9876507004", role="BUYER_MANAGER", organization=self.organization,
+        )
+        self.other_buyer = User.objects.create_user(
+            email="other-invoice-manager@example.com", name="Other Buyer", password="StrongPassword!123",
+            phone="9876507005", role="BUYER_MANAGER", organization=self.other_organization,
+        )
+        self.seller = User.objects.create_user(
+            email="invoice-seller@example.com", name="Secret Seller Name", password="StrongPassword!123",
+            phone="9876507006", role="SELLER",
+        )
+        self.driver = User.objects.create_user(
+            email="invoice-driver@example.com", name="Delivery Driver", password="StrongPassword!123",
+            phone="9876507007", role="DRIVER",
+        )
+        self.admin = User.objects.create_user(
+            email="invoice-admin@example.com", name="Platform Admin", password="StrongPassword!123",
+            phone="9876507008", role="ADMIN", is_staff=True,
+        )
+        self.admin.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label="orders",
+            codename__in=("review_buyer_order", "assign_buyer_order_driver", "verify_buyer_payment"),
+        ))
+        self.material = Material.objects.create(material_name="Recycled Paper", status="ACTIVE")
+        self.rate = MaterialRate.objects.create(
+            material=self.material, quality_grade="A", quality_criteria="Clean and sorted",
+            purchase_rate="9.00", selling_rate="18.50", status="ACTIVE",
+        )
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight="50.000",
+            waste_photo="pickup_photos/invoice.jpg", pickup_address="Seller warehouse",
+            preferred_date=date.today(), assigned_driver=self.driver, request_status="COMPLETED",
+        )
+        collection = Collection.objects.create(
+            request=pickup, driver=self.driver, rate=self.rate, actual_weight="50.000",
+            quality_grade="A", purchase_rate="9.00", total_amount="450.00",
+            seller_offer_status="ACCEPTED", warehouse_verification_status="VERIFIED",
+            collection_status="COMPLETED", collection_date=timezone.now(), receipt_number="INVOICE-RECEIPT",
+        )
+        self.inventory = Inventory.objects.create(collection=collection, rate=self.rate, available_quantity="50.000")
+
+    def _flush(self, operation):
+        with self.captureOnCommitCallbacks(execute=True):
+            return operation()
+
+    def _new_order(self, *, organization=None, buyer=None, quantity="5.000"):
+        with self.captureOnCommitCallbacks(execute=True):
+            order, error = create_pending_order(
+                user=buyer or self.buyer,
+                organization=organization or self.organization,
+                rate=self.rate,
+                requested_quantity=quantity,
+                delivery_address="Buyer warehouse, Pune",
+            )
+        self.assertIsNone(error)
+        return order
+
+    def _approve_order(self, **kwargs):
+        order = self._new_order(**kwargs)
+        self.assertEqual(self._flush(lambda: approve_buyer_order(order.pk, self.admin.pk, order.requested_quantity)).outcome, ORDER_APPROVED)
+        order.refresh_from_db()
+        return order
+
+    def _submit_delivery(self, order):
+        self.assertEqual(self._flush(lambda: assign_order_driver(order.pk, self.admin.pk, self.driver.pk)).outcome, DELIVERY_OK)
+        self.assertEqual(self._flush(lambda: driver_assignment_decision(order.pk, self.driver.pk, accept=True)).outcome, DELIVERY_OK)
+        self.assertEqual(self._flush(lambda: submit_delivery(order.pk, self.driver.pk, order.approved_quantity, "delivery/invoice.png")).outcome, DELIVERY_OK)
+        return Delivery.objects.get(order=order)
+
+    def test_invoice_generated_only_on_acceptance_and_view_is_read_only(self):
+        order = self._approve_order()
+        delivery = self._submit_delivery(order)
+        order.refresh_from_db()
+        self.assertIsNone(order.invoice_number)
+        client = Client()
+        client.force_login(self.buyer)
+        invoice_url = reverse("buyer-order-invoice", args=[order.pk])
+        self.assertEqual(client.get(invoice_url).status_code, 404)
+        self.assertIsNone(order.invoice_number)
+
+        self.assertEqual(self._flush(lambda: inspect_delivery(order.pk, self.buyer.pk, accept=True)).outcome, DELIVERY_OK)
+        order.refresh_from_db()
+        delivery.refresh_from_db()
+        self.assertEqual(order.order_status, "DELIVERED")
+        self.assertTrue(order.invoice_number.startswith(f"INV-{timezone.localdate().year}-"))
+        invoice_number = order.invoice_number
+        self.inventory.refresh_from_db()
+        stock_before = self.inventory.available_quantity
+        allocation_before = BuyerOrderInventoryAllocation.objects.get(order=order).status
+        response = client.get(invoice_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, invoice_number)
+        self.assertContains(response, "Invoice Buyer Co")
+        self.assertContains(response, "Recycled Paper")
+        self.assertContains(response, "18.50")
+        self.assertContains(response, "92.50")
+        self.assertContains(response, "Accepted on:")
+        self.assertNotContains(response, "Secret Seller Name")
+        self.assertNotContains(response, "invoice-seller@example.com")
+        self.assertNotContains(response, "9.00")
+        self.assertEqual(client.get(invoice_url).status_code, 200)
+        order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(order.invoice_number, invoice_number)
+        self.assertEqual(self.inventory.available_quantity, stock_before)
+        self.assertEqual(BuyerOrderInventoryAllocation.objects.get(order=order).status, allocation_before)
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.buyer_confirmation, "ACCEPTED")
+        self.assertFalse(BuyerPayment.objects.filter(order=order).exists())
+
+    def test_invoice_access_rejects_other_org_unauthenticated_and_unauthorized_users(self):
+        order = self._approve_order()
+        delivery = self._submit_delivery(order)
+        self.assertEqual(self._flush(lambda: inspect_delivery(order.pk, self.buyer.pk, accept=True)).outcome, DELIVERY_OK)
+        url = reverse("buyer-order-invoice", args=[order.pk])
+        client = Client()
+        self.assertEqual(client.get(url).status_code, 302)
+        client.force_login(self.other_buyer)
+        self.assertEqual(client.get(url).status_code, 404)
+        client.force_login(self.driver)
+        self.assertEqual(client.get(url).status_code, 403)
+        inactive = User.objects.create_user(
+            email="inactive-invoice-buyer@example.com", name="Inactive Buyer", password="StrongPassword!123",
+            phone="9876507009", role="BUYER_MANAGER", organization=self.organization, status="INACTIVE",
+        )
+        request = RequestFactory().get(url)
+        request.user = inactive
+        self.assertEqual(buyer_order_invoice(request, order.pk).status_code, 403)
+
+    def test_invoice_tracks_payment_state_without_changing_invoice_identity(self):
+        order = self._approve_order()
+        self._submit_delivery(order)
+        self.assertEqual(self._flush(lambda: inspect_delivery(order.pk, self.buyer.pk, accept=True)).outcome, DELIVERY_OK)
+        order.refresh_from_db()
+        initial_invoice_number = order.invoice_number
+        submitted = self._flush(lambda: submit_buyer_payment(order.pk, self.buyer.pk, "UPI", "invoice-ref-1"))
+        self.assertEqual(submitted.outcome, BUYER_PAYMENT_RECORDED)
+        client = Client()
+        client.force_login(self.buyer_manager)
+        response = client.get(reverse("buyer-order-invoice", args=[order.pk]))
+        self.assertContains(response, "Pending")
+        self.assertContains(response, "invoice-ref-1")
+        self.assertEqual(self._flush(lambda: verify_buyer_payment(submitted.payment_id, self.admin.pk, "PAID")).outcome, BUYER_PAYMENT_VERIFIED_PAID)
+        response = client.get(reverse("buyer-order-invoice", args=[order.pk]))
+        self.assertContains(response, "Paid")
+        self.assertEqual(BuyerOrder.objects.get(pk=order.pk).invoice_number, initial_invoice_number)
+
+    def test_notifications_cover_buyer_order_delivery_and_payment_events(self):
+        order = self._new_order()
+        self.assertEqual(Notification.objects.filter(user=self.admin, message=f"Buyer order #{order.pk} was submitted for review.").count(), 1)
+        self.assertEqual(Notification.objects.filter(user=self.other_buyer).count(), 0)
+        self.assertEqual(self._flush(lambda: approve_buyer_order(order.pk, self.admin.pk, "5.000")).outcome, ORDER_APPROVED)
+        self.assertTrue(Notification.objects.filter(user=self.buyer, message=f"Buyer order #{order.pk} was approved.").exists())
+        self.assertTrue(Notification.objects.filter(user=self.buyer_manager, message=f"Buyer order #{order.pk} was approved.").exists())
+        self.assertEqual(self._flush(lambda: assign_order_driver(order.pk, self.admin.pk, self.driver.pk)).outcome, DELIVERY_OK)
+        self.assertTrue(Notification.objects.filter(user=self.driver, message__startswith=f"You were assigned to buyer order #{order.pk} ").exists())
+        self.assertEqual(self._flush(lambda: driver_assignment_decision(order.pk, self.driver.pk, accept=True)).outcome, DELIVERY_OK)
+        self.assertTrue(Notification.objects.filter(user=self.admin, message__startswith=f"The driver accepted buyer order #{order.pk} ").exists())
+        self.assertEqual(self._flush(lambda: submit_delivery(order.pk, self.driver.pk, "5.000", "delivery/notify.png")).outcome, DELIVERY_OK)
+        self.assertTrue(Notification.objects.filter(user=self.buyer, message__contains=f"for buyer order #{order.pk} is ready for inspection.").exists())
+        self.assertEqual(self._flush(lambda: inspect_delivery(order.pk, self.buyer.pk, accept=True)).outcome, DELIVERY_OK)
+        self.assertTrue(Notification.objects.filter(user=self.driver, message__startswith=f"Buyer accepted delivery for order #{order.pk} ").exists())
+        self.assertTrue(Notification.objects.filter(user=self.admin, message__startswith=f"Buyer accepted delivery for order #{order.pk} ").exists())
+        payment = self._flush(lambda: submit_buyer_payment(order.pk, self.buyer.pk, "BANK"))
+        self.assertEqual(payment.outcome, BUYER_PAYMENT_RECORDED)
+        self.assertTrue(Notification.objects.filter(user=self.admin, message=f"Payment #{payment.payment_id} was submitted for order #{order.pk}.").exists())
+        self.assertEqual(self._flush(lambda: verify_buyer_payment(payment.payment_id, self.admin.pk, "FAILED")).outcome, BUYER_PAYMENT_VERIFIED_FAILED)
+        self.assertTrue(Notification.objects.filter(user=self.buyer, message=f"Payment #{payment.payment_id} for order #{order.pk} was marked failed.").exists())
+
+        paid_order = self._approve_order()
+        self._submit_delivery(paid_order)
+        self.assertEqual(self._flush(lambda: inspect_delivery(paid_order.pk, self.buyer.pk, accept=True)).outcome, DELIVERY_OK)
+        paid_attempt = self._flush(lambda: submit_buyer_payment(paid_order.pk, self.buyer.pk, "BANK"))
+        self.assertEqual(self._flush(lambda: verify_buyer_payment(paid_attempt.payment_id, self.admin.pk, "PAID")).outcome, BUYER_PAYMENT_VERIFIED_PAID)
+        self.assertTrue(Notification.objects.filter(user=self.buyer, message=f"Payment #{paid_attempt.payment_id} for order #{paid_order.pk} was marked paid.").exists())
+
+    def test_rejection_notifications_duplicate_guard_and_rollback_behavior(self):
+        order = self._new_order()
+        self.assertEqual(self._flush(lambda: reject_buyer_order(order.pk, self.admin.pk, "Not available")).outcome, ORDER_REJECTED)
+        self.assertTrue(Notification.objects.filter(user=self.buyer, message=f"Buyer order #{order.pk} was rejected.").exists())
+
+        driver_rejected_order = self._approve_order()
+        self.assertEqual(self._flush(lambda: assign_order_driver(driver_rejected_order.pk, self.admin.pk, self.driver.pk)).outcome, DELIVERY_OK)
+        self.assertEqual(self._flush(lambda: driver_assignment_decision(driver_rejected_order.pk, self.driver.pk, accept=False, reason="Vehicle issue")).outcome, DELIVERY_OK)
+        self.assertTrue(Notification.objects.filter(user=self.admin, message__startswith=f"The driver rejected buyer order #{driver_rejected_order.pk} ").exists())
+
+        delivery_order = self._approve_order()
+        delivery = self._submit_delivery(delivery_order)
+        self.assertEqual(self._flush(lambda: inspect_delivery(delivery_order.pk, self.buyer.pk, accept=False, reason="Damaged" )).outcome, DELIVERY_OK)
+        self.assertTrue(Notification.objects.filter(user=self.driver, message__startswith=f"Buyer rejected delivery for order #{delivery_order.pk} ").exists())
+        self.assertTrue(Notification.objects.filter(user=self.admin, message__startswith=f"Buyer rejected delivery for order #{delivery_order.pk} ").exists())
+        delivery_order.refresh_from_db()
+        self.assertIsNone(delivery_order.invoice_number)
+        client = Client()
+        client.force_login(self.buyer)
+        self.assertEqual(client.get(reverse("buyer-order-invoice", args=[delivery_order.pk])).status_code, 404)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            notify_driver_after_commit(self.driver.pk, "Duplicate guard test.", "DELIVERY")
+            notify_driver_after_commit(self.driver.pk, "Duplicate guard test.", "DELIVERY")
+        self.assertEqual(Notification.objects.filter(user=self.driver, message="Duplicate guard test.").count(), 1)
+        with self.captureOnCommitCallbacks(execute=True):
+            with patch("interactions.services.Notification.objects.create", side_effect=RuntimeError("notification storage unavailable")):
+                notify_driver_after_commit(self.driver.pk, "Failure isolation test.", "DELIVERY")
+
+        initial_count = Notification.objects.count()
+        try:
+            with transaction.atomic():
+                create_pending_order(
+                    user=self.buyer, organization=self.organization, rate=self.rate,
+                    requested_quantity="1.000", delivery_address="Rollback test address",
+                )
+                raise RuntimeError("rollback test")
+        except RuntimeError:
+            pass
+        self.assertEqual(Notification.objects.count(), initial_count)
+        failed = submit_buyer_payment(delivery_order.pk, self.buyer.pk, "BANK")
+        self.assertEqual(failed.outcome, BUYER_PAYMENT_STALE)
+        self.assertEqual(Notification.objects.count(), initial_count)
+
+    def test_notification_routes_are_owner_scoped_and_count_unread(self):
+        own_unread = Notification.objects.create(user=self.buyer, message="Your order was approved.", notification_type="ORDER")
+        own_read = Notification.objects.create(user=self.buyer, message="An older update.", notification_type="ORDER", is_read=True)
+        other_notification = Notification.objects.create(user=self.other_buyer, message="Private other buyer update.", notification_type="ORDER")
+        client = Client()
+        client.force_login(self.buyer)
+        response = client.get(reverse("notification-list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "1 unread notification")
+        self.assertNotContains(response, "Private other buyer update.")
+        self.assertEqual(client.post(reverse("notification-mark-read", args=[other_notification.pk])).status_code, 404)
+        self.assertEqual(client.get(reverse("notification-mark-read", args=[own_unread.pk])).status_code, 405)
+        self.assertRedirects(client.post(reverse("notification-mark-read", args=[own_unread.pk])), reverse("notification-list"))
+        own_unread.refresh_from_db()
+        own_read.refresh_from_db()
+        self.assertTrue(own_unread.is_read)
+        self.assertTrue(own_read.is_read)
+        response = client.get(reverse("notification-list"))
+        self.assertContains(response, "0 unread notifications")
+
+        Notification.objects.create(user=self.admin, message="Admin review reminder.", notification_type="ORDER")
+        admin_client = Client()
+        admin_client.force_login(self.admin)
+        admin_client.cookies[settings.ADMIN_SESSION_COOKIE_NAME] = admin_client.cookies[settings.SESSION_COOKIE_NAME].value
+        admin_response = admin_client.get(reverse("admin-notification-list"))
+        self.assertEqual(admin_response.status_code, 200)
+        self.assertContains(admin_response, "Admin review reminder.")
+
+        inactive = User.objects.create_user(
+            email="inactive-notification@example.com", name="Inactive", password="StrongPassword!123",
+            phone="9876507010", role="BUYER_MANAGER", organization=self.organization, status="INACTIVE",
+        )
+        request = RequestFactory().get(reverse("notification-list"))
+        request.user = inactive
+        self.assertEqual(notification_list(request).status_code, 403)
