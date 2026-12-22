@@ -37,6 +37,14 @@ class SeparatedSessionMiddleware(SessionMiddleware):
         request.session = self.SessionStore(session_key)
 
     def process_response(self, request, response):
+        # AuthenticationMiddleware runs after this middleware on the request
+        # path, so request.user is available here. Refresh expiry only for an
+        # authenticated request; this keeps anonymous browsing from extending
+        # an unrelated session and preserves separate admin/public cookies.
+        user = getattr(request, "user", None)
+        if user is not None and user.is_authenticated:
+            request.session.set_expiry(settings.SESSION_COOKIE_AGE)
+
         try:
             accessed = request.session.accessed
             modified = request.session.modified

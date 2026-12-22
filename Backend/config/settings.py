@@ -164,3 +164,13 @@ ADMIN_SESSION_COOKIE_NAME = 'b2b_admin_sessionid'
 ADMIN_SESSION_COOKIE_PATH = '/admin/'
 CSRF_USE_SESSIONS = True
 MESSAGE_STORAGE = 'django.contrib.messages.storage.session.SessionStorage'
+
+# Authenticated sessions use a two-hour sliding inactivity timeout. Secure
+# cookies are enabled in production while remaining usable over local HTTP.
+SESSION_COOKIE_AGE = 60 * 60 * 2
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SECURE = not DEBUG
+SESSION_EXPIRE_AT_BROWSER_CLOSE = False

@@ -1,7 +1,10 @@
 import re
+from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.test import Client, TestCase
+from django.utils import timezone
 from django.urls import reverse
 
 from organizations.models import BuyerOrganization
@@ -188,6 +191,87 @@ class AuthenticationIsolationTests(TestCase):
         self.assertContains(resp, "Invalid email or password.")
         self.assertNotContains(resp, "/admin/")
         self.assertFalse(resp.wsgi_request.user.is_authenticated)
+
+    def test_independent_role_sessions_and_role_page_isolation(self):
+        driver = User.objects.create_user(
+            email="driver@bin2buyer.in", name="Driver", password="StrongPassword!123",
+            phone="9876543213", role="DRIVER",
+        )
+        manager = User.objects.create_user(
+            email="manager@bin2buyer.in", name="Buyer Manager", password="StrongPassword!123",
+            phone="9876543214", role="BUYER_MANAGER", organization=self.buyer_org,
+        )
+        seller_client, driver_client, buyer_client, manager_client = (Client() for _ in range(4))
+        for client, user in ((seller_client, self.seller_user), (driver_client, driver),
+                             (buyer_client, self.buyer_user), (manager_client, manager)):
+            client.force_login(user)
+
+        self.assertEqual(seller_client.get(reverse("seller-dashboard")).status_code, 200)
+        self.assertEqual(driver_client.get(reverse("driver-dashboard")).status_code, 200)
+        self.assertEqual(buyer_client.get(reverse("buyer-dashboard")).status_code, 200)
+        self.assertEqual(manager_client.get(reverse("buyer-dashboard")).status_code, 200)
+        self.assertEqual(seller_client.get(reverse("driver-dashboard")).status_code, 403)
+        self.assertEqual(seller_client.get(reverse("buyer-dashboard")).status_code, 403)
+        self.assertEqual(driver_client.get(reverse("seller-dashboard")).status_code, 403)
+        self.assertEqual(driver_client.get(reverse("buyer-dashboard")).status_code, 403)
+        self.assertEqual(buyer_client.get(reverse("seller-dashboard")).status_code, 403)
+        self.assertEqual(manager_client.get(reverse("buyer-manager-create")).status_code, 403)
+
+        # Sessions are independent: each client retains its own principal and
+        # logging out one client leaves the others authenticated.
+        self.assertNotEqual(seller_client.cookies["b2b_public_sessionid"].value,
+                            driver_client.cookies["b2b_public_sessionid"].value)
+        self.assertEqual(seller_client.get(reverse("home")).wsgi_request.user, self.seller_user)
+        self.assertEqual(driver_client.get(reverse("home")).wsgi_request.user, driver)
+        self.assertEqual(buyer_client.get(reverse("home")).wsgi_request.user, self.buyer_user)
+        seller_client.post(reverse("logout"))
+        self.assertFalse(seller_client.get(reverse("home")).wsgi_request.user.is_authenticated)
+        self.assertTrue(driver_client.get(reverse("home")).wsgi_request.user.is_authenticated)
+        self.assertTrue(buyer_client.get(reverse("home")).wsgi_request.user.is_authenticated)
+
+    def test_admin_and_public_sessions_are_independent_clients(self):
+        admin_client, seller_client = Client(), Client()
+        admin_client.force_login(self.admin_user)
+        # force_login writes the default cookie; place its session key under
+        # the admin cookie name to model the isolated admin login workflow.
+        admin_client.cookies[settings.ADMIN_SESSION_COOKIE_NAME] = admin_client.cookies[settings.SESSION_COOKIE_NAME].value
+        del admin_client.cookies[settings.SESSION_COOKIE_NAME]
+        seller_client.force_login(self.seller_user)
+        self.assertEqual(admin_client.get("/admin/").wsgi_request.user, self.admin_user)
+        self.assertFalse(admin_client.get(reverse("home")).wsgi_request.user.is_authenticated)
+        self.assertEqual(seller_client.get(reverse("home")).wsgi_request.user, self.seller_user)
+        self.assertEqual(seller_client.get("/admin/").status_code, 302)
+
+    def test_login_rotates_session_key_and_logout_clears_current_session(self):
+        client = Client()
+        page = client.get(reverse("login"))
+        old_key = client.cookies["b2b_public_sessionid"].value
+        response = client.post(reverse("login"), {
+            "email": self.seller_user.email, "password": "StrongPassword!123",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertNotEqual(client.cookies["b2b_public_sessionid"].value, old_key)
+        client.post(reverse("logout"))
+        self.assertFalse(client.get(reverse("home")).wsgi_request.user.is_authenticated)
+
+    def test_sliding_timeout_and_expired_session(self):
+        client = Client()
+        client.force_login(self.seller_user)
+        session = client.session
+        self.assertEqual(session.get_expiry_age(), 7200)
+        session.set_expiry(30)
+        session.save()
+        client.cookies["b2b_public_sessionid"] = session.session_key
+        client.get(reverse("home"))
+        self.assertEqual(client.session.get_expiry_age(), 7200)
+
+        expired = client.session
+        expired.set_expiry(timezone.now() - timedelta(seconds=1))
+        expired.save()
+        client.cookies["b2b_public_sessionid"] = expired.session_key
+        response = client.get(reverse("seller-dashboard"))
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
 
 
 class PublicAuthAndDashboardTests(TestCase):
