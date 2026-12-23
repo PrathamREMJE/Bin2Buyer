@@ -1,62 +1,10 @@
-{% extends 'base.html' %}
-{% load static %}
+{% extends 'layouts/authenticated_base.html' %}
 
 {% block title %}Buyer Dashboard | Bin2Buyer{% endblock %}
 
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}">
-{% endblock %}
-
-{% block content %}
-<div class="dash-page">
-  <header class="dash-nav">
-    <div class="dash-wrap dash-nav-inner">
-      <a class="dash-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home">
-        <img src="{% static 'images/bin2buyer-logo.webp' %}" alt="">
-        <span>Bin<em>2</em>Buyer</span>
-      </a>
-
-      <nav class="dash-links" aria-label="Primary">
-        <a href="{% url 'home' %}">Home</a>
-        <a href="{% url 'about-us' %}">About</a>
-        <a href="{% url 'how-it-works' %}">How It Works</a>
-        <a href="{% url 'materials' %}">Materials</a>
-        <a href="{% url 'contact' %}">Contact</a>
-        <a href="{% url 'buyer-dashboard' %}" aria-current="page">Buyer Dashboard</a>
-      </nav>
-
-      <div class="dash-actions">
-        <span class="dash-greeting">Hi, {{ request.user.name }}</span>
-        <a href="{{ notification_list_url }}">Notifications ({{ unread_notification_count }})</a>
-        <form method="post" action="{% url 'logout' %}">
-          {% csrf_token %}
-          <button class="dash-logout-btn" type="submit">Log out</button>
-        </form>
-        <button class="dash-menu-btn" id="menu-button" type="button" aria-label="Open navigation menu" aria-controls="mobile-menu" aria-expanded="false">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-        </button>
-      </div>
-    </div>
-    <div class="dash-mobile-panel" id="mobile-menu" hidden>
-      <nav aria-label="Mobile">
-        <a href="{% url 'home' %}">Home</a>
-        <a href="{% url 'about-us' %}">About</a>
-        <a href="{% url 'how-it-works' %}">How It Works</a>
-        <a href="{% url 'materials' %}">Materials</a>
-        <a href="{% url 'contact' %}">Contact</a>
-        <a href="{% url 'buyer-dashboard' %}" aria-current="page">Buyer Dashboard</a>
-      </nav>
-      <div class="dash-mobile-actions">
-        <span class="dash-greeting">Hi, {{ request.user.name }}</span>
-        <form method="post" action="{% url 'logout' %}">
-          {% csrf_token %}
-          <button class="dash-logout-btn" type="submit">Log out</button>
-        </form>
-      </div>
-    </div>
-  </header>
-
-  <main class="dash-main">
+{% block page_heading %}Buyer dashboard{% endblock %}
+{% block dashboard_content %}
+<main class="dash-main">
     <div class="dash-wrap">
       {% if messages %}
         <div class="dash-alerts" role="status" aria-live="polite">
@@ -140,7 +88,7 @@
       </div>
 
       {% if request.user.role == 'BUYER_ADMIN' %}
-      <section class="dash-card" style="margin-top: 20px;" aria-labelledby="buyer-managers-heading">
+      <section class="dash-card buyer-section-spaced" aria-labelledby="buyer-managers-heading">
         <div class="buyer-section-heading">
           <div>
             <h2 id="buyer-managers-heading">Buyer Managers</h2>
@@ -163,7 +111,7 @@
       </section>
       {% endif %}
 
-      <section class="dash-card" style="margin-top: 20px;" aria-labelledby="buyer-resources-heading">
+      <section class="dash-card buyer-section-spaced" aria-labelledby="buyer-resources-heading">
         <h2 id="buyer-resources-heading">Quick Links</h2>
         <p class="dash-card-sub">Browse eligible stock, manage purchase requests, or contact our team.</p>
         <div class="dash-links-grid">
@@ -213,12 +161,4 @@
       </section>
     </div>
   </main>
-
-  <footer class="dash-footer">
-    <div class="dash-wrap dash-footer-inner">
-      <span>&copy; {% now "Y" %} Bin2Buyer. Waste collected. Value connected.</span>
-      <a href="{% url 'home' %}">Return to homepage</a>
-    </div>
-  </footer>
-</div>
 {% endblock %}
