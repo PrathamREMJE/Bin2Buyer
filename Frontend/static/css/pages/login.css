@@ -1,5 +1,5 @@
 ﻿.login-layout .auth-brand { display: inline-block; line-height: 0; border-radius: 8px; }
-  .login-layout .auth-brand .brand-logo { height: 56px; width: auto; display: block; }
+  .login-layout .auth-brand .brand-logo { height:80px; width: auto; display: block; }
   .login-layout .login-form-panel {
     background: linear-gradient(180deg, #ffffff 0%, #f6faf6 100%);
   }
@@ -135,7 +135,7 @@
   .login-layout .auth-back:hover { color: #075c46; }
   .login-layout .auth-footnote { font-size: 12px; color: #718078; letter-spacing: .02em; }
   @media (max-width: 700px) {
-    .login-layout .auth-brand .brand-logo { height: 48px; }
+    .login-layout .auth-brand .brand-logo { height: 90px; width: auto; display: block; }
     .login-layout .login-form .field input { font-size: 16px; }
     .login-layout .login-content h1 { font-size: 32px; }
   }
