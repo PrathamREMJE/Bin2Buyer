@@ -73,7 +73,7 @@
         <div id="registration-fields" class="field-grid">
 
           <div class="field">
-            <label for="first-name">First name</label>
+            <label for="first-name">First name <span style="color: red;">*</span></label>
             <input id="first-name" name="first_name" type="text"
                    autocomplete="given-name"
                    placeholder="e.g. Aarav"
@@ -85,7 +85,7 @@
           </div>
 
           <div class="field">
-            <label for="last-name">Last name</label>
+            <label for="last-name">Last name <span style="color: red;">*</span></label>
             <input id="last-name" name="last_name" type="text"
                    autocomplete="family-name"
                    placeholder="e.g. Sharma"
@@ -99,7 +99,7 @@
           <p class="field-hint field-full name-hint">Enter your first and last name as you would like it shown on receipts.</p>
 
           <div class="field org-field" id="organisation-field" hidden>
-            <label for="organisation-name">Organisation name</label>
+            <label for="organisation-name">Organisation name <span style="color: red;">*</span></label>
             <input id="organisation-name" name="organisation_name"
                    type="text" autocomplete="organization"
                    placeholder="e.g. GreenPack Pvt Ltd"
@@ -112,7 +112,7 @@
           </div>
 
           <div class="field org-field" id="business-type-field" hidden>
-            <label for="business-type">Business type</label>
+            <label for="business-type">Business type <span style="color: red;">*</span></label>
             <input id="business-type" name="business_type"
                    type="text"
                    placeholder="e.g. Manufacturer, Recycler"
@@ -126,7 +126,7 @@
 
           <div class="field field-full org-field"
                id="company-address-field" hidden>
-            <label for="company-address">Company / delivery address</label>
+            <label for="company-address">Company / delivery address <span style="color: red;">*</span></label>
             <input id="company-address" name="company_address"
                    type="text"
                    placeholder="Plot / Street, Area, City, PIN"
@@ -139,7 +139,7 @@
           </div>
 
           <div class="field field-full">
-            <label for="register-email">Email address</label>
+            <label for="register-email">Email address <span style="color: red;">*</span></label>
             <input id="register-email" name="email" type="email"
                    autocomplete="email"
                    placeholder="you@example.com"
@@ -152,24 +152,28 @@
           </div>
 
           <div class="field field-full">
-            <label for="register-phone">Mobile number</label>
+            <label for="register-phone">Mobile number <span style="color: red;">*</span></label>
             <div class="phone-wrap">
               <span aria-hidden="true">+91</span>
               <input id="register-phone" name="phone" type="tel"
-                     autocomplete="tel-national"
-                     inputmode="numeric"
-                     placeholder="98765 43210"
-                     value="{{ form.phone.value|default:'' }}"
-                     aria-describedby="register-phone-hint register-phone-error"
-                     {% if form.phone.errors %}aria-invalid="true"{% endif %}
-                     required>
+                    style="padding-left: 72px;"
+                    autocomplete="tel-national"
+                    inputmode="numeric"
+                    maxlength="10"
+                    pattern="[0-9]{10}"
+                    oninput="this.value = this.value.replace(/\D/g, '').slice(0, 10);"
+                    placeholder="98765 43210"
+                    value="{{ form.phone.value|default:'' }}"
+                    aria-describedby="register-phone-hint register-phone-error"
+                    {% if form.phone.errors %}aria-invalid="true"{% endif %}
+                    required>
             </div>
             <p class="field-hint" id="register-phone-hint">Enter a 10-digit Indian mobile number (used for pickup or order coordination).</p>
             <p class="field-error" id="register-phone-error" role="alert">{% if form.phone.errors %}{{ form.phone.errors.0 }}{% endif %}</p>
           </div>
 
           <div class="field field-full">
-            <label for="register-password">Password</label>
+            <label for="register-password">Password <span style="color: red;">*</span></label>
             <div class="password-wrap">
               <input id="register-password" name="password"
                      type="password" autocomplete="new-password"
@@ -192,7 +196,7 @@
           </div>
 
           <div class="field field-full">
-            <label for="register-confirm-password">Confirm password</label>
+            <label for="register-confirm-password">Confirm password <span style="color: red;">*</span></label>
             <div class="password-wrap">
               <input id="register-confirm-password"
                      name="confirm_password"

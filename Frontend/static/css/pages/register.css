@@ -86,7 +86,7 @@
   }
   .register-layout .register-form .field input.is-valid { border-color: #16815b; }
   .register-layout .phone-wrap > span { font-size: 13px; left: 14px; }
-  .register-layout .phone-wrap input { padding-left: 56px; }
+  .register-layout .register-form .phone-wrap input { padding-left: 72px; }
   .register-layout .password-wrap input { padding-right: 72px; }
   .register-layout .password-toggle {
     right: 8px;
@@ -167,4 +167,9 @@
   @media (max-width: 700px) {
     .register-layout .register-form .field input { font-size: 16px; }
     .register-layout .account-tab { font-size: 12px; }
+  }
+  .register-layout .auth-brand .brand-logo { height: 90px; width: auto; display: block; }
+
+  @media (max-width: 700px) {
+    .register-layout .auth-brand .brand-logo { height: 72px; }
   }
