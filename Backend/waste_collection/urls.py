@@ -17,6 +17,7 @@ urlpatterns = [
     path("seller/pickups/", views.seller_pickup_list, name="seller_pickup_list"),
     path("seller/pickups/create/", views.seller_pickup_create, name="seller_pickup_create"),
     path("seller/pickups/<int:request_id>/", views.seller_pickup_detail, name="seller_pickup_detail"),
+    path("seller/pickups/<int:request_id>/photo/", views.seller_pickup_photo, name="seller_pickup_photo"),
     path("seller/pickups/<int:request_id>/offer/accept/", views.seller_offer_accept, name="seller_offer_accept"),
     path("seller/pickups/<int:request_id>/offer/decline/", views.seller_offer_decline, name="seller_offer_decline"),
 ]

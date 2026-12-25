@@ -7,7 +7,7 @@ from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 
-from .forms import InspectionForm, PickupRequestForm, SellerPaymentForm
+from .forms import InspectionForm, PickupRequestForm, SellerPaymentForm, WastePhotoForm
 from .models import Collection, PickupRequest
 from .services import (
     OFFER_AMBIGUOUS_RATE,
@@ -92,7 +92,25 @@ def seller_pickup_detail(request, request_id):
         "seller/pickup_request_detail.html",
         {"pickup": pickup, "collection": collection, "can_decide_offer": can_decide_offer},
     )
+@login_required
+@require_POST
+def seller_pickup_photo(request, request_id):
+    if not _seller_only(request):
+        return HttpResponseForbidden("You do not have access to Seller Pickup Requests.")
 
+    pickup = get_object_or_404(PickupRequest, request_id=request_id, seller=request.user)
+    form = WastePhotoForm(request.POST, request.FILES)
+
+    if pickup.request_status != "PENDING":
+        messages.error(request, "The photo can no longer be changed.")
+    elif form.is_valid():
+        pickup.waste_photo = form.cleaned_data["waste_photo"]
+        pickup.save(update_fields=["waste_photo"])
+        messages.success(request, "Photo updated.")
+    else:
+        messages.error(request, "Choose a valid image up to 5 MB.")
+
+    return redirect("seller_pickup_detail", request_id=request_id)
 
 @login_required
 @require_POST
