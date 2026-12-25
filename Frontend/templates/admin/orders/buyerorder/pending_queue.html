@@ -1,0 +1,54 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+  &rsaquo; <a href="{% url 'admin:app_list' app_label='orders' %}">Orders</a>
+  &rsaquo; <a href="{% url 'admin:orders_buyerorder_changelist' %}">Buyer orders</a>
+  &rsaquo; {% translate "Pending review" %}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <h1>Pending buyer order review</h1>
+  {% if messages %}
+    {% for message in messages %}<div class="messagelist"><div class="{{ message.tags }}">{{ message }}</div></div>{% endfor %}
+  {% endif %}
+  {% if orders %}
+    <div class="module">
+      <table>
+        <thead>
+          <tr>
+            <th>Order</th>
+            <th>Organisation</th>
+            <th>Requested by</th>
+            <th>Material</th>
+            <th>Grade</th>
+            <th>Requested quantity</th>
+            <th>Requested</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for order in orders %}
+            <tr>
+              <th><a href="{% url 'admin:orders_buyerorder_review' order.pk %}">#{{ order.pk }}</a></th>
+              <td>{{ order.organization.company_name }}</td>
+              <td>{{ order.requested_by.name }}</td>
+              <td>{{ order.rate.material.material_name }}</td>
+              <td>{{ order.rate.quality_grade }}</td>
+              <td>{{ order.requested_quantity }} kg</td>
+              <td>{{ order.order_date|date:"d M Y, H:i" }}</td>
+              <td><a class="button" href="{% url 'admin:orders_buyerorder_review' order.pk %}">Review</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>No buyer orders are awaiting review.</p>
+  {% endif %}
+</div>
+{% endblock %}

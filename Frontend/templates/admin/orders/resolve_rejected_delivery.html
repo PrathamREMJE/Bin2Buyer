@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h1>Resolve buyer-rejected delivery for order #{{ delivery.order_id }}</h1>
+<p>Buyer: {{ delivery.order.organization.company_name }} · Delivery #{{ delivery.delivery_id }} · Driver: {{ delivery.driver }}</p>
+<p>Delivered quantity: {{ delivery.delivered_quantity }} kg · Approved quantity: {{ delivery.order.approved_quantity }} kg</p>
+<p>Buyer rejection: {{ delivery.rejection_reason }}</p>
+<p>Order: {{ delivery.order.get_order_status_display }} · Payment attempts: {{ delivery.order.payments.all|length }}</p>
+
+<h2>Redispatch</h2>
+<form method="post">{% csrf_token %}{{ redispatch_form.as_p }}<button class="button" type="submit" name="action" value="redispatch">Redispatch order</button></form>
+
+<h2>Confirm physical return and cancel</h2>
+<form method="post">{% csrf_token %}{{ return_form.as_p }}<button class="button" type="submit" name="action" value="return">Confirm return and cancel</button></form>
+{% endblock %}

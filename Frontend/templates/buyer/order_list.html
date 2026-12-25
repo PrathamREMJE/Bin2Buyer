@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Buyer Orders | Bin2Buyer{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}">{% endblock %}
+
+{% block content %}
+<div class="dash-page">
+  <header class="dash-nav"><div class="dash-wrap dash-nav-inner">
+    <a class="dash-brand" href="{% url 'buyer-dashboard' %}"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span></a>
+    <nav class="dash-links" aria-label="Primary"><a href="{% url 'buyer-dashboard' %}">Dashboard</a><a href="{% url 'buyer-catalogue' %}">Catalogue</a><a href="{% url 'buyer-order-list' %}" aria-current="page">Orders</a></nav>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="dash-logout-btn" type="submit">Log out</button></form>
+  </div></header>
+  <main class="dash-main"><div class="dash-wrap">
+    <section class="dash-hero"><div><p class="dash-eyebrow">Purchase requests</p><h1>Buyer orders</h1></div><a class="buyer-primary-btn" href="{% url 'buyer-order-create' %}">Create order</a></section>
+    <form method="get" class="buyer-filter-bar">
+      <label>Status
+        <select name="status"><option value="">All statuses</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      </label><button class="buyer-primary-btn" type="submit">Filter</button>
+    </form>
+    {% if orders %}
+      <section class="dash-card"><div class="buyer-table-wrap"><table class="buyer-table"><thead><tr><th>Order</th><th>Material</th><th>Quantity</th><th>Status</th><th>Requested</th></tr></thead><tbody>
+      {% for order in orders %}<tr><td><a href="{% url 'buyer-order-detail' order_id=order.order_id %}">#{{ order.order_id }}</a></td><td>{{ order.rate.material.material_name }} — Grade {{ order.rate.quality_grade }}</td><td>{{ order.requested_quantity }} kg</td><td><span class="dash-status-pill">{{ order.get_order_status_display }}</span></td><td>{{ order.order_date|date:"d M Y" }}</td></tr>{% endfor %}
+      </tbody></table></div></section>
+    {% else %}
+      <section class="dash-card buyer-empty"><h2>No orders found</h2><p>Create a purchase request from the available inventory catalogue.</p><a class="buyer-primary-btn" href="{% url 'buyer-order-create' %}">Create order</a></section>
+    {% endif %}
+  </div></main>
+</div>
+{% endblock %}

@@ -9,6 +9,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts.forms import LoginForm, RegistrationForm
 from accounts.models import User
+from accounts.permissions import buyer_required
 from organizations.models import BuyerOrganization
 from waste_collection.models import PickupRequest
 
@@ -209,13 +210,23 @@ def seller_dashboard_view(request):
     return render(request, "seller/dashboard.html", context)
 
 
-@login_required
+@buyer_required
 def buyer_dashboard_view(request):
-    if request.user.is_staff or request.user.role not in ("BUYER_ADMIN", "BUYER_MANAGER"):
-        return HttpResponseForbidden("You do not have access to the Buyer Dashboard.")
+    managers = (
+        User.objects.filter(
+            organization=request.buyer_organization,
+            role="BUYER_MANAGER",
+            status="ACTIVE",
+        ).order_by("name")
+        if request.user.role == "BUYER_ADMIN"
+        else User.objects.none()
+    )
 
     return render(
         request,
         "buyer/dashboard.html",
-        {"organization": request.user.organization},
+        {
+            "organization": request.buyer_organization,
+            "managers": managers,
+        },
     )

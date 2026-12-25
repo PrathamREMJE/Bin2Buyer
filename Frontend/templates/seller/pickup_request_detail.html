@@ -14,6 +14,13 @@
     <div class="dash-dl-row"><dt>Preferred time</dt><dd>{% if pickup.preferred_time %}{{ pickup.preferred_time|time:"H:i" }}{% else %}Not specified{% endif %}</dd></div>
     <div class="dash-dl-row"><dt>Workers required</dt><dd>{{ pickup.workers_required }}</dd></div>
     <div class="dash-dl-row"><dt>Instructions</dt><dd>{{ pickup.instructions|default:"None"|linebreaksbr }}</dd></div>
+  {% if pickup.request_status == "PENDING" %}
+<form method="post" action="{% url 'seller_pickup_photo' pickup.request_id %}" enctype="multipart/form-data">
+  {% csrf_token %}
+  <input type="file" name="waste_photo" accept="image/*" aria-label="New waste photo" required>
+  <button class="sp-offer-button sp-offer-accept" type="submit">Change photo</button>
+</form>
+{% endif %}
   </dl><h2 class="sp-photo-heading">Waste Photo</h2><img class="sp-photo" src="{{ pickup.waste_photo.url }}" alt="Waste photo for pickup request {{ pickup.request_id }}"></section>
   {% if collection %}
   <section class="dash-card sp-detail-card sp-offer-card" aria-labelledby="offer-heading">

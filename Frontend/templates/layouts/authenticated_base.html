@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block extra_css %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}">
+<link rel="stylesheet" href="{% static 'css/pages/authenticated-layout.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="dash-page b2b-app-shell">
+  {% include 'partials/authenticated_navigation.html' %}
+  <div class="b2b-app-workspace">
+    <header class="b2b-app-header">
+      <button class="b2b-app-menu-toggle" id="menu-button" type="button" aria-label="Open dashboard navigation" aria-controls="mobile-menu" aria-expanded="false">
+        <span class="b2b-app-menu-glyph" aria-hidden="true"></span>
+      </button>
+      <div class="b2b-app-page-heading"><span class="b2b-app-role">{{ request.user.get_role_display }}</span><h1>{% block page_heading %}Dashboard{% endblock %}</h1></div>
+      <div class="b2b-app-user"><a class="b2b-app-notifications" href="{{ notification_list_url }}">Notifications <span>{{ unread_notification_count }}</span></a><span class="b2b-app-user-name">{{ request.user.name }}</span><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="b2b-app-logout" type="submit">Log out</button></form></div>
+    </header>
+    <main class="b2b-app-content">{% block dashboard_content %}{% endblock %}</main>
+    <footer class="b2b-app-footer"><span>&copy; {% now "Y" %} Bin2Buyer. Waste collected. Value connected.</span><a href="{% url 'home' %}">Return to homepage</a></footer>
+  </div>
+</div>
+{% endblock %}

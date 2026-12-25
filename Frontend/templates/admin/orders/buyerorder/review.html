@@ -1,0 +1,98 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'css/pages/warehouse-admin.css' %}">
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+  &rsaquo; <a href="{% url 'admin:orders_buyerorder_changelist' %}">Buyer orders</a>
+  &rsaquo; <a href="{{ queue_url }}">Pending review</a>
+  &rsaquo; Order #{{ order.pk }}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <h1>Review Buyer Order #{{ order.pk }}</h1>
+  <p><strong>Status:</strong> {{ order.get_order_status_display }}</p>
+
+  <div class="warehouse-review-grid">
+    <section class="warehouse-review-card">
+      <h2>Buyer and organisation</h2>
+      <dl>
+        <dt>Organisation</dt><dd>{{ order.organization.company_name }}</dd>
+        <dt>Requester</dt><dd>{{ order.requested_by.name }}</dd>
+        <dt>Delivery address</dt><dd>{{ order.delivery_address }}</dd>
+        <dt>Instructions</dt><dd>{{ order.instructions|default:"—"|linebreaksbr }}</dd>
+      </dl>
+    </section>
+
+    <section class="warehouse-review-card">
+      <h2>Material request</h2>
+      <dl>
+        <dt>Material</dt><dd>{{ order.rate.material.material_name }}</dd>
+        <dt>Grade</dt><dd>{{ order.rate.quality_grade }}</dd>
+        <dt>Requested quantity</dt><dd>{{ order.requested_quantity }} kg</dd>
+        <dt>Current selling rate</dt><dd>₹{{ order.rate.selling_rate }} / kg</dd>
+        <dt>Requested on</dt><dd>{{ order.order_date|date:"d M Y, H:i" }}</dd>
+      </dl>
+    </section>
+
+    <section class="warehouse-review-card">
+      <h2>Stock availability</h2>
+      <dl>
+        <dt>Total eligible stock</dt><dd>{{ snapshot.total_eligible }} kg</dd>
+        <dt>Other pending soft holds</dt><dd>{{ snapshot.pending_holds }} kg</dd>
+        <dt>Remaining orderable stock</dt><dd>{{ snapshot.remaining }} kg</dd>
+      </dl>
+    </section>
+
+    <section class="warehouse-review-card">
+      <h2>Review audit</h2>
+      <dl>
+        <dt>Reviewed by</dt><dd>{{ order.reviewed_by|default:"—" }}</dd>
+        <dt>Reviewed at</dt><dd>{{ order.reviewed_at|date:"d M Y, H:i"|default:"—" }}</dd>
+        <dt>Rejection reason</dt><dd>{{ order.rejection_reason|default:"—"|linebreaksbr }}</dd>
+        <dt>Cancellation reason</dt><dd>{{ order.cancellation_reason|default:"—"|linebreaksbr }}</dd>
+      </dl>
+    </section>
+  </div>
+
+  {% if order.order_status == "PENDING" %}
+    <div class="warehouse-review-actions">
+      <form method="post" onsubmit="return confirm('Approve this buyer order and deduct the allocated stock?');">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="approve">
+        {{ approval_form.as_p }}
+        <button type="submit" class="default">Approve order</button>
+      </form>
+      <form method="post" class="warehouse-reject-form" onsubmit="return confirm('Reject this buyer order?');">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="reject">
+        {{ rejection_form.as_p }}
+        <button type="submit">Reject order</button>
+      </form>
+      <form method="post" class="warehouse-reject-form" onsubmit="return confirm('Cancel this pending buyer order?');">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="cancel">
+        {{ cancellation_form.as_p }}
+        <button type="submit">Cancel pending order</button>
+      </form>
+    </div>
+  {% elif order.order_status == "APPROVED" %}
+    <form method="post" class="warehouse-reject-form" onsubmit="return confirm('Cancel this approved buyer order and release allocated stock?');">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="cancel">
+      {{ cancellation_form.as_p }}
+      <button type="submit">Cancel approved order</button>
+    </form>
+  {% else %}
+    <p>This order is not currently eligible for approval, rejection or cancellation.</p>
+  {% endif %}
+  <p><a href="{{ queue_url }}">Return to pending buyer orders</a></p>
+</div>
+{% endblock %}

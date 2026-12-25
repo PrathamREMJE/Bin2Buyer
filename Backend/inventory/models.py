@@ -37,3 +37,9 @@ class Inventory(models.Model):
     class Meta:
         verbose_name = "Inventory"
         verbose_name_plural = "Inventory"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(available_quantity__gte=0),
+                name="inventory_available_quantity_nonnegative",
+            ),
+        ]

@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Notifications | Bin2Buyer{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}">{% endblock %}
+{% block content %}
+<main class="dash-page"><div class="dash-wrap" style="padding-top:2rem">
+  <section class="dash-hero"><div><p class="dash-eyebrow">Account updates</p><h1>Notifications</h1><p>{{ unread_count }} unread notification{{ unread_count|pluralize }}.</p></div><a class="buyer-secondary-btn" href="{% if request.user.role == 'DRIVER' %}{% url 'driver-dashboard' %}{% elif request.user.role == 'SELLER' %}{% url 'seller-dashboard' %}{% else %}{% url 'buyer-dashboard' %}{% endif %}">Back to dashboard</a></section>
+  <section class="dash-card">
+    {% for notification in notifications %}
+      <article class="dash-dl-row" style="padding:1rem 0;border-bottom:1px solid #e5e7eb">
+        <div><strong>{{ notification.message }}</strong><br><small>{{ notification.get_notification_type_display }} · {{ notification.created_at|date:"d M Y, H:i" }}{% if not notification.is_read %} · Unread{% endif %}</small></div>
+        {% if not notification.is_read %}<form method="post" action="{% url 'notification-mark-read' notification.notification_id %}">{% csrf_token %}<button class="buyer-secondary-btn" type="submit">Mark as read</button></form>{% endif %}
+      </article>
+    {% empty %}<p>You have no notifications yet.</p>{% endfor %}
+  </section>
+</div></main>
+{% endblock %}
