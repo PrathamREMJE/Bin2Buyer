@@ -223,6 +223,132 @@ class SellerPickupWorkflowTests(TestCase):
         self.assertEqual(foreign_response.status_code, 404)
         self.assertNotIn(b"Private address", foreign_response.content)
 
+    def test_seller_can_update_photo_on_own_pending_pickup(self):
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight=1,
+            waste_photo=image_upload("old-photo.jpg"), pickup_address="Own address",
+            preferred_date=date.today(), request_status="PENDING",
+        )
+        response = self.client.post(
+            reverse("seller_pickup_photo", args=[pickup.request_id]),
+            {"waste_photo": image_upload("new-photo.jpg", color="blue")},
+        )
+        pickup.refresh_from_db()
+        self.assertRedirects(response, reverse("seller_pickup_detail", args=[pickup.request_id]))
+        self.assertTrue(pickup.waste_photo.name.startswith("pickup_photos/"))
+        self.assertNotEqual(pickup.waste_photo.name, "pickup_photos/old-photo.jpg")
+        with Image.open(pickup.waste_photo.path) as saved_photo:
+            self.assertEqual(saved_photo.getpixel((0, 0)), (0, 0, 254))
+
+    def test_invalid_photo_upload_is_rejected_and_old_photo_remains(self):
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight=1,
+            waste_photo=image_upload("preserved-invalid.jpg"), pickup_address="Own address",
+            preferred_date=date.today(), request_status="PENDING",
+        )
+        old_photo_name = pickup.waste_photo.name
+        response = self.client.post(
+            reverse("seller_pickup_photo", args=[pickup.request_id]),
+            {"waste_photo": SimpleUploadedFile("invalid.jpg", b"not an image", content_type="image/jpeg")},
+        )
+        pickup.refresh_from_db()
+        self.assertRedirects(response, reverse("seller_pickup_detail", args=[pickup.request_id]))
+        self.assertEqual(pickup.waste_photo.name, old_photo_name)
+        self.assertTrue(pickup.waste_photo.storage.exists(old_photo_name))
+
+    def test_oversized_photo_upload_is_rejected_and_old_photo_remains(self):
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight=1,
+            waste_photo=image_upload("preserved-large.jpg"), pickup_address="Own address",
+            preferred_date=date.today(), request_status="PENDING",
+        )
+        old_photo_name = pickup.waste_photo.name
+        response = self.client.post(
+            reverse("seller_pickup_photo", args=[pickup.request_id]),
+            {"waste_photo": SimpleUploadedFile(
+                "large.jpg", b"x" * (MAX_WASTE_PHOTO_SIZE + 1), content_type="image/jpeg",
+            )},
+        )
+        pickup.refresh_from_db()
+        self.assertRedirects(response, reverse("seller_pickup_detail", args=[pickup.request_id]))
+        self.assertEqual(pickup.waste_photo.name, old_photo_name)
+        self.assertTrue(pickup.waste_photo.storage.exists(old_photo_name))
+
+    def test_seller_cannot_update_another_sellers_pickup_photo(self):
+        pickup = PickupRequest.objects.create(
+            seller=self.other_seller, material=self.material, estimated_weight=1,
+            waste_photo=image_upload("foreign-photo.jpg"), pickup_address="Other address",
+            preferred_date=date.today(), request_status="PENDING",
+        )
+        old_photo_name = pickup.waste_photo.name
+        response = self.client.post(
+            reverse("seller_pickup_photo", args=[pickup.request_id]),
+            {"waste_photo": image_upload("foreign-new.jpg")},
+        )
+        pickup.refresh_from_db()
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(pickup.waste_photo.name, old_photo_name)
+
+    def test_non_seller_role_cannot_update_pickup_photo(self):
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight=1,
+            waste_photo=image_upload("role-photo.jpg"), pickup_address="Own address",
+            preferred_date=date.today(), request_status="PENDING",
+        )
+        old_photo_name = pickup.waste_photo.name
+        driver = User.objects.create_user(
+            email="photo-driver@example.com", name="Driver", password="StrongPassword!123",
+            phone="9876500999", role="DRIVER",
+        )
+        self.client.force_login(driver)
+        response = self.client.post(
+            reverse("seller_pickup_photo", args=[pickup.request_id]),
+            {"waste_photo": image_upload("role-new.jpg")},
+        )
+        pickup.refresh_from_db()
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(pickup.waste_photo.name, old_photo_name)
+
+    def test_photo_cannot_be_updated_after_pickup_leaves_pending_status(self):
+        for status in ("ASSIGNED", "IN_PROGRESS", "COMPLETED"):
+            with self.subTest(status=status):
+                pickup = PickupRequest.objects.create(
+                    seller=self.seller, material=self.material, estimated_weight=1,
+                    waste_photo=image_upload(f"{status.lower()}-photo.jpg"), pickup_address="Own address",
+                    preferred_date=date.today(), request_status=status,
+                )
+                old_photo_name = pickup.waste_photo.name
+                response = self.client.post(
+                    reverse("seller_pickup_photo", args=[pickup.request_id]),
+                    {"waste_photo": image_upload(f"{status.lower()}-new.jpg")},
+                )
+                pickup.refresh_from_db()
+                self.assertRedirects(response, reverse("seller_pickup_detail", args=[pickup.request_id]))
+                self.assertEqual(pickup.waste_photo.name, old_photo_name)
+
+    def test_photo_endpoint_rejects_get_requests(self):
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight=1,
+            waste_photo=image_upload("get-photo.jpg"), pickup_address="Own address",
+            preferred_date=date.today(), request_status="PENDING",
+        )
+        response = self.client.get(reverse("seller_pickup_photo", args=[pickup.request_id]))
+        self.assertEqual(response.status_code, 405)
+
+    def test_anonymous_user_is_redirected_from_photo_endpoint(self):
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight=1,
+            waste_photo=image_upload("anonymous-photo.jpg"), pickup_address="Own address",
+            preferred_date=date.today(), request_status="PENDING",
+        )
+        self.client.logout()
+        response = self.client.post(
+            reverse("seller_pickup_photo", args=[pickup.request_id]),
+            {"waste_photo": image_upload("anonymous-new.jpg")},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response["Location"])
+
     def test_non_seller_roles_cannot_use_pickup_workflow_or_seller_dashboard(self):
         admin = User.objects.create_superuser(
             email="admin@example.com", name="Admin", password="StrongPassword!123", phone="9876543212",

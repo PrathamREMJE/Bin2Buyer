@@ -30,6 +30,7 @@ class PickupRequestForm(forms.ModelForm):
             "instructions",
         )
         widgets = {
+            "estimated_weight": forms.NumberInput(attrs={"min": "1", "step": "1"}),
             "preferred_date": forms.DateInput(attrs={"type": "date"}),
             "preferred_time": forms.TimeInput(attrs={"type": "time"}),
             "instructions": forms.Textarea(attrs={"rows": 4}),
@@ -151,3 +152,5 @@ class WarehouseRejectionForm(forms.Form):
         if not reason:
             raise forms.ValidationError("Enter a reason for rejecting this collection.")
         return reason
+class WastePhotoForm(forms.Form):
+    waste_photo = LimitedImageField()
