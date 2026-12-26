@@ -1,162 +1,121 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}Frequently Asked Questions | Bin2Buyer{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/faq.css' %}">{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/public-layout.css' %}">
+<link rel="stylesheet" href="{% static 'css/pages/faq.css' %}">
+{% endblock %}
 {% block content %}
-<div class="info-page">
-  <header class="ip-nav">
-    <div class="ip-wrap ip-nav-inner">
-      <a class="ip-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home">
-        <img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span>
-      </a>
-      <nav class="ip-links" aria-label="Main navigation">
-        <a href="{% url 'home' %}">Home</a>
-        <a href="{% url 'about-us' %}">About</a>
-        <a href="{% url 'how-it-works' %}">How It Works</a>
-        <a href="{% url 'materials' %}">Materials</a>
-        <a class="current" href="{% url 'faq' %}" aria-current="page">FAQ</a>
-        <a href="{% url 'contact' %}">Contact</a>
-      </nav>
-      <div class="ip-actions">
-        {% if request.user.is_authenticated %}
-          {% if request.user.role == 'SELLER' %}
-            <a href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
-          {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
-            <a href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
-          {% endif %}
-          <span class="ip-greeting">Hi, {{ request.user.name }}</span>
-          <form method="post" action="{% url 'logout' %}">
-            {% csrf_token %}
-            <button class="ip-cta" type="submit">Log out</button>
-          </form>
-        {% else %}
-          <a href="{% url 'login' %}">Log in</a>
-          <a class="ip-cta" href="{% url 'register' %}">Sign up</a>
-        {% endif %}
-      </div>
-      <details class="ip-mobile">
-        <summary aria-label="Open navigation">Menu</summary>
-        <nav aria-label="Mobile navigation">
-          <a href="{% url 'home' %}">Home</a>
-          <a href="{% url 'about-us' %}">About</a>
-          <a href="{% url 'how-it-works' %}">How It Works</a>
-          <a href="{% url 'materials' %}">Materials</a>
-          <a class="current" href="{% url 'faq' %}" aria-current="page">FAQ</a>
-          <a href="{% url 'contact' %}">Contact</a>
-          {% if request.user.is_authenticated %}
-            <span class="ip-greeting">Hi, {{ request.user.name }}</span>
-            {% if request.user.role == 'SELLER' %}
-              <a href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
-            {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
-              <a href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
-            {% endif %}
-            <form method="post" action="{% url 'logout' %}">
-              {% csrf_token %}
-              <button class="ip-cta" type="submit">Log out</button>
-            </form>
-          {% else %}
-            <a href="{% url 'login' %}">Log in</a>
-            <a class="ip-cta" href="{% url 'register' %}">Sign up</a>
-          {% endif %}
-        </nav>
-      </details>
-    </div>
-  </header>
-
+<div class="b2b-public-page faq-page" id="top">
+  {% include 'partials/public_header.html' %}
   <main>
-    <section class="ip-hero">
-      <div class="ip-wrap">
-        <span class="ip-eyebrow">Help and answers</span>
-        <h1>Frequently asked questions</h1>
-        <p>Find clear answers about selling recyclable materials, registering a business buyer account, and how pricing and verification work on Bin2Buyer.</p>
+    <section class="faq-hero" aria-labelledby="faq-title">
+      <div class="b2b-public-wrap faq-hero-inner">
+        <p class="faq-eyebrow"><span aria-hidden="true"></span>Help and answers</p>
+        <h1 id="faq-title">Frequently asked <span>questions.</span></h1>
+        <p class="faq-lede">Find clear answers about selling recyclable materials, registering a business buyer account, and how collection, orders, and verification work.</p>
+        <a class="b2b-btn b2b-btn-outline" href="{% url 'contact' %}">Still need help? Contact us <span aria-hidden="true">&rarr;</span></a>
       </div>
     </section>
+    <section class="faq-content" aria-label="Frequently asked questions">
+      <div class="b2b-public-wrap faq-content-grid">
+        <aside class="faq-side-note">
+          <p class="faq-kicker">Quick guide</p>
+          <h2>Start with the answer you need.</h2>
+          <p>Browse material, seller, collection, and buyer questions below. Open one or more answers with a mouse, touch, or keyboard.</p>
+          <a href="{% url 'how-it-works' %}">See how Bin2Buyer works <span aria-hidden="true">&rarr;</span></a>
+        </aside>
+        <div class="faq-list">
+          <section class="faq-group" aria-labelledby="faq-group-general">
+            <h2 id="faq-group-general">General</h2>
+            <article class="faq-item is-open">
+              <h3><button class="faq-question" id="q1" aria-expanded="true" aria-controls="a1" type="button"><span>What materials can I sell through Bin2Buyer?</span><span class="faq-toggle" aria-hidden="true"></span></button></h3>
+              <div class="faq-answer" id="a1" role="region" aria-labelledby="q1"><p>We handle recyclable paper and cardboard, sorted plastics, metals, textiles, and small e-waste. Visit our <a href="{% url 'materials' %}">materials catalogue</a> to check accepted categories and preparation tips.</p></div>
+            </article>
+            <article class="faq-item">
+              <h3><button class="faq-question" id="q2" aria-expanded="false" aria-controls="a2" type="button"><span>How do I get started as an individual Seller?</span><span class="faq-toggle" aria-hidden="true"></span></button></h3>
+              <div class="faq-answer" id="a2" role="region" aria-labelledby="q2" hidden><p><a href="{% url 'register' %}?type=individual">Create a Seller account</a> using your name, email address, and 10-digit mobile number. Once registered, you can access your Seller Dashboard and review pickup guidelines.</p></div>
+            </article>
+          </section>
 
-    <section class="ip-content">
-      <div class="ip-wrap ip-faq" aria-label="Frequently asked questions">
-        <article class="ip-item is-open">
-          <h2>
-            <button class="ip-question" id="q1" aria-expanded="true" aria-controls="a1" type="button">
-              <span>What materials can I sell through Bin2Buyer?</span>
-              <span aria-hidden="true">+</span>
-            </button>
-          </h2>
-          <div class="ip-answer" id="a1" role="region" aria-labelledby="q1">
-            <p>We handle recyclable paper and cardboard, sorted plastics, metals, textiles, and small e-waste. Visit our <a href="{% url 'materials' %}">materials catalogue</a> to check accepted categories, preparation tips, and indicative per-kilogram rates.</p>
-          </div>
-        </article>
+          <section class="faq-group" aria-labelledby="faq-group-seller">
+            <h2 id="faq-group-seller">Seller and pickup</h2>
+            <article class="faq-item">
+              <h3><button class="faq-question" id="q3" aria-expanded="false" aria-controls="a3" type="button"><span>How do I submit a pickup request?</span><span class="faq-toggle" aria-hidden="true"></span></button></h3>
+              <div class="faq-answer" id="a3" role="region" aria-labelledby="q3" hidden><p>Sign in to your Seller account and submit the pickup request form. It asks for an active material, estimated weight, pickup photo and address, preferred date and time, workers required, and any instructions. The request is then available for the driver assignment workflow.</p></div>
+            </article>
+            <article class="faq-item">
+              <h3><button class="faq-question" id="q4" aria-expanded="false" aria-controls="a4" type="button"><span>What should I know about the pickup photo?</span><span class="faq-toggle" aria-hidden="true"></span></button></h3>
+              <div class="faq-answer" id="a4" role="region" aria-labelledby="q4" hidden><p>The pickup request form requires a valid image file no larger than 5 MB. A Seller can update the photo while the request is still pending.</p></div>
+            </article>
+            <article class="faq-item">
+              <h3><button class="faq-question" id="q5" aria-expanded="false" aria-controls="a5" type="button"><span>How are the inspected weight and seller offer confirmed?</span><span class="faq-toggle" aria-hidden="true"></span></button></h3>
+              <div class="faq-answer" id="a5" role="region" aria-labelledby="q5" hidden><p>During collection, the driver inspects material cleanliness, assigns a quality grade (A, B, or C), and weighs the batch. The resulting offer is shown to the Seller, who can accept or decline it before physical collection is confirmed.</p></div>
+            </article>
+          </section>
 
-        <article class="ip-item">
-          <h2>
-            <button class="ip-question" id="q2" aria-expanded="false" aria-controls="a2" type="button">
-              <span>How do I get started as an individual Seller?</span>
-              <span aria-hidden="true">+</span>
-            </button>
-          </h2>
-          <div class="ip-answer" id="a2" role="region" aria-labelledby="q2" hidden>
-            <p><a href="{% url 'register' %}?type=individual">Create a Seller account</a> using your name, email address, and 10-digit mobile number. Once registered, you can access your Seller Dashboard and review pickup guidelines.</p>
-          </div>
-        </article>
+          <section class="faq-group" aria-labelledby="faq-group-collection">
+            <h2 id="faq-group-collection">Collection and payments</h2>
+            <article class="faq-item">
+              <h3><button class="faq-question" id="q6" aria-expanded="false" aria-controls="a6" type="button"><span>What happens after I accept the offer?</span><span class="faq-toggle" aria-hidden="true"></span></button></h3>
+              <div class="faq-answer" id="a6" role="region" aria-labelledby="q6" hidden><p>The assigned driver can confirm physical collection after the accepted offer. The collection then moves to warehouse verification, where an administrator records whether it is verified or rejected.</p></div>
+            </article>
+            <article class="faq-item">
+              <h3><button class="faq-question" id="q7" aria-expanded="false" aria-controls="a7" type="button"><span>How is a Seller payment recorded?</span><span class="faq-toggle" aria-hidden="true"></span></button></h3>
+              <div class="faq-answer" id="a7" role="region" aria-labelledby="q7" hidden><p>When a collection is eligible, the assigned driver records the payment method and transaction reference when required. The payment details remain pending until an administrator verifies them.</p></div>
+            </article>
+          </section>
 
-        <article class="ip-item">
-          <h2>
-            <button class="ip-question" id="q3" aria-expanded="false" aria-controls="a3" type="button">
-              <span>How do businesses register to buy materials?</span>
-              <span aria-hidden="true">+</span>
-            </button>
-          </h2>
-          <div class="ip-answer" id="a3" role="region" aria-labelledby="q3" hidden>
-            <p>Select the <strong>Buyer (Business)</strong> tab on the <a href="{% url 'register' %}?type=business">registration page</a> and provide your organisation name, business type, and delivery address. You can also preview categories in the <a href="{% url 'materials' %}">materials catalogue</a>.</p>
-          </div>
-        </article>
-
-        <article class="ip-item">
-          <h2>
-            <button class="ip-question" id="q4" aria-expanded="false" aria-controls="a4" type="button">
-              <span>How are final weight and pricing confirmed?</span>
-              <span aria-hidden="true">+</span>
-            </button>
-          </h2>
-          <div class="ip-answer" id="a4" role="region" aria-labelledby="q4" hidden>
-            <p>Per-kilogram rates shown on the website are indicative. During collection, our driver inspects material cleanliness, assigns a quality grade (A, B, or C), and weighs the batch on-site so you see the exact final amount before approving collection.</p>
-          </div>
-        </article>
-
-        <article class="ip-item">
-          <h2>
-            <button class="ip-question" id="q5" aria-expanded="false" aria-controls="a5" type="button">
-              <span>Who can I contact if I need help with my account?</span>
-              <span aria-hidden="true">+</span>
-            </button>
-          </h2>
-          <div class="ip-answer" id="a5" role="region" aria-labelledby="q5" hidden>
-            <p>Use our <a href="{% url 'contact' %}">contact page</a> or email <a href="mailto:hello@bin2buyer.in">hello@bin2buyer.in</a> with your registered email address and a brief description of your question.</p>
-          </div>
-        </article>
+          <section class="faq-group" aria-labelledby="faq-group-buyer">
+            <h2 id="faq-group-buyer">Buyer organisations and orders</h2>
+            <article class="faq-item">
+              <h3><button class="faq-question" id="q8" aria-expanded="false" aria-controls="a8" type="button"><span>How do businesses register to buy materials?</span><span class="faq-toggle" aria-hidden="true"></span></button></h3>
+              <div class="faq-answer" id="a8" role="region" aria-labelledby="q8" hidden><p>Select the <strong>Buyer (Business)</strong> tab on the <a href="{% url 'register' %}?type=business">registration page</a> and provide your organisation name, business type, and delivery address. You can also preview categories in the <a href="{% url 'materials' %}">materials catalogue</a>.</p></div>
+            </article>
+            <article class="faq-item">
+              <h3><button class="faq-question" id="q9" aria-expanded="false" aria-controls="a9" type="button"><span>Can a Buyer Admin add Buyer Managers?</span><span class="faq-toggle" aria-hidden="true"></span></button></h3>
+              <div class="faq-answer" id="a9" role="region" aria-labelledby="q9" hidden><p>Yes. A Buyer Admin can create Buyer Manager accounts for their organisation from the buyer workflow. Buyer Managers cannot create additional managers.</p></div>
+            </article>
+            <article class="faq-item">
+              <h3><button class="faq-question" id="q10" aria-expanded="false" aria-controls="a10" type="button"><span>How do buyers place a material order?</span><span class="faq-toggle" aria-hidden="true"></span></button></h3>
+              <div class="faq-answer" id="a10" role="region" aria-labelledby="q10" hidden><p>Signed-in buyer users can choose an eligible material and grade, enter a requested quantity and delivery address, and submit an order. The request is pending approval, and requested quantities are checked against available verified inventory.</p></div>
+            </article>
+            <article class="faq-item">
+              <h3><button class="faq-question" id="q11" aria-expanded="false" aria-controls="a11" type="button"><span>What if a buyer needs to reject a delivery?</span><span class="faq-toggle" aria-hidden="true"></span></button></h3>
+              <div class="faq-answer" id="a11" role="region" aria-labelledby="q11" hidden><p>After delivery evidence is submitted, the buyer can accept the delivery or reject it with a reason. A rejected delivery goes to the administrator workflow for review and possible redispatch or return resolution.</p></div>
+            </article>
+            <article class="faq-item">
+              <h3><button class="faq-question" id="q12" aria-expanded="false" aria-controls="a12" type="button"><span>When can a buyer submit payment details?</span><span class="faq-toggle" aria-hidden="true"></span></button></h3>
+              <div class="faq-answer" id="a12" role="region" aria-labelledby="q12" hidden><p>Payment submission is available after the buyer accepts delivery. The buyer submits payment details for administrator verification; a UPI payment requires a transaction reference.</p></div>
+            </article>
+            <article class="faq-item">
+              <h3><button class="faq-question" id="q13" aria-expanded="false" aria-controls="a13" type="button"><span>Who can I contact if I need help with my account?</span><span class="faq-toggle" aria-hidden="true"></span></button></h3>
+              <div class="faq-answer" id="a13" role="region" aria-labelledby="q13" hidden><p>Use our <a href="{% url 'contact' %}">contact page</a> or email <a href="mailto:hello@bin2buyer.in">hello@bin2buyer.in</a> with your registered email address and a brief description of your question.</p></div>
+            </article>
+          </section>
+        </div>
       </div>
     </section>
+    <section class="faq-contact-wrap"><div class="b2b-public-wrap faq-contact"><div><p class="faq-kicker">Need more help?</p><h2>Talk to the Bin2Buyer team.</h2><p>Send your question through the contact page and include your registered email address.</p></div><a class="b2b-btn b2b-btn-primary" href="{% url 'contact' %}">Contact us <span aria-hidden="true">&rarr;</span></a></div></section>
   </main>
-
-  <footer class="ip-footer">
-    <div class="ip-wrap ip-footer-inner">
-      <span>&copy; {% now "Y" %} Bin2Buyer &middot; Waste collected. Value connected.</span>
-      <span><a href="{% url 'home' %}">Home</a> &middot; <a href="{% url 'how-it-works' %}">How it works</a> &middot; <a href="{% url 'contact' %}">Contact</a></span>
-    </div>
-  </footer>
+  {% include 'partials/public_footer.html' %}
 </div>
 {% endblock %}
-
 {% block extra_js %}
 <script>
-document.querySelectorAll('.ip-question').forEach(function(button){
-  button.addEventListener('click',function(){
-    var item=button.closest('.ip-item');
-    var expanded=button.getAttribute('aria-expanded')==='true';
-    var panel=document.getElementById(button.getAttribute('aria-controls'));
-    button.setAttribute('aria-expanded',String(!expanded));
-    panel.hidden=expanded;
-    if(item)item.classList.toggle('is-open',!expanded);
+(function () {
+  'use strict';
+  document.querySelectorAll('.faq-question').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var expanded = button.getAttribute('aria-expanded') === 'true';
+      var panel = document.getElementById(button.getAttribute('aria-controls'));
+      var item = button.closest('.faq-item');
+      if (!panel) return;
+      button.setAttribute('aria-expanded', String(!expanded));
+      panel.hidden = expanded;
+      if (item) item.classList.toggle('is-open', !expanded);
+    });
   });
-});
+}());
 </script>
 {% endblock %}
