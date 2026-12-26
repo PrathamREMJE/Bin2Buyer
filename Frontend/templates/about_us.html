@@ -2,172 +2,197 @@
 {% load static %}
 
 {% block title %}About Us | Bin2Buyer{% endblock %}
+
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/public-layout.css' %}">
 <link rel="stylesheet" href="{% static 'css/pages/about.css' %}">
 {% endblock %}
 
 {% block content %}
-<div class="about-page" id="top">
-  <header class="about-nav">
-    <div class="about-wrap about-nav-inner">
-      <a class="about-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home">
-        <img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span>
-      </a>
-      <nav class="about-links" aria-label="Main navigation">
-        <a href="{% url 'home' %}">Home</a>
-        <a href="{% url 'about-us' %}" aria-current="page">About</a>
-        <a href="{% url 'how-it-works' %}">How It Works</a>
-        <a href="{% url 'materials' %}">Materials</a>
-        <a href="{% url 'faq' %}">FAQ</a>
-        <a href="{% url 'contact' %}">Contact</a>
-      </nav>
-      <div class="about-actions">
-        {% if request.user.is_authenticated %}
-          {% if request.user.role == 'SELLER' %}
-            <a class="about-login" href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
-          {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
-            <a class="about-login" href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
-          {% endif %}
-          <span class="about-greeting">Hi, {{ request.user.name }}</span>
-          <form method="post" action="{% url 'logout' %}">
-            {% csrf_token %}
-            <button class="about-btn" type="submit">Log out</button>
-          </form>
-        {% else %}
-          <a class="about-login" href="{% url 'login' %}">Log in</a>
-          <a class="about-btn" href="{% url 'register' %}">Sign up <span aria-hidden="true">&rarr;</span></a>
-        {% endif %}
-      </div>
-      <button class="about-menu" type="button" aria-expanded="false" aria-controls="about-mobile" aria-label="Open navigation">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-      </button>
-    </div>
-    <nav class="about-mobile about-wrap" id="about-mobile" aria-label="Mobile navigation" hidden>
-      <a href="{% url 'home' %}">Home</a>
-      <a href="{% url 'about-us' %}" aria-current="page">About</a>
-      <a href="{% url 'how-it-works' %}">How It Works</a>
-      <a href="{% url 'materials' %}">Materials</a>
-      <a href="{% url 'faq' %}">FAQ</a>
-      <a href="{% url 'contact' %}">Contact</a>
-      <div class="about-mobile-actions">
-        {% if request.user.is_authenticated %}
-          <span class="about-greeting">Hi, {{ request.user.name }}</span>
-          {% if request.user.role == 'SELLER' %}
-            <a href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
-          {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
-            <a href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
-          {% endif %}
-          <form method="post" action="{% url 'logout' %}">
-            {% csrf_token %}
-            <button class="about-btn" type="submit">Log out</button>
-          </form>
-        {% else %}
-          <a href="{% url 'login' %}">Log in</a>
-          <a class="about-btn" href="{% url 'register' %}">Sign up</a>
-        {% endif %}
-      </div>
-    </nav>
-  </header>
+<div class="b2b-public-page" id="top">
+
+  {% include 'partials/public_header.html' %}
 
   <main>
+    <!-- ======================= 1. Hero ======================= -->
     <section class="about-hero" aria-labelledby="about-title">
-      <div class="about-wrap about-hero-inner">
+      <div class="b2b-public-wrap about-hero-inner">
         <div>
-          <p class="about-kicker">A better way to move materials forward</p>
-          <h1 id="about-title">Waste has value.<br><span>Let&rsquo;s connect it.</span></h1>
-          <p class="about-lede">Bin2Buyer brings people who have recyclable materials together with businesses that can put them to use&mdash;making the next step clearer, fairer, and more organised for everyone.</p>
+          <p class="about-eyebrow-pill"><span class="about-eyebrow-dot" aria-hidden="true"></span>About Bin2Buyer</p>
+          <h1 id="about-title">Structured collection.<br><span>Verified material supply.</span></h1>
+          <p class="about-lede">Bin2Buyer is a B2B waste collection and recyclable-material marketplace platform connecting sellers of recyclable materials with buyer organisations through organised pickups, inspection, verification, and documented transactions.</p>
+
           <div class="about-hero-actions">
-            {% if request.user.is_authenticated and request.user.role == 'SELLER' %}
-              <a class="about-btn" href="{% url 'seller-dashboard' %}">Go to Seller Dashboard <span aria-hidden="true">&rarr;</span></a>
-            {% elif request.user.is_authenticated and request.user.role == 'BUYER_ADMIN' or request.user.is_authenticated and request.user.role == 'BUYER_MANAGER' %}
-              <a class="about-btn" href="{% url 'buyer-dashboard' %}">Go to Buyer Dashboard <span aria-hidden="true">&rarr;</span></a>
+            {% if request.user.is_authenticated %}
+              {% if request.user.is_staff or request.user.role == 'ADMIN' %}
+                <a class="b2b-btn b2b-btn-primary b2b-btn-lg" href="{% url 'admin:index' %}">Open Admin Portal <span aria-hidden="true">&rarr;</span></a>
+              {% elif request.user.role == 'SELLER' %}
+                <a class="b2b-btn b2b-btn-primary b2b-btn-lg" href="{% url 'seller-dashboard' %}">Go to Seller Dashboard <span aria-hidden="true">&rarr;</span></a>
+              {% elif request.user.role == 'DRIVER' %}
+                <a class="b2b-btn b2b-btn-primary b2b-btn-lg" href="{% url 'driver-dashboard' %}">Go to Driver Dashboard <span aria-hidden="true">&rarr;</span></a>
+              {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+                <a class="b2b-btn b2b-btn-primary b2b-btn-lg" href="{% url 'buyer-dashboard' %}">Go to Buyer Dashboard <span aria-hidden="true">&rarr;</span></a>
+              {% else %}
+                <a class="b2b-btn b2b-btn-primary b2b-btn-lg" href="{% url 'materials' %}">Explore materials <span aria-hidden="true">&rarr;</span></a>
+              {% endif %}
             {% else %}
-              <a class="about-btn" href="{% url 'register' %}">Join Bin2Buyer <span aria-hidden="true">&rarr;</span></a>
+              <a class="b2b-btn b2b-btn-primary b2b-btn-lg" href="{% url 'register' %}">Join Bin2Buyer <span aria-hidden="true">&rarr;</span></a>
             {% endif %}
-            <a class="about-btn about-btn-light" href="{% url 'how-it-works' %}">See how it works</a>
+            <a class="b2b-btn b2b-btn-outline b2b-btn-lg" href="{% url 'how-it-works' %}">See how it works</a>
           </div>
         </div>
-        <div class="about-art" aria-label="Illustration of materials moving through a circular reuse cycle" role="img">
-          <svg viewBox="0 0 320 240" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M83 71c27-31 75-38 110-15l13 9" stroke="#8BE0B5" stroke-width="8" stroke-linecap="round"/><path d="m191 48 18 18-25 4" stroke="#8BE0B5" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M240 113c10 40-10 82-48 101l-14 6" stroke="#8BE0B5" stroke-width="8" stroke-linecap="round"/><path d="m188 201-12 20-11-23" stroke="#8BE0B5" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M103 203c-39-15-61-55-52-96l4-15" stroke="#8BE0B5" stroke-width="8" stroke-linecap="round"/><path d="m45 106 12-20 13 22" stroke="#8BE0B5" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M126 104h68l-6 60h-56l-6-60Z" fill="#F1A45E"/><path d="M120 96h80v12h-80z" fill="#FFD19F"/><path d="M145 86h30v10h-30z" fill="#FFD19F"/><path d="M151 120v28m18-28v28" stroke="#9B4F25" stroke-width="6" stroke-linecap="round"/></svg>
-          <span class="about-art-label">Collect &middot; connect &middot; reuse</span>
+
+        <div class="about-art" role="img" aria-label="Illustration of recyclable materials moving through a structured circular cycle">
+          <svg viewBox="0 0 320 240" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M83 71c27-31 75-38 110-15l13 9" stroke="#86EFAC" stroke-width="8" stroke-linecap="round"/>
+            <path d="m191 48 18 18-25 4" stroke="#86EFAC" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M240 113c10 40-10 82-48 101l-14 6" stroke="#86EFAC" stroke-width="8" stroke-linecap="round"/>
+            <path d="m188 201-12 20-11-23" stroke="#86EFAC" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M103 203c-39-15-61-55-52-96l4-15" stroke="#86EFAC" stroke-width="8" stroke-linecap="round"/>
+            <path d="m45 106 12-20 13 22" stroke="#86EFAC" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M126 104h68l-6 60h-56l-6-60Z" fill="#F97316"/>
+            <path d="M120 96h80v12h-80z" fill="#FDBA74"/>
+            <path d="M145 86h30v10h-30z" fill="#FDBA74"/>
+            <path d="M151 120v28m18-28v28" stroke="#7C2D12" stroke-width="6" stroke-linecap="round"/>
+          </svg>
+          <span class="about-art-caption">Collect &middot; Verify &middot; Supply</span>
         </div>
       </div>
     </section>
 
+    <!-- ======================= 2. Purpose & Business Model ======================= -->
     <section class="about-section" id="our-purpose">
-      <div class="about-wrap">
+      <div class="b2b-public-wrap">
         <div class="about-heading">
-          <p class="about-kicker">Why Bin2Buyer</p>
-          <h2>Practical connections for a more circular economy.</h2>
-          <p>Recyclable materials can be difficult to sort, price, and source reliably. We&rsquo;re building a straightforward platform that makes doorstep recovery and business sourcing transparent.</p>
+          <p class="about-kicker">What Bin2Buyer is</p>
+          <h2>A practical coordination platform for recyclable materials.</h2>
+          <p>Sorting, pricing, inspecting, and sourcing recyclable waste often suffers from informal handoffs and unclear records. Bin2Buyer brings each stage into one accountable workflow.</p>
         </div>
+
         <div class="about-story">
-          <article class="about-card featured">
-            <div class="about-card-mark" aria-hidden="true">&#8599;</div>
+          <article class="about-story-card is-featured">
+            <span class="about-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>
+            </span>
             <h3>Our purpose</h3>
-            <p>Help people turn recyclable waste into a useful resource by connecting sellers with responsible buyers through organised collection, verified weighing, and transparent transactions.</p>
+            <p>Help sellers turn sorted recyclable waste into a fairly priced resource while giving buyer organisations a structured way to source quality-graded, warehouse-verified material supply.</p>
           </article>
-          <article class="about-card">
-            <div class="about-card-mark" aria-hidden="true">&#9678;</div>
-            <h3>What we believe</h3>
-            <p>Better outcomes start with clear pricing and reliable coordination. When materials are sorted and graded properly, communities earn fairly and businesses source with confidence.</p>
+
+          <article class="about-story-card">
+            <span class="about-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+            </span>
+            <h3>How the business model works</h3>
+            <p>Bin2Buyer coordinates two distinct sides under clear platform oversight: procuring inspected recyclable batches from sellers using configured purchase rates, verifying collected material into inventory, and fulfilling buyer orders at configured selling rates.</p>
+          </article>
+        </div>
+
+        <p class="about-note"><strong>What we are:</strong> Bin2Buyer operates as a private waste-collection and buyer-supply management platform &mdash; providing the digital workflow, inspection tracking, warehouse verification, and documentation that connect both sides of the transaction.</p>
+      </div>
+    </section>
+
+    <!-- ======================= 3. Who We Serve ======================= -->
+    <section class="about-section about-section-tint" id="who-we-serve">
+      <div class="b2b-public-wrap">
+        <div class="about-heading about-heading-center">
+          <p class="about-kicker">Who Bin2Buyer connects</p>
+          <h2>Built around clear roles and responsibilities.</h2>
+          <p>Every participant sees the workflow, actions, and records relevant to their role.</p>
+        </div>
+
+        <div class="about-grid-3">
+          <article class="about-info-card">
+            <span class="about-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.4-3.6 4.2-5.4 7-5.4s5.6 1.8 7 5.4"/></svg>
+            </span>
+            <h3>Waste Sellers</h3>
+            <p>Individuals and locations with sorted paper, plastic, metal, textile, or e-waste. Sellers submit pickup requests with photos, review inspection-based offers, and decide whether to accept before collection.</p>
+          </article>
+
+          <article class="about-info-card">
+            <span class="about-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5h12v10h-12z"/><path d="M14.5 10h4l3 3.5v3h-7"/><circle cx="6.5" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/></svg>
+            </span>
+            <h3>Collection &amp; Delivery Drivers</h3>
+            <p>Operational staff handling assigned pickups and buyer deliveries. Drivers record measured weights, assign quality grades, capture inspection or delivery photos, and submit payment details for verification.</p>
+          </article>
+
+          <article class="about-info-card">
+            <span class="about-card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7.5" width="18" height="13" rx="2.5"/><path d="M8.5 7.5V6a3.5 3.5 0 0 1 3.5-3.5 3.5 3.5 0 0 1 3.5 3.5v1.5"/><path d="M3 13h18"/></svg>
+            </span>
+            <h3>Buyer Organisations</h3>
+            <p>Businesses sourcing recyclable raw materials. Buyer Admins manage their organisation profile and Buyer Managers, browse warehouse-verified inventory, place orders, inspect deliveries, submit payments, and print invoices.</p>
           </article>
         </div>
       </div>
     </section>
 
-    <section class="about-section about-flow" id="how-it-works">
-      <div class="about-wrap">
+    <!-- ======================= 4. Operating Principles ======================= -->
+    <section class="about-section" id="operating-approach">
+      <div class="b2b-public-wrap">
         <div class="about-heading">
-          <p class="about-kicker">How it works</p>
-          <h2>From material to next use, with fewer hurdles.</h2>
-          <p>A simple starting point for sellers and businesses looking to participate in circular material recovery.</p>
+          <p class="about-kicker">Operating approach</p>
+          <h2>Transparency at every handoff.</h2>
+          <p>Our workflow enforces clear checkpoints rather than informal agreements.</p>
         </div>
-        <div class="about-steps">
-          <article class="about-step"><span class="about-step-num">01</span><h3>Share what you have</h3><p>Sellers create an account and submit pickup details for recyclable paper, plastic, metal, textile, or e-waste.</p></article>
-          <article class="about-step"><span class="about-step-num">02</span><h3>Inspect &amp; verify quality</h3><p>Collection teams inspect and weigh materials transparently so both sellers and businesses receive accurate grading.</p></article>
-          <article class="about-step"><span class="about-step-num">03</span><h3>Connect to responsible buyers</h3><p>Registered businesses browse verified inventory and arrange material deliveries with clear documentation.</p></article>
+
+        <div class="about-principles">
+          <article class="about-principle">
+            <span class="about-step-num">01</span>
+            <h3>Documented inspection &amp; grading</h3>
+            <p>Pickup weight, quality grade (A, B, or C), and photographic evidence are recorded during on-site inspection so offer amounts stay tied to actual measured material.</p>
+          </article>
+
+          <article class="about-principle">
+            <span class="about-step-num">02</span>
+            <h3>Manual warehouse &amp; admin oversight</h3>
+            <p>Collected batches undergo warehouse verification before entering buyer inventory. Order approvals, driver assignment, rejected deliveries, and payments are reviewed by platform administrators.</p>
+          </article>
+
+          <article class="about-principle">
+            <span class="about-step-num">03</span>
+            <h3>Clear transaction records</h3>
+            <p>Sellers review offers before collection proceeds. Buyers verify delivered quantities, submit payment references with optional proof, and access printable invoices for delivered orders.</p>
+          </article>
+        </div>
+
+        <div class="about-flow-link">
+          <a class="b2b-btn b2b-btn-outline" href="{% url 'how-it-works' %}">Explore the full step-by-step workflow <span aria-hidden="true">&rarr;</span></a>
         </div>
       </div>
     </section>
 
-    <section class="about-wrap about-cta" aria-labelledby="about-cta-title">
-      <div>
-        <h2 id="about-cta-title">Ready to make more of your materials?</h2>
-        <p>Join Bin2Buyer as an individual Seller or a Business Buyer and take your next step.</p>
+    <!-- ======================= 5. Closing CTA ======================= -->
+    <section class="about-cta-wrap" aria-labelledby="about-cta-title">
+      <div class="b2b-public-wrap">
+        <div class="about-cta">
+          <div>
+            <p class="about-kicker">Get started</p>
+            <h2 id="about-cta-title">Ready to move materials through a clearer workflow?</h2>
+            <p>Create an account as an individual Seller or register your organisation as a Business Buyer.</p>
+          </div>
+          <div class="about-cta-actions">
+            {% if request.user.is_authenticated %}
+              {% if request.user.is_staff or request.user.role == 'ADMIN' %}
+                <a class="b2b-btn b2b-btn-accent b2b-btn-lg" href="{% url 'admin:index' %}">Open Admin Portal <span aria-hidden="true">&rarr;</span></a>
+              {% elif request.user.role == 'SELLER' %}
+                <a class="b2b-btn b2b-btn-accent b2b-btn-lg" href="{% url 'seller-dashboard' %}">Go to Seller Dashboard <span aria-hidden="true">&rarr;</span></a>
+              {% elif request.user.role == 'DRIVER' %}
+                <a class="b2b-btn b2b-btn-accent b2b-btn-lg" href="{% url 'driver-dashboard' %}">Go to Driver Dashboard <span aria-hidden="true">&rarr;</span></a>
+              {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+                <a class="b2b-btn b2b-btn-accent b2b-btn-lg" href="{% url 'buyer-dashboard' %}">Go to Buyer Dashboard <span aria-hidden="true">&rarr;</span></a>
+              {% endif %}
+            {% else %}
+              <a class="b2b-btn b2b-btn-accent b2b-btn-lg" href="{% url 'register' %}">Create account <span aria-hidden="true">&rarr;</span></a>
+            {% endif %}
+            <a class="b2b-btn b2b-btn-outline b2b-btn-lg" href="{% url 'contact' %}">Contact us</a>
+          </div>
+        </div>
       </div>
-      {% if request.user.is_authenticated and request.user.role == 'SELLER' %}
-        <a class="about-btn" href="{% url 'seller-dashboard' %}">Go to Seller Dashboard <span aria-hidden="true">&rarr;</span></a>
-      {% elif request.user.is_authenticated and request.user.role == 'BUYER_ADMIN' or request.user.is_authenticated and request.user.role == 'BUYER_MANAGER' %}
-        <a class="about-btn" href="{% url 'buyer-dashboard' %}">Go to Buyer Dashboard <span aria-hidden="true">&rarr;</span></a>
-      {% else %}
-        <a class="about-btn" href="{% url 'register' %}">Create your account <span aria-hidden="true">&rarr;</span></a>
-      {% endif %}
     </section>
   </main>
 
-  <footer class="about-footer">
-    <div class="about-wrap about-footer-inner">
-      <span>&copy; {% now "Y" %} Bin2Buyer. Waste collected. Value connected.</span>
-      <span>Questions? <a href="{% url 'contact' %}">Contact us</a> or write to <a href="mailto:hello@bin2buyer.in">hello@bin2buyer.in</a></span>
-      <a href="#top">Back to top &uarr;</a>
-    </div>
-  </footer>
+  {% include 'partials/public_footer.html' %}
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script>
-(function(){
-  var button=document.querySelector('.about-menu');
-  var panel=document.getElementById('about-mobile');
-  if(!button||!panel)return;
-  function close(){panel.hidden=true;panel.classList.remove('open');button.setAttribute('aria-expanded','false');button.setAttribute('aria-label','Open navigation');}
-  button.addEventListener('click',function(){var opening=panel.hidden;panel.hidden=!opening;panel.classList.toggle('open',opening);button.setAttribute('aria-expanded',String(opening));button.setAttribute('aria-label',opening?'Close navigation':'Open navigation');});
-  panel.addEventListener('click',function(event){if(event.target.closest('a'))close();});
-  document.addEventListener('keydown',function(event){if(event.key==='Escape'&&!panel.hidden){close();button.focus();}});
-  document.addEventListener('click',function(event){if(!panel.hidden&&!event.target.closest('.about-nav'))close();});
-  window.addEventListener('resize',function(){if(window.innerWidth>860)close();});
-})();
-</script>
 {% endblock %}
