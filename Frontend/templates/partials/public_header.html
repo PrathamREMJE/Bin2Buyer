@@ -1,0 +1,95 @@
+{% load static %}
+{% with current=request.resolver_match.url_name %}
+<header class="b2b-pub-header" id="public-header">
+  <div class="b2b-public-wrap b2b-pub-nav-inner">
+    <a class="b2b-pub-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home">
+      <img src="{% static 'images/bin2buyer-logo.webp' %}" alt="" width="40" height="40">
+      <span>Bin<em>2</em>Buyer</span>
+    </a>
+
+    <nav class="b2b-pub-links" aria-label="Primary">
+      <a href="{% url 'home' %}" {% if current == 'home' %}aria-current="page"{% endif %}>Home</a>
+      <a href="{% url 'about-us' %}" {% if current == 'about-us' %}aria-current="page"{% endif %}>About</a>
+      <a href="{% url 'how-it-works' %}" {% if current == 'how-it-works' %}aria-current="page"{% endif %}>How It Works</a>
+      <a href="{% url 'materials' %}" {% if current == 'materials' %}aria-current="page"{% endif %}>Materials</a>
+      <a href="{% url 'faq' %}" {% if current == 'faq' %}aria-current="page"{% endif %}>FAQ</a>
+      <a href="{% url 'contact' %}" {% if current == 'contact' %}aria-current="page"{% endif %}>Contact</a>
+    </nav>
+
+    <div class="b2b-pub-actions">
+      {% if request.user.is_authenticated %}
+        {% if request.user.is_staff or request.user.role == 'ADMIN' %}
+          <a class="b2b-pub-text-link" href="{% url 'admin:index' %}">Admin Portal</a>
+        {% elif request.user.role == 'SELLER' %}
+          <a class="b2b-pub-text-link" href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
+        {% elif request.user.role == 'DRIVER' %}
+          <a class="b2b-pub-text-link" href="{% url 'driver-dashboard' %}">Driver Dashboard</a>
+        {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+          <a class="b2b-pub-text-link" href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
+        {% endif %}
+        <span class="b2b-pub-greeting">Hi, {{ request.user.name }}</span>
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button class="b2b-btn b2b-btn-outline b2b-btn-sm" type="submit">Log out</button>
+        </form>
+      {% else %}
+        <a class="b2b-pub-text-link" href="{% url 'login' %}">Log in</a>
+        <a class="b2b-btn b2b-btn-primary b2b-btn-sm" href="{% url 'register' %}">Sign up</a>
+      {% endif %}
+    </div>
+
+    <button
+      class="b2b-pub-menu-btn"
+      id="public-menu-button"
+      type="button"
+      aria-label="Open navigation menu"
+      aria-controls="public-mobile-nav"
+      aria-expanded="false"
+    >
+      <svg class="b2b-icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h16"/>
+      </svg>
+      <svg class="b2b-icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M6 6l12 12M18 6L6 18"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<div class="b2b-pub-backdrop" id="public-nav-backdrop" hidden></div>
+
+<div class="b2b-pub-mobile-nav" id="public-mobile-nav" hidden>
+  <div class="b2b-public-wrap">
+    <nav aria-label="Mobile navigation">
+      <a href="{% url 'home' %}" {% if current == 'home' %}aria-current="page"{% endif %}>Home</a>
+      <a href="{% url 'about-us' %}" {% if current == 'about-us' %}aria-current="page"{% endif %}>About</a>
+      <a href="{% url 'how-it-works' %}" {% if current == 'how-it-works' %}aria-current="page"{% endif %}>How It Works</a>
+      <a href="{% url 'materials' %}" {% if current == 'materials' %}aria-current="page"{% endif %}>Materials</a>
+      <a href="{% url 'faq' %}" {% if current == 'faq' %}aria-current="page"{% endif %}>FAQ</a>
+      <a href="{% url 'contact' %}" {% if current == 'contact' %}aria-current="page"{% endif %}>Contact</a>
+
+      <div class="b2b-pub-mobile-actions">
+        {% if request.user.is_authenticated %}
+          <span class="b2b-pub-greeting">Signed in as {{ request.user.name }}</span>
+          {% if request.user.is_staff or request.user.role == 'ADMIN' %}
+            <a class="b2b-btn b2b-btn-outline" href="{% url 'admin:index' %}">Admin Portal</a>
+          {% elif request.user.role == 'SELLER' %}
+            <a class="b2b-btn b2b-btn-outline" href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
+          {% elif request.user.role == 'DRIVER' %}
+            <a class="b2b-btn b2b-btn-outline" href="{% url 'driver-dashboard' %}">Driver Dashboard</a>
+          {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+            <a class="b2b-btn b2b-btn-outline" href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
+          {% endif %}
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button class="b2b-btn b2b-btn-primary" type="submit">Log out</button>
+          </form>
+        {% else %}
+          <a class="b2b-btn b2b-btn-outline" href="{% url 'login' %}">Log in</a>
+          <a class="b2b-btn b2b-btn-primary" href="{% url 'register' %}">Sign up</a>
+        {% endif %}
+      </div>
+    </nav>
+  </div>
+</div>
+{% endwith %}
