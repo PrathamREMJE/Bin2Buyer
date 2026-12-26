@@ -4,400 +4,288 @@
 {% block title %}Bin2Buyer | Waste collected. Value connected.{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/public-layout.css' %}">
 <link rel="stylesheet" href="{% static 'css/pages/home.css' %}">
 {% endblock %}
 
 {% block content %}
-<div class="b2-home" id="top">
+<div class="b2b-public-page b2-home" id="top">
 
-  <!-- ======================= Navigation ======================= -->
-  <header class="b2-nav" id="b2-header">
-    <div class="b2-wrap b2-nav-inner">
-      <a class="b2-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home">
-        <img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span>
-      </a>
-      <nav class="b2-links" aria-label="Primary">
-        <a href="#home" data-spy="home">Home</a>
-        <a href="{% url 'about-us' %}">About</a>
-        <a href="{% url 'how-it-works' %}">How It Works</a>
-        <a href="{% url 'materials' %}">Materials</a>
-        <a href="{% url 'faq' %}">FAQ</a>
-        <a href="{% url 'contact' %}">Contact</a>
-      </nav>
-
-      <div class="b2-actions">
-
-        {% if request.user.is_authenticated %}
-
-          {% if request.user.role == 'SELLER' %}
-            <a class="b2-login" href="{% url 'seller-dashboard' %}">
-              Seller Dashboard
-            </a>
-          {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
-            <a class="b2-login" href="{% url 'buyer-dashboard' %}">
-              Buyer Dashboard
-            </a>
-          {% endif %}
-
-          <span class="b2-greeting">
-            Hi, {{ request.user.name }}
-          </span>
-
-          <form method="post" action="{% url 'logout' %}">
-            {% csrf_token %}
-            <button class="b2-button b2-primary" type="submit">
-              Log out
-            </button>
-          </form>
-
-        {% else %}
-
-          <a class="b2-login" href="{% url 'login' %}">
-            Log in
-          </a>
-
-          <a class="b2-button b2-primary" href="{% url 'register' %}">
-            Sign up
-          </a>
-
-        {% endif %}
-
-        <button class="b2-menu" id="b2-menu-button"
-                type="button"
-                aria-label="Open navigation"
-                aria-controls="b2-mobile-panel"
-                aria-expanded="false">
-
-          <svg class="b2-icon-open" viewBox="0 0 24 24"
-               fill="none" stroke="currentColor"
-               stroke-width="2" stroke-linecap="round"
-               aria-hidden="true">
-            <path d="M4 7h16M4 12h16M4 17h16"/>
-          </svg>
-
-          <svg class="b2-icon-close" viewBox="0 0 24 24"
-               fill="none" stroke="currentColor"
-               stroke-width="2" stroke-linecap="round"
-               aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18"/>
-          </svg>
-
-        </button>
-      </div>
-
-    </div>
-    <div class="b2-mobile-panel" id="b2-mobile-panel">
-      <div class="b2-wrap">
-        <nav aria-label="Mobile">
-          <a href="#home" data-spy="home">Home</a>
-          <a href="{% url 'about-us' %}">About</a>
-          <a href="{% url 'how-it-works' %}">How It Works</a>
-          <a href="{% url 'materials' %}">Materials</a>
-          <a href="{% url 'faq' %}">FAQ</a>
-          <a href="{% url 'contact' %}">Contact</a>
-
-          <div class="b2-mobile-cta">
-
-            {% if request.user.is_authenticated %}
-
-              <span class="b2-greeting">
-                Hi, {{ request.user.name }}
-              </span>
-
-              {% if request.user.role == 'SELLER' %}
-                <a class="b2-button b2-secondary"
-                   href="{% url 'seller-dashboard' %}">
-                  Seller Dashboard
-                </a>
-              {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
-                <a class="b2-button b2-secondary"
-                   href="{% url 'buyer-dashboard' %}">
-                  Buyer Dashboard
-                </a>
-              {% endif %}
-
-              <form method="post" action="{% url 'logout' %}">
-                {% csrf_token %}
-                <button class="b2-button b2-primary" type="submit">
-                  Log out
-                </button>
-              </form>
-
-            {% else %}
-
-              <a class="b2-button b2-secondary" href="{% url 'login' %}">
-                Log in
-              </a>
-
-              <a class="b2-button b2-primary" href="{% url 'register' %}">
-                Sign up
-              </a>
-
-            {% endif %}
-
-          </div>
-
-        </nav>
-      </div>
-    </div>
-  </header>
+  {% include 'partials/public_header.html' %}
 
   <main>
     {% if messages %}
-      <div class="b2-alerts" role="status" aria-live="polite">
-        <div class="b2-wrap">
+      <div class="b2b-pub-alerts" role="status" aria-live="polite">
+        <div class="b2b-public-wrap b2b-alerts">
           {% for message in messages %}
-            <p class="b2-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</p>
+            <div class="b2b-alert {% if 'error' in message.tags %}b2b-alert-danger{% else %}b2b-alert-success{% endif %}">
+              <p>{{ message }}</p>
+            </div>
           {% endfor %}
         </div>
       </div>
     {% endif %}
 
-    <!-- ======================= Hero ======================= -->
+    <!-- ======================= 1. Hero ======================= -->
     <section class="b2-hero" id="home">
-      <div class="b2-wrap b2-hero-inner">
+      <div class="b2b-public-wrap b2-hero-inner">
         <div>
-          <p class="b2-pill"><i aria-hidden="true"></i>India&rsquo;s circular material marketplace</p>
+          <p class="b2-eyebrow-pill"><span class="b2-eyebrow-dot" aria-hidden="true"></span>India&rsquo;s circular material marketplace</p>
           <h1>Waste collected.<br><span>Value connected.</span></h1>
-          <p class="b2-lede">Sell recyclable waste with convenient doorstep pickups, or source quality-verified materials for your business&mdash;all through one trusted platform.</p>
+          <p class="b2-lede">Sell recyclable waste with doorstep inspection and weighing, or source warehouse-verified materials for your business through one structured platform.</p>
+
           <div class="b2-hero-actions">
             {% if request.user.is_authenticated %}
-              {% if request.user.role == 'SELLER' %}
-                <a class="b2-button b2-primary" href="{% url 'seller-dashboard' %}">Go to Seller Dashboard <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
-                <a class="b2-button b2-secondary" href="#estimator">Estimate earnings</a>
+              {% if request.user.is_staff or request.user.role == 'ADMIN' %}
+                <a class="b2b-btn b2b-btn-primary b2b-btn-lg" href="{% url 'admin:index' %}">Open Admin Portal <span aria-hidden="true">&rarr;</span></a>
+              {% elif request.user.role == 'SELLER' %}
+                <a class="b2b-btn b2b-btn-primary b2b-btn-lg" href="{% url 'seller-dashboard' %}">Go to Seller Dashboard <span aria-hidden="true">&rarr;</span></a>
+              {% elif request.user.role == 'DRIVER' %}
+                <a class="b2b-btn b2b-btn-primary b2b-btn-lg" href="{% url 'driver-dashboard' %}">Go to Driver Dashboard <span aria-hidden="true">&rarr;</span></a>
               {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
-                <a class="b2-button b2-primary" href="{% url 'buyer-dashboard' %}">Go to Buyer Dashboard <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
-                <a class="b2-button b2-secondary" href="{% url 'materials' %}">Explore materials</a>
+                <a class="b2b-btn b2b-btn-primary b2b-btn-lg" href="{% url 'buyer-dashboard' %}">Go to Buyer Dashboard <span aria-hidden="true">&rarr;</span></a>
               {% else %}
-                <a class="b2-button b2-primary" href="{% url 'materials' %}">Explore materials <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
-                <a class="b2-button b2-secondary" href="#estimator">Estimate earnings</a>
+                <a class="b2b-btn b2b-btn-primary b2b-btn-lg" href="{% url 'materials' %}">Explore materials <span aria-hidden="true">&rarr;</span></a>
               {% endif %}
+              <a class="b2b-btn b2b-btn-outline b2b-btn-lg" href="#estimator">Estimate earnings</a>
             {% else %}
-              <a class="b2-button b2-primary" href="{% url 'register' %}?type=individual">Sell your waste <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
-              <a class="b2-button b2-secondary" href="#estimator">Estimate earnings</a>
+              <a class="b2b-btn b2b-btn-primary b2b-btn-lg" href="{% url 'register' %}?type=individual">Sell your waste <span aria-hidden="true">&rarr;</span></a>
+              <a class="b2b-btn b2b-btn-outline b2b-btn-lg" href="{% url 'register' %}?type=business">Source for business</a>
             {% endif %}
           </div>
+
           <ul class="b2-trust">
-            <li><span class="b2-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>Verified weights</li>
-            <li><span class="b2-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>Transparent rates</li>
-            <li><span class="b2-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>Secure UPI payments</li>
+            <li><span class="b2-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>Verified doorstep weights</li>
+            <li><span class="b2-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>Grade A, B &amp; C classification</li>
+            <li><span class="b2-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg></span>Structured payment records</li>
           </ul>
         </div>
 
         <div class="b2-visual">
           <div class="b2-visual-card" role="img" aria-label="Illustration of a Bin2Buyer collection warehouse with sorted material bales and a delivery truck">
-            <svg viewBox="0 0 640 470" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+            <svg viewBox="0 0 640 440" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
               <defs>
                 <linearGradient id="b2sky" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stop-color="#eefaf2"/><stop offset="1" stop-color="#cdeeda"/>
+                  <stop offset="0" stop-color="#EDF7F2"/><stop offset="1" stop-color="#D4EBDD"/>
                 </linearGradient>
                 <linearGradient id="b2roof" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stop-color="#0b7a5c"/><stop offset="1" stop-color="#05543f"/>
+                  <stop offset="0" stop-color="#075C46"/><stop offset="1" stop-color="#04382C"/>
                 </linearGradient>
               </defs>
-              <rect width="640" height="470" fill="url(#b2sky)"/>
-              <circle cx="548" cy="78" r="34" fill="#fff" opacity=".75"/>
-              <circle cx="548" cy="78" r="52" fill="#fff" opacity=".3"/>
-              <g fill="#b8dcc6" opacity=".65">
-                <rect x="28" y="150" width="52" height="170" rx="4"/><rect x="92" y="185" width="42" height="135" rx="4"/>
-                <rect x="532" y="165" width="46" height="155" rx="4"/><rect x="586" y="195" width="38" height="125" rx="4"/>
+              <rect width="640" height="440" fill="url(#b2sky)"/>
+              <circle cx="548" cy="70" r="32" fill="#fff" opacity=".75"/>
+              <circle cx="548" cy="70" r="48" fill="#fff" opacity=".3"/>
+              <g fill="#BDDCC9" opacity=".65">
+                <rect x="28" y="138" width="52" height="170" rx="4"/><rect x="92" y="173" width="42" height="135" rx="4"/>
+                <rect x="532" y="153" width="46" height="155" rx="4"/><rect x="586" y="183" width="38" height="125" rx="4"/>
               </g>
-              <!-- Warehouse -->
-              <path d="M150 178 L320 108 L490 178 L478 178 L478 322 L162 322 L162 178 Z" fill="#ffffff"/>
-              <path d="M138 184 L320 106 L502 184 L484 196 L320 126 L156 196 Z" fill="url(#b2roof)"/>
-              <rect x="258" y="140" width="124" height="30" rx="8" fill="#05543f"/>
-              <text x="320" y="160" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="15" font-weight="700" letter-spacing="3" fill="#bff0d8">BIN2BUYER</text>
-              <g stroke="#cfe6da" stroke-width="4">
-                <path d="M196 214h92M196 240h92M196 266h92M352 214h92M352 240h92M352 266h92"/>
+              <path d="M150 164 L320 94 L490 164 L478 164 L478 308 L162 308 L162 164 Z" fill="#ffffff"/>
+              <path d="M138 170 L320 92 L502 170 L484 182 L320 112 L156 182 Z" fill="url(#b2roof)"/>
+              <rect x="258" y="126" width="124" height="30" rx="8" fill="#04382C"/>
+              <text x="320" y="146" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="14" font-weight="700" letter-spacing="3" fill="#BFE6D5">BIN2BUYER</text>
+              <g stroke="#D5E6DC" stroke-width="4">
+                <path d="M196 200h92M196 226h92M196 252h92M352 200h92M352 226h92M352 252h92"/>
               </g>
-              <rect x="282" y="242" width="76" height="80" rx="6" fill="#d9efe2"/>
-              <path d="M282 262h76M282 282h76M282 302h76" stroke="#a9d3bb" stroke-width="4"/>
-              <!-- Ground -->
-              <path d="M0 322h640v148H0z" fill="#a8d8bc"/>
-              <path d="M0 322h640v10H0z" fill="#8cc49e"/>
-              <ellipse cx="320" cy="408" rx="250" ry="17" fill="#000" opacity=".09"/>
-              <!-- Bale stacks -->
+              <rect x="282" y="228" width="76" height="80" rx="6" fill="#DCEEE3"/>
+              <path d="M282 248h76M282 268h76M282 288h76" stroke="#A7CCB5" stroke-width="4"/>
+              <path d="M0 308h640v132H0z" fill="#A9D4BA"/>
+              <path d="M0 308h640v10H0z" fill="#8DC0A0"/>
+              <ellipse cx="320" cy="390" rx="250" ry="15" fill="#000" opacity=".08"/>
               <g>
-                <rect x="96" y="316" width="104" height="52" rx="8" fill="#e8c795"/>
-                <rect x="104" y="266" width="88" height="50" rx="8" fill="#f2d5a8"/>
-                <path d="M148 316v52M148 266v50M96 342h104M104 291h88" stroke="#c49a5f" stroke-width="4"/>
-                <rect x="440" y="316" width="104" height="52" rx="8" fill="#9ec7e8"/>
-                <rect x="448" y="266" width="88" height="50" rx="8" fill="#bcd9f2"/>
-                <path d="M492 316v52M492 266v50M440 342h104M448 291h88" stroke="#6ea3cf" stroke-width="4"/>
+                <rect x="96" y="302" width="104" height="50" rx="7" fill="#E8C795"/>
+                <rect x="104" y="254" width="88" height="48" rx="7" fill="#F2D5A8"/>
+                <path d="M148 302v50M148 254v48M96 327h104M104 278h88" stroke="#C49A5F" stroke-width="4"/>
+                <rect x="440" y="302" width="104" height="50" rx="7" fill="#A5CAE6"/>
+                <rect x="448" y="254" width="88" height="48" rx="7" fill="#C2DCF0"/>
+                <path d="M492 302v50M492 254v48M440 327h104M448 278h88" stroke="#6E9EC4" stroke-width="4"/>
               </g>
-              <!-- Truck -->
               <g>
-                <rect x="232" y="330" width="150" height="62" rx="10" fill="#ffffff"/>
-                <path d="M382 344h34l22 24v24h-56z" fill="#ff7a1a"/>
-                <rect x="392" y="352" width="26" height="18" rx="4" fill="#d9f2ff"/>
-                <rect x="248" y="346" width="96" height="12" rx="6" fill="#d1f8e7"/>
-                <rect x="248" y="364" width="64" height="9" rx="4.5" fill="#e6f2ec"/>
-                <circle cx="272" cy="396" r="15" fill="#22303f"/><circle cx="272" cy="396" r="6.5" fill="#c9d6e2"/>
-                <circle cx="356" cy="396" r="15" fill="#22303f"/><circle cx="356" cy="396" r="6.5" fill="#c9d6e2"/>
-                <circle cx="412" cy="396" r="15" fill="#22303f"/><circle cx="412" cy="396" r="6.5" fill="#c9d6e2"/>
+                <rect x="232" y="316" width="150" height="60" rx="9" fill="#ffffff"/>
+                <path d="M382 330h34l22 24v22h-56z" fill="#F97316"/>
+                <rect x="392" y="338" width="26" height="17" rx="4" fill="#E0F2FE"/>
+                <rect x="248" y="332" width="96" height="12" rx="6" fill="#D1F5E5"/>
+                <rect x="248" y="350" width="64" height="9" rx="4.5" fill="#E5EFEA"/>
+                <circle cx="272" cy="380" r="14" fill="#17212B"/><circle cx="272" cy="380" r="6" fill="#C8D6CE"/>
+                <circle cx="356" cy="380" r="14" fill="#17212B"/><circle cx="356" cy="380" r="6" fill="#C8D6CE"/>
+                <circle cx="412" cy="380" r="14" fill="#17212B"/><circle cx="412" cy="380" r="6" fill="#C8D6CE"/>
               </g>
-              <path d="M40 428h560" stroke="#6fae86" stroke-width="5" stroke-linecap="round" stroke-dasharray="26 18"/>
+              <path d="M40 408h560" stroke="#71A786" stroke-width="4" stroke-linecap="round" stroke-dasharray="24 16"/>
             </svg>
           </div>
-          <div class="b2-float b2-float-rate" aria-hidden="true">
-            <span class="b2-float-icon orange">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v7a2 2 0 0 0 2 2h7L3 3z"/><circle cx="7.5" cy="7.5" r="1.4" fill="currentColor" stroke="none"/><path d="M12 12l9 9-5 1-4-4 1-5z" opacity="0"/><path d="M11 13l10 10M13.5 10.5l8 8" opacity="0"/><path d="M13 13l8 8-2.5 2.5L10.5 15.5z"/></svg>
-            </span>
-            <span><strong>Rates shown upfront</strong><small>No surprises at pickup</small></span>
-          </div>
-          <div class="b2-float b2-float-paid" aria-hidden="true">
-            <span class="b2-float-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>
-            </span>
-            <span><strong>Collection complete</strong><small>148 kg added to inventory</small></span>
-            <span class="b2-tag">Paid</span>
+          <div class="b2-hero-badges" aria-hidden="true">
+            <div class="b2-hero-note">
+              <span class="b2-note-icon is-orange">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M5 21h14M12 6L6 8l-2.4 6a2.6 2.6 0 0 0 4.8 0L6 8M12 6l6 2-2.4 6a2.6 2.6 0 0 1-4.8 0L18 8"/></svg>
+              </span>
+              <span><strong>Indicative rates upfront</strong><small>Final payout after inspection</small></span>
+            </div>
+            <div class="b2-hero-note">
+              <span class="b2-note-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>
+              </span>
+              <span><strong>Warehouse verified</strong><small>Before entering buyer stock</small></span>
+            </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ======================= Stats ======================= -->
-    <section class="b2-stats" aria-label="Illustrative marketplace activity">
-      <div class="b2-wrap">
-        <div class="b2-note">Illustrative example figures</div>
-        <div class="b2-stats-grid" id="b2-stats">
-          <div class="b2-stat"><strong><span data-count="18400">0</span>+</strong><span>Pickups completed</span></div>
-          <div class="b2-stat"><strong><span data-count="2850">0</span> T</strong><span>Waste recovered</span></div>
-          <div class="b2-stat"><strong><span data-count="120">0</span>+</strong><span>Buyer organisations</span></div>
-          <div class="b2-stat"><strong><span data-count="32">0</span></strong><span>Cities served</span></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ======================= About / paths ======================= -->
-    <section class="b2-section" id="about">
-      <div class="b2-wrap">
-        <div class="b2-heading b2-heading-split b2-reveal">
+    <!-- ======================= 2. Honest Platform Pillars ======================= -->
+    <section class="b2-pillars" aria-label="Bin2Buyer operational pillars">
+      <div class="b2b-public-wrap b2-pillars-grid">
+        <div class="b2-pillar">
+          <span class="b2-pillar-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5h12v10h-12z"/><path d="M14.5 10h4l3 3.5v3h-7"/><circle cx="6.5" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/></svg>
+          </span>
           <div>
-            <p class="b2-eyebrow">CHOOSE YOUR PATH</p>
-            <h2>One platform. Two ways to create value.</h2>
+            <h2>Doorstep Inspection</h2>
+            <p>Drivers inspect material condition and record actual weight on-site before pickup.</p>
           </div>
-          <p>Built for individuals who want a fair return and businesses that need dependable material supply.</p>
+        </div>
+        <div class="b2-pillar">
+          <span class="b2-pillar-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>
+          </span>
+          <div>
+            <h2>Quality Grading</h2>
+            <p>Batches are classified under clear Grade A, B, or C standards tied to published rates.</p>
+          </div>
+        </div>
+        <div class="b2-pillar">
+          <span class="b2-pillar-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          </span>
+          <div>
+            <h2>Warehouse Verification</h2>
+            <p>Every collected load is verified at the warehouse before becoming orderable stock.</p>
+          </div>
+        </div>
+        <div class="b2-pillar">
+          <span class="b2-pillar-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+          </span>
+          <div>
+            <h2>Traceable Payments &amp; Invoices</h2>
+            <p>Every transaction carries clear offer records, payment verification, and printable invoices.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= 3. Seller & Buyer Pathways ======================= -->
+    <section class="b2-section" id="about">
+      <div class="b2b-public-wrap">
+        <div class="b2-heading b2-heading-split">
+          <div>
+            <p class="b2-eyebrow">Choose your path</p>
+            <h2>One platform. Two clear ways to participate.</h2>
+          </div>
+          <p>Designed for individual sellers who want fair doorstep collection and businesses that need verified recyclable stock.</p>
         </div>
 
         <div class="b2-paths">
-          <article class="b2-path seller b2-reveal">
-            <span class="b2-symbol" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.4-3.6 4.2-5.4 7-5.4s5.6 1.8 7 5.4"/></svg>
+          <article class="b2-path is-seller">
+            <span class="b2-path-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.4-3.6 4.2-5.4 7-5.4s5.6 1.8 7 5.4"/></svg>
             </span>
-            <p class="b2-eyebrow">FOR INDIVIDUALS</p>
-            <h3>Turn your recyclables into income</h3>
-            <p>Schedule a pickup, get materials inspected and weighed at your doorstep, then receive payment directly.</p>
+            <p class="b2-eyebrow">For Individual Sellers</p>
+            <h3>Turn sorted recyclables into transparent income</h3>
+            <p>Submit a pickup request with your material photo and preferred schedule. Review the verified weight and final offer before approving collection.</p>
             {% if request.user.is_authenticated and request.user.role == 'SELLER' %}
-              <a class="b2-button b2-orange" href="{% url 'seller-dashboard' %}">Open Seller Dashboard <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+              <a class="b2b-btn b2b-btn-accent" href="{% url 'seller-dashboard' %}">Open Seller Dashboard <span aria-hidden="true">&rarr;</span></a>
             {% else %}
-              <a class="b2-button b2-orange" href="{% url 'register' %}?type=individual">Start selling <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+              <a class="b2b-btn b2b-btn-accent" href="{% url 'register' %}?type=individual">Start selling <span aria-hidden="true">&rarr;</span></a>
             {% endif %}
           </article>
 
-          <article class="b2-path b2-reveal">
-            <span class="b2-symbol" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7.5" width="18" height="13" rx="2.5"/><path d="M8.5 7.5V6a3.5 3.5 0 0 1 3.5-3.5h0A3.5 3.5 0 0 1 15.5 6v1.5"/><path d="M3 13h18"/></svg>
+          <article class="b2-path">
+            <span class="b2-path-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7.5" width="18" height="13" rx="2.5"/><path d="M8.5 7.5V6a3.5 3.5 0 0 1 3.5-3.5 3.5 3.5 0 0 1 3.5 3.5v1.5"/><path d="M3 13h18"/></svg>
             </span>
-            <p class="b2-eyebrow">FOR BUSINESSES</p>
-            <h3>Source verified materials with confidence</h3>
-            <p>Browse live inventory, request the quantity you need, and track delivery and invoices in one place.</p>
+            <p class="b2-eyebrow">For Business Buyers</p>
+            <h3>Source verified materials with clear documentation</h3>
+            <p>Register your organisation, browse warehouse-verified stock by grade, place purchase orders, inspect deliveries, and print invoices from one dashboard.</p>
             {% if request.user.is_authenticated and request.user.role == 'BUYER_ADMIN' or request.user.is_authenticated and request.user.role == 'BUYER_MANAGER' %}
-              <a class="b2-button b2-primary" href="{% url 'buyer-dashboard' %}">Open Buyer Dashboard <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+              <a class="b2b-btn b2b-btn-primary" href="{% url 'buyer-dashboard' %}">Open Buyer Dashboard <span aria-hidden="true">&rarr;</span></a>
             {% else %}
-              <a class="b2-button b2-primary" href="{% url 'materials' %}">Explore catalogue <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+              <a class="b2b-btn b2b-btn-primary" href="{% url 'materials' %}">Explore materials <span aria-hidden="true">&rarr;</span></a>
             {% endif %}
           </article>
-        </div>
-
-        <div class="b2-features">
-          <div class="b2-feature b2-reveal">
-            <span class="b2-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M5 21h14M12 6L6 8l-2.4 6a2.6 2.6 0 0 0 4.8 0L6 8M12 6l6 2-2.4 6a2.6 2.6 0 0 1-4.8 0L18 8"/></svg></span>
-            <div><strong>Verified weights</strong><p>Every load is inspected and weighed, so you know exactly what you are paid for.</p></div>
-          </div>
-          <div class="b2-feature b2-reveal">
-            <span class="b2-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="7.5" cy="7.5" r="1.4" fill="currentColor" stroke="none"/></svg></span>
-            <div><strong>Transparent rates</strong><p>See indicative rates before you book &mdash; no haggling at your doorstep.</p></div>
-          </div>
-          <div class="b2-feature b2-reveal">
-            <span class="b2-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M6.5 15h4"/></svg></span>
-            <div><strong>Secure UPI payments</strong><p>Accept the final deal and get paid directly through secure UPI.</p></div>
-          </div>
-          <div class="b2-feature b2-reveal">
-            <span class="b2-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5h12v10h-12z"/><path d="M14.5 10h4l3 3.5v3h-7"/><circle cx="6.5" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/><path d="M8.3 18.5h7.4"/></svg></span>
-            <div><strong>Doorstep pickup</strong><p>Choose a convenient date and our driver inspects and collects at your location.</p></div>
-          </div>
         </div>
       </div>
     </section>
 
-    <!-- ======================= Materials ======================= -->
-    <section class="b2-section b2-materials" id="materials">
-      <div class="b2-wrap b2-centered">
-        <div class="b2-heading b2-reveal">
-          <p class="b2-eyebrow">MATERIALS WE HANDLE</p>
-          <h2>Every material finds its next purpose</h2>
-          <p>Transparent rates and verified quality across the most in-demand recyclable categories. Select a material to estimate what your stock could earn.</p>
+    <!-- ======================= 4. Materials We Handle ======================= -->
+    <section class="b2-section b2-section-tint" id="materials">
+      <div class="b2b-public-wrap">
+        <div class="b2-heading">
+          <p class="b2-eyebrow">Materials we handle</p>
+          <h2>Core recyclable categories</h2>
+          <p>Select any category below to preview an indicative payout estimate using the calculator.</p>
         </div>
 
         <div class="b2-material-grid">
-          <article class="b2-material b2-reveal" data-material="paper" data-rate="16" data-name="Paper">
+          <article class="b2-material" data-material="paper" data-rate="16" data-name="Paper">
             <span class="b2-material-selected">Selected</span>
             <span class="b2-material-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h8L19 8v13.5H6z"/><path d="M14 2.5V8h5M9 13h6M9 17h6"/></svg></span>
             <h3>Paper</h3>
-            <p><span class="b2-material-rate">&#8377;16</span>/kg &middot; indicative</p>
+            <p><span class="b2-material-rate">&#8377;16</span> / kg &middot; indicative</p>
             <button class="b2-material-action" type="button" data-estimate="paper">Estimate earnings <span aria-hidden="true">&rarr;</span></button>
           </article>
 
-          <article class="b2-material b2-reveal" data-material="plastic" data-rate="28" data-name="Plastic">
+          <article class="b2-material" data-material="plastic" data-rate="28" data-name="Plastic">
             <span class="b2-material-selected">Selected</span>
             <span class="b2-material-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5h4M10.5 2.5v4.2L8.6 10v10a1.8 1.8 0 0 0 1.8 1.8h3.2a1.8 1.8 0 0 0 1.8-1.8V10l-1.9-3.3V2.5"/><path d="M8.6 14h6.8"/></svg></span>
             <h3>Plastic</h3>
-            <p><span class="b2-material-rate">&#8377;28</span>/kg &middot; indicative</p>
+            <p><span class="b2-material-rate">&#8377;28</span> / kg &middot; indicative</p>
             <button class="b2-material-action" type="button" data-estimate="plastic">Estimate earnings <span aria-hidden="true">&rarr;</span></button>
           </article>
 
-          <article class="b2-material b2-reveal" data-material="metal" data-rate="142" data-name="Metal">
+          <article class="b2-material" data-material="metal" data-rate="142" data-name="Metal">
             <span class="b2-material-selected">Selected</span>
             <span class="b2-material-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><circle cx="12" cy="12" r="3.2"/></svg></span>
             <h3>Metal</h3>
-            <p><span class="b2-material-rate">&#8377;142</span>/kg &middot; indicative</p>
+            <p><span class="b2-material-rate">&#8377;142</span> / kg &middot; indicative</p>
             <button class="b2-material-action" type="button" data-estimate="metal">Estimate earnings <span aria-hidden="true">&rarr;</span></button>
           </article>
 
-          <article class="b2-material b2-reveal" data-material="textile" data-rate="22" data-name="Textile">
+          <article class="b2-material" data-material="textile" data-rate="22" data-name="Textile">
             <span class="b2-material-selected">Selected</span>
             <span class="b2-material-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 4.8-9 4.8-9-4.8z"/><path d="M3.6 12.6L12 17l8.4-4.4M3.6 17L12 21.4l8.4-4.4"/></svg></span>
             <h3>Textile</h3>
-            <p><span class="b2-material-rate">&#8377;22</span>/kg &middot; indicative</p>
+            <p><span class="b2-material-rate">&#8377;22</span> / kg &middot; indicative</p>
             <button class="b2-material-action" type="button" data-estimate="textile">Estimate earnings <span aria-hidden="true">&rarr;</span></button>
           </article>
 
-          <article class="b2-material b2-reveal" data-material="ewaste" data-rate="85" data-name="E-waste">
+          <article class="b2-material" data-material="ewaste" data-rate="85" data-name="E-waste">
             <span class="b2-material-selected">Selected</span>
             <span class="b2-material-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 7V3.5M14 7V3.5M10 20.5V17M14 20.5V17M7 10H3.5M7 14H3.5M20.5 10H17M20.5 14H17"/></svg></span>
             <h3>E-waste</h3>
-            <p><span class="b2-material-rate">&#8377;85</span>/kg &middot; indicative</p>
+            <p><span class="b2-material-rate">&#8377;85</span> / kg &middot; indicative</p>
             <button class="b2-material-action" type="button" data-estimate="ewaste">Estimate earnings <span aria-hidden="true">&rarr;</span></button>
           </article>
         </div>
-        <p class="b2-rate-note">Sample rates for illustration. Final rates depend on material, quality and location, and are confirmed at pickup.</p>
+
+        <p class="b2-rate-note">Illustrative indicative rates. Final rates depend on material category, quality grade (A/B/C), and verified weight at pickup.</p>
+        <div class="b2-materials-cta">
+          <a class="b2b-btn b2b-btn-outline" href="{% url 'materials' %}">View full materials guide <span aria-hidden="true">&rarr;</span></a>
+        </div>
       </div>
     </section>
 
-    <!-- ======================= Earnings estimator ======================= -->
-    <section class="b2-section b2-estimator" id="estimator">
-      <div class="b2-wrap">
-        <div class="b2-heading b2-reveal">
-          <p class="b2-eyebrow">EARNINGS ESTIMATOR</p>
+    <!-- ======================= 5. Earnings Estimator ======================= -->
+    <section class="b2-section" id="estimator">
+      <div class="b2b-public-wrap">
+        <div class="b2-heading">
+          <p class="b2-eyebrow">Earnings estimator</p>
           <h2>What could your recyclables earn?</h2>
-          <p>Pick a material and quantity to get an instant estimate based on our indicative rates.</p>
+          <p>Choose a material and approximate quantity for an instant indicative payout calculation.</p>
         </div>
 
-        <div class="b2-estimator-card b2-reveal">
+        <div class="b2-estimator-card">
           <div class="b2-estimator-form">
             <h3>Estimate your payout</h3>
-            <p>Drag the slider or type a quantity. The estimate updates instantly.</p>
+            <p>Drag the slider or enter a weight in kilograms.</p>
 
             <span class="b2-field-label" id="b2-est-material-label">1 &middot; Choose material</span>
             <div class="b2-chip-row" role="group" aria-labelledby="b2-est-material-label" id="b2-est-chips">
@@ -416,7 +304,7 @@
                 <span>kg</span>
               </div>
             </div>
-            <p class="b2-qty-hint" id="b2-est-qty-hint">Most household pickups are between 10 and 250 kg.</p>
+            <p class="b2-qty-hint" id="b2-est-qty-hint">Select any quantity between 1 kg and 1,000 kg.</p>
           </div>
 
           <div class="b2-estimator-result" aria-live="polite">
@@ -428,62 +316,71 @@
               <div><dt>Quantity</dt><dd id="b2-est-qty">50 kg</dd></div>
             </dl>
             {% if request.user.is_authenticated and request.user.role == 'SELLER' %}
-              <a class="b2-button b2-orange" href="{% url 'seller-dashboard' %}">Go to Seller Dashboard <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
-            {% elif request.user.is_authenticated %}
-              <a class="b2-button b2-orange" href="{% url 'materials' %}">Explore catalogue <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+              <a class="b2b-btn b2b-btn-accent b2b-btn-block" href="{% url 'seller-dashboard' %}">Go to Seller Dashboard <span aria-hidden="true">&rarr;</span></a>
+            {% elif request.user.is_authenticated and request.user.role == 'DRIVER' %}
+              <a class="b2b-btn b2b-btn-accent b2b-btn-block" href="{% url 'driver-dashboard' %}">Go to Driver Dashboard <span aria-hidden="true">&rarr;</span></a>
+            {% elif request.user.is_authenticated and request.user.role == 'BUYER_ADMIN' or request.user.is_authenticated and request.user.role == 'BUYER_MANAGER' %}
+              <a class="b2b-btn b2b-btn-accent b2b-btn-block" href="{% url 'buyer-dashboard' %}">Go to Buyer Dashboard <span aria-hidden="true">&rarr;</span></a>
             {% else %}
-              <a class="b2-button b2-orange" href="{% url 'register' %}?type=individual">Start selling <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
+              <a class="b2b-btn b2b-btn-accent b2b-btn-block" href="{% url 'register' %}?type=individual">Start selling <span aria-hidden="true">&rarr;</span></a>
             {% endif %}
-            <p class="b2-est-note">Estimate only. Your final payout is confirmed after inspection and weighing at pickup.</p>
+            <p class="b2-est-note">Estimate only. Final payout is confirmed after on-site inspection and weighing.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ======================= How it works ======================= -->
-    <section class="b2-section" id="how-it-works">
-      <div class="b2-wrap b2-centered">
-        <div class="b2-heading b2-reveal">
-          <p class="b2-eyebrow">HOW IT WORKS</p>
-          <h2>Simple from pickup to supply</h2>
+    <!-- ======================= 6. How It Works Overview ======================= -->
+    <section class="b2-section b2-section-tint" id="how-it-works">
+      <div class="b2b-public-wrap">
+        <div class="b2-heading">
+          <p class="b2-eyebrow">How it works</p>
+          <h2>Structured from pickup to delivery</h2>
+          <p>Every collection and order moves through clear, auditable stages inside Bin2Buyer.</p>
         </div>
+
         <div class="b2-workflows">
-          <article class="b2-workflow b2-reveal">
+          <article class="b2-workflow">
             <div class="b2-workflow-title">
-              <span class="b2-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.4-3.6 4.2-5.4 7-5.4s5.6 1.8 7 5.4"/></svg></span>
+              <span class="b2-workflow-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.4-3.6 4.2-5.4 7-5.4s5.6 1.8 7 5.4"/></svg></span>
               <h3>Seller to Bin2Buyer</h3>
             </div>
             <div class="b2-steps">
-              <div class="b2-step"><b>1</b><div><strong>Request a pickup</strong><p>Choose material, quantity and a convenient date.</p></div></div>
-              <div class="b2-step"><b>2</b><div><strong>Driver inspects</strong><p>We verify quality and actual weight at your location.</p></div></div>
-              <div class="b2-step"><b>3</b><div><strong>Receive payment</strong><p>Accept the final deal and get paid securely.</p></div></div>
+              <div class="b2-step"><b>1</b><div><strong>Request a pickup</strong><p>Choose material, estimated weight, preferred date, and upload a waste photo.</p></div></div>
+              <div class="b2-step"><b>2</b><div><strong>Driver inspects &amp; weighs</strong><p>Our driver assigns a quality grade (A/B/C), measures actual weight, and records inspection evidence.</p></div></div>
+              <div class="b2-step"><b>3</b><div><strong>Accept offer &amp; collection</strong><p>Review and approve the final offer. Once collected, warehouse verification and payment follow.</p></div></div>
             </div>
           </article>
 
-          <article class="b2-workflow b2-reveal">
+          <article class="b2-workflow">
             <div class="b2-workflow-title">
-              <span class="b2-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span>
+              <span class="b2-workflow-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span>
               <h3>Bin2Buyer to Business</h3>
             </div>
             <div class="b2-steps">
-              <div class="b2-step"><b>1</b><div><strong>Browse inventory</strong><p>Compare verified stock, quality and rates.</p></div></div>
-              <div class="b2-step"><b>2</b><div><strong>Place purchase request</strong><p>Confirm quantity and delivery requirements.</p></div></div>
-              <div class="b2-step"><b>3</b><div><strong>Inspect and accept</strong><p>Check delivery, pay by UPI and download invoice.</p></div></div>
+              <div class="b2-step"><b>1</b><div><strong>Browse verified inventory</strong><p>Compare warehouse-verified stock by material category, quality grade, and selling rate.</p></div></div>
+              <div class="b2-step"><b>2</b><div><strong>Place purchase order</strong><p>Submit requested quantity and delivery address for order review and driver dispatch.</p></div></div>
+              <div class="b2-step"><b>3</b><div><strong>Inspect, pay &amp; invoice</strong><p>Confirm delivery acceptance, submit UPI or bank transfer details, and download your invoice.</p></div></div>
             </div>
           </article>
+        </div>
+
+        <div class="b2-workflow-link">
+          <a class="b2b-btn b2b-btn-outline" href="{% url 'how-it-works' %}">See detailed workflow <span aria-hidden="true">&rarr;</span></a>
         </div>
       </div>
     </section>
 
-    <!-- ======================= FAQ ======================= -->
-    <section class="b2-section b2-faq" id="faq">
-      <div class="b2-wrap">
-        <div class="b2-heading b2-centered b2-reveal">
-          <p class="b2-eyebrow">FREQUENTLY ASKED QUESTIONS</p>
+    <!-- ======================= 7. FAQ Preview ======================= -->
+    <section class="b2-section" id="faq">
+      <div class="b2b-public-wrap">
+        <div class="b2-heading">
+          <p class="b2-eyebrow">Frequently asked questions</p>
           <h2>Questions, answered</h2>
         </div>
+
         <div class="b2-faq-list">
-          <div class="b2-faq-item is-open b2-reveal">
+          <div class="b2-faq-item is-open">
             <h3>
               <button class="b2-faq-q" type="button" aria-expanded="true" aria-controls="b2-faq-a1" id="b2-faq-q1">
                 What materials can I sell through Bin2Buyer?
@@ -495,7 +392,7 @@
             </div>
           </div>
 
-          <div class="b2-faq-item b2-reveal">
+          <div class="b2-faq-item">
             <h3>
               <button class="b2-faq-q" type="button" aria-expanded="false" aria-controls="b2-faq-a2" id="b2-faq-q2">
                 How does pickup and payment work?
@@ -503,11 +400,11 @@
               </button>
             </h3>
             <div class="b2-faq-a" id="b2-faq-a2" role="region" aria-labelledby="b2-faq-q2" hidden>
-              <p>Request a pickup with your material and quantity, and choose a convenient date. Our driver inspects and weighs the material at your doorstep. Accept the final deal and you are paid securely via UPI.</p>
+              <p>Request a pickup with your material, quantity, and preferred date. Our driver inspects and weighs the material at your doorstep. Once you accept the final offer, collection and payment verification proceed with full records.</p>
             </div>
           </div>
 
-          <div class="b2-faq-item b2-reveal">
+          <div class="b2-faq-item">
             <h3>
               <button class="b2-faq-q" type="button" aria-expanded="false" aria-controls="b2-faq-a3" id="b2-faq-q3">
                 How do businesses buy materials?
@@ -515,11 +412,11 @@
               </button>
             </h3>
             <div class="b2-faq-a" id="b2-faq-a3" role="region" aria-labelledby="b2-faq-q3" hidden>
-              <p>Businesses browse verified inventory, compare quality and rates, and place a purchase request for the quantity they need. Delivery, UPI payment and invoicing are tracked in one place.</p>
+              <p>Businesses register an organisation account, browse warehouse-verified inventory, and place purchase orders for the quantity they need. Delivery inspection, payment submission, and invoicing are tracked inside the Buyer Dashboard.</p>
             </div>
           </div>
 
-          <div class="b2-faq-item b2-reveal">
+          <div class="b2-faq-item">
             <h3>
               <button class="b2-faq-q" type="button" aria-expanded="false" aria-controls="b2-faq-a4" id="b2-faq-q4">
                 How is the final price decided?
@@ -527,11 +424,11 @@
               </button>
             </h3>
             <div class="b2-faq-a" id="b2-faq-a4" role="region" aria-labelledby="b2-faq-q4" hidden>
-              <p>Rates depend on material, quality and location. The per-kilogram figures on this page are indicative examples; the confirmed amount is based on the actual weight verified at your doorstep.</p>
+              <p>Rates depend on material category and quality grade (A, B, or C). The per-kilogram figures shown on this page are indicative examples; the confirmed amount is based on the actual weight verified during inspection.</p>
             </div>
           </div>
 
-          <div class="b2-faq-item b2-reveal">
+          <div class="b2-faq-item">
             <h3>
               <button class="b2-faq-q" type="button" aria-expanded="false" aria-controls="b2-faq-a5" id="b2-faq-q5">
                 How do I get started?
@@ -539,85 +436,47 @@
               </button>
             </h3>
             <div class="b2-faq-a" id="b2-faq-a5" role="region" aria-labelledby="b2-faq-q5" hidden>
-              <p>Create a free account as a seller or a business, then request a pickup or browse the catalogue. Use the <a href="#estimator">earnings estimator</a> above to see what your recyclables could be worth first.</p>
+              <p>Create a free account as an Individual Seller or Business Buyer, then request a pickup or browse verified inventory. You can also try the <a href="#estimator">earnings estimator</a> above first.</p>
             </div>
           </div>
+        </div>
+
+        <div class="b2-faq-more">
+          <a class="b2b-btn b2b-btn-outline" href="{% url 'faq' %}">Read all FAQs <span aria-hidden="true">&rarr;</span></a>
         </div>
       </div>
     </section>
 
-    <!-- ======================= CTA ======================= -->
-    <section class="b2-cta b2-reveal">
-      <p class="b2-eyebrow">CIRCULAR ECONOMY, SIMPLIFIED</p>
-      <h2>Ready to make every kilogram count?</h2>
-      <p>Join sellers and responsible businesses building a cleaner, more efficient future.</p>
-      <div class="b2-cta-actions">
-        {% if request.user.is_authenticated %}
-          {% if request.user.role == 'SELLER' %}
-            <a class="b2-button b2-orange" href="{% url 'seller-dashboard' %}">Go to Seller Dashboard <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
-          {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
-            <a class="b2-button b2-orange" href="{% url 'buyer-dashboard' %}">Go to Buyer Dashboard <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
-          {% endif %}
-          <a class="b2-button b2-secondary" href="{% url 'materials' %}">Explore materials</a>
-        {% else %}
-          <a class="b2-button b2-orange" href="{% url 'register' %}">Create free account <span class="b2-arrow" aria-hidden="true">&rarr;</span></a>
-          <a class="b2-button b2-secondary" href="{% url 'login' %}">Log in</a>
-        {% endif %}
+    <!-- ======================= 8. Closing CTA ======================= -->
+    <section class="b2-cta-wrap">
+      <div class="b2b-public-wrap">
+        <div class="b2-cta">
+          <p class="b2-eyebrow">Ready to get started?</p>
+          <h2>Make every recyclable kilogram accountable.</h2>
+          <p>Create an account to schedule doorstep pickups or source warehouse-verified materials for your organisation.</p>
+          <div class="b2-cta-actions">
+            {% if request.user.is_authenticated %}
+              {% if request.user.is_staff or request.user.role == 'ADMIN' %}
+                <a class="b2b-btn b2b-btn-accent b2b-btn-lg" href="{% url 'admin:index' %}">Open Admin Portal <span aria-hidden="true">&rarr;</span></a>
+              {% elif request.user.role == 'SELLER' %}
+                <a class="b2b-btn b2b-btn-accent b2b-btn-lg" href="{% url 'seller-dashboard' %}">Go to Seller Dashboard <span aria-hidden="true">&rarr;</span></a>
+              {% elif request.user.role == 'DRIVER' %}
+                <a class="b2b-btn b2b-btn-accent b2b-btn-lg" href="{% url 'driver-dashboard' %}">Go to Driver Dashboard <span aria-hidden="true">&rarr;</span></a>
+              {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+                <a class="b2b-btn b2b-btn-accent b2b-btn-lg" href="{% url 'buyer-dashboard' %}">Go to Buyer Dashboard <span aria-hidden="true">&rarr;</span></a>
+              {% endif %}
+              <a class="b2b-btn b2b-btn-outline b2b-btn-lg" href="{% url 'materials' %}">Explore materials</a>
+            {% else %}
+              <a class="b2b-btn b2b-btn-accent b2b-btn-lg" href="{% url 'register' %}">Create account <span aria-hidden="true">&rarr;</span></a>
+              <a class="b2b-btn b2b-btn-outline b2b-btn-lg" href="{% url 'login' %}">Log in</a>
+            {% endif %}
+          </div>
+        </div>
       </div>
     </section>
   </main>
 
-  <!-- ======================= Footer ======================= -->
-  <footer class="b2-footer" id="contact">
-    <div class="b2-wrap">
-      <div class="b2-footer-inner">
-        <div class="b2-footer-brand">
-          <a class="b2-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home">
-            <img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span>
-          </a>
-          <p>Connecting recyclable waste to responsible demand across India.</p>
-          <div class="b2-footer-contact">
-            <span>Questions? Write to us at <a href="mailto:hello@bin2buyer.in">hello@bin2buyer.in</a></span>
-          </div>
-        </div>
-        <div class="b2-footer-col">
-          <strong>Platform</strong>
-          <a href="{% url 'register' %}">Sell Waste</a>
-          <a href="{% url 'materials' %}">Buy Materials</a>
-          <a href="#estimator">Earnings Estimator</a>
-          <a href="{% url 'how-it-works' %}">How it works</a>
-        </div>
-        <div class="b2-footer-col">
-          <strong>Company</strong>
-          <a href="{% url 'about-us' %}">About Us</a>
-          <a href="{% url 'faq' %}">FAQ</a>
-          <a href="mailto:hello@bin2buyer.in">Contact</a>
-        </div>
-        <div class="b2-footer-col">
-          <strong>Account</strong>
-          {% if request.user.is_authenticated %}
-            {% if request.user.role == 'SELLER' %}
-              <a href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
-            {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
-              <a href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
-            {% endif %}
-            <a href="{% url 'materials' %}">Materials Catalogue</a>
-          {% else %}
-            <a href="{% url 'login' %}">Log in</a>
-            <a href="{% url 'register' %}">Sign up</a>
-          {% endif %}
-        </div>
-      </div>
-      <div class="b2-copy">
-        <span>&copy; {% now "Y" %} Bin2Buyer. Waste collected. Value connected.</span>
-        <a href="#home">Back to top &uarr;</a>
-      </div>
-    </div>
-  </footer>
-
-  <button class="b2-top" id="b2-back-to-top" type="button" aria-label="Back to top">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-  </button>
+  {% include 'partials/public_footer.html' %}
 </div>
 {% endblock %}
 
@@ -627,138 +486,11 @@
   'use strict';
   var home = document.querySelector('.b2-home');
   if (!home) return;
-  home.classList.add('js');
 
   var prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var inr = new Intl.NumberFormat('en-IN');
 
-  /* ---------- Sticky header shadow + back-to-top ---------- */
-  var header = document.getElementById('b2-header');
-  var topBtn = document.getElementById('b2-back-to-top');
-  function onScroll() {
-    var y = window.scrollY || document.documentElement.scrollTop;
-    if (header) header.classList.toggle('is-scrolled', y > 8);
-    if (topBtn) topBtn.classList.toggle('is-visible', y > 600);
-  }
-  window.addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
-  if (topBtn) {
-    topBtn.addEventListener('click', function () {
-      window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
-    });
-  }
-
-  /* ---------- Mobile menu ---------- */
-  var menuBtn = document.getElementById('b2-menu-button');
-  var mobilePanel = document.getElementById('b2-mobile-panel');
-  function closeMenu() {
-    if (!menuBtn || !mobilePanel) return;
-    mobilePanel.classList.remove('is-open');
-    menuBtn.setAttribute('aria-expanded', 'false');
-    menuBtn.setAttribute('aria-label', 'Open navigation');
-  }
-  if (menuBtn && mobilePanel) {
-    menuBtn.addEventListener('click', function () {
-      var open = menuBtn.getAttribute('aria-expanded') !== 'true';
-      mobilePanel.classList.toggle('is-open', open);
-      menuBtn.setAttribute('aria-expanded', String(open));
-      menuBtn.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
-    });
-    mobilePanel.addEventListener('click', function (event) {
-      if (event.target.closest('a')) closeMenu();
-    });
-    document.addEventListener('click', function (event) {
-      if (mobilePanel.classList.contains('is-open') &&
-          !event.target.closest('.b2-nav-inner') &&
-          !event.target.closest('.b2-mobile-panel')) {
-        closeMenu();
-      }
-    });
-    document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && mobilePanel.classList.contains('is-open')) {
-        closeMenu();
-        menuBtn.focus();
-      }
-    });
-    window.addEventListener('resize', function () {
-      if (window.innerWidth > 680) closeMenu();
-    });
-  }
-
-  /* ---------- Scrollspy ---------- */
-  var spyLinks = home.querySelectorAll('[data-spy]');
-  var spySections = [];
-  spyLinks.forEach(function (link) {
-    var section = document.getElementById(link.getAttribute('data-spy'));
-    if (section && spySections.indexOf(section) === -1) spySections.push(section);
-  });
-  function setActiveSpy(id) {
-    spyLinks.forEach(function (link) {
-      link.classList.toggle('is-active', link.getAttribute('data-spy') === id);
-    });
-  }
-  if ('IntersectionObserver' in window && spySections.length) {
-    var spyObserver = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) setActiveSpy(entry.target.id);
-      });
-    }, { rootMargin: '-40% 0px -55% 0px', threshold: 0 });
-    spySections.forEach(function (section) { spyObserver.observe(section); });
-  }
-
-  /* ---------- Scroll reveal ---------- */
-  var revealEls = home.querySelectorAll('.b2-reveal');
-  if (prefersReducedMotion || !('IntersectionObserver' in window)) {
-    revealEls.forEach(function (el) { el.classList.add('is-visible'); });
-  } else {
-    var revealObserver = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('is-visible');
-          revealObserver.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
-    revealEls.forEach(function (el) { revealObserver.observe(el); });
-  }
-
-  /* ---------- Animated counters ---------- */
-  var counters = home.querySelectorAll('[data-count]');
-  function formatCount(el, value) {
-    el.textContent = inr.format(Math.round(value));
-  }
-  function runCounter(el) {
-    var target = parseInt(el.getAttribute('data-count'), 10) || 0;
-    if (prefersReducedMotion) { formatCount(el, target); return; }
-    var duration = 1400;
-    var start = null;
-    function tick(timestamp) {
-      if (!start) start = timestamp;
-      var progress = Math.min((timestamp - start) / duration, 1);
-      var eased = 1 - Math.pow(1 - progress, 3);
-      formatCount(el, target * eased);
-      if (progress < 1) requestAnimationFrame(tick);
-    }
-    requestAnimationFrame(tick);
-  }
-  if (counters.length) {
-    if (prefersReducedMotion || !('IntersectionObserver' in window)) {
-      counters.forEach(runCounter);
-    } else {
-      var statsObserver = new IntersectionObserver(function (entries) {
-        entries.forEach(function (entry) {
-          if (entry.isIntersecting) {
-            counters.forEach(runCounter);
-            statsObserver.disconnect();
-          }
-        });
-      }, { threshold: 0.35 });
-      var statsEl = document.getElementById('b2-stats');
-      if (statsEl) statsObserver.observe(statsEl);
-    }
-  }
-
-  /* ---------- Earnings estimator ---------- */
+  /* ---------- Earnings estimator (preserved) ---------- */
   var materials = {
     paper:   { name: 'Paper',   rate: 16 },
     plastic: { name: 'Plastic', rate: 28 },
@@ -835,7 +567,7 @@
     renderEstimate();
   }
 
-  /* ---------- FAQ accordion ---------- */
+  /* ---------- FAQ accordion (preserved) ---------- */
   var faqItems = home.querySelectorAll('.b2-faq-item');
   faqItems.forEach(function (item) {
     var btn = item.querySelector('.b2-faq-q');

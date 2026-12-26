@@ -38,4 +38,70 @@ document.addEventListener("DOMContentLoaded", function () {
             button.setAttribute("aria-label", showPassword ? "Hide password" : "Show password");
         });
     });
+
+    /* ---------- Shared public header & mobile drawer ---------- */
+    const pubHeader = document.getElementById("public-header");
+    const pubMenuBtn = document.getElementById("public-menu-button");
+    const pubMobileNav = document.getElementById("public-mobile-nav");
+    const pubBackdrop = document.getElementById("public-nav-backdrop");
+
+    if (pubHeader) {
+        function syncHeaderShadow() {
+            const y = window.scrollY || document.documentElement.scrollTop;
+            pubHeader.classList.toggle("is-scrolled", y > 8);
+        }
+        window.addEventListener("scroll", syncHeaderShadow, { passive: true });
+        syncHeaderShadow();
+    }
+
+    if (pubMenuBtn && pubMobileNav) {
+        function setPublicMenu(open) {
+            pubMobileNav.hidden = !open;
+            if (pubBackdrop) pubBackdrop.hidden = !open;
+            pubMenuBtn.setAttribute("aria-expanded", String(open));
+            pubMenuBtn.setAttribute("aria-label", open ? "Close navigation menu" : "Open navigation menu");
+            document.body.style.overflow = open ? "hidden" : "";
+        }
+
+        pubMenuBtn.addEventListener("click", function () {
+            const isOpen = pubMenuBtn.getAttribute("aria-expanded") === "true";
+            setPublicMenu(!isOpen);
+        });
+
+        pubMobileNav.querySelectorAll("a").forEach(function (link) {
+            link.addEventListener("click", function () {
+                setPublicMenu(false);
+            });
+        });
+
+        if (pubBackdrop) {
+            pubBackdrop.addEventListener("click", function () {
+                setPublicMenu(false);
+            });
+        }
+
+        document.addEventListener("click", function (event) {
+            if (
+                !pubMobileNav.hidden &&
+                !pubMobileNav.contains(event.target) &&
+                !pubMenuBtn.contains(event.target) &&
+                (!pubHeader || !pubHeader.contains(event.target))
+            ) {
+                setPublicMenu(false);
+            }
+        });
+
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape" && !pubMobileNav.hidden) {
+                setPublicMenu(false);
+                pubMenuBtn.focus();
+            }
+        });
+
+        window.addEventListener("resize", function () {
+            if (window.innerWidth > 900 && !pubMobileNav.hidden) {
+                setPublicMenu(false);
+            }
+        });
+    }
 });
