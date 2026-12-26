@@ -15,6 +15,7 @@ urlpatterns = [
     path("driver/pickups/<int:request_id>/confirm-collection/", views.driver_confirm_collection, name="driver-pickup-confirm-collection"),
     path("driver/pickups/<int:request_id>/record-payment/", views.driver_record_seller_payment, name="driver-pickup-record-payment"),
     path("seller/pickups/", views.seller_pickup_list, name="seller_pickup_list"),
+    path("seller/payments/", views.seller_payment_history, name="seller-payment-history"),
     path("seller/pickups/create/", views.seller_pickup_create, name="seller_pickup_create"),
     path("seller/pickups/<int:request_id>/", views.seller_pickup_detail, name="seller_pickup_detail"),
     path("seller/pickups/<int:request_id>/photo/", views.seller_pickup_photo, name="seller_pickup_photo"),

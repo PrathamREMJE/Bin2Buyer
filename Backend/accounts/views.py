@@ -1,5 +1,11 @@
 from django.contrib import messages
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import (
+    authenticate,
+    login,
+    logout,
+    update_session_auth_hash,
+)
+from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
 from django.http import HttpResponseForbidden
@@ -7,9 +13,9 @@ from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods, require_POST
 
-from accounts.forms import LoginForm, RegistrationForm
+from accounts.forms import LoginForm, RegistrationForm, SellerProfileForm
 from accounts.models import User
-from accounts.permissions import buyer_required
+from accounts.permissions import buyer_required, seller_required
 from organizations.models import BuyerOrganization
 from waste_collection.models import PickupRequest
 
@@ -195,19 +201,54 @@ def logout_view(request):
     return redirect("home")
 
 
-@login_required
+@seller_required
 def seller_dashboard_view(request):
-    if request.user.is_staff or request.user.role != "SELLER":
-        return HttpResponseForbidden("You do not have access to the Seller Dashboard.")
-
     seller_requests = PickupRequest.objects.filter(seller=request.user)
     context = {
         "total_requests": seller_requests.count(),
         "pending_requests": seller_requests.filter(request_status="PENDING").count(),
+        "active_requests": seller_requests.filter(
+            request_status__in=("ASSIGNED", "IN_PROGRESS")
+        ).count(),
         "completed_requests": seller_requests.filter(request_status="COMPLETED").count(),
         "recent_requests": seller_requests.select_related("material").order_by("-created_at")[:5],
     }
     return render(request, "seller/dashboard.html", context)
+
+
+@seller_required
+@require_http_methods(["GET", "POST"])
+def seller_profile_view(request):
+    form = SellerProfileForm(
+        request.POST or None,
+        instance=request.user,
+    )
+    if request.method == "POST":
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Your profile has been updated.")
+            return redirect("seller-profile")
+        messages.error(request, "Please correct the highlighted profile details.")
+
+    return render(request, "seller/profile.html", {"form": form})
+
+
+@seller_required
+@require_http_methods(["GET", "POST"])
+def seller_settings_view(request):
+    form = PasswordChangeForm(
+        request.user,
+        request.POST or None,
+    )
+    if request.method == "POST":
+        if form.is_valid():
+            user = form.save()
+            update_session_auth_hash(request, user)
+            messages.success(request, "Your password has been changed.")
+            return redirect("seller-settings")
+        messages.error(request, "Please review the password requirements below.")
+
+    return render(request, "seller/settings.html", {"form": form})
 
 
 @buyer_required

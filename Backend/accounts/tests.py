@@ -525,3 +525,138 @@ class PublicAuthAndDashboardTests(TestCase):
             self.assertEqual(resp.status_code, 200)
             self.assertNotContains(resp, "Admin Panel")
             self.assertNotContains(resp, "/admin/")
+
+
+class SellerAccountPortalTests(TestCase):
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            email="seller-portal@example.com",
+            name="Seller Portal",
+            password="StrongPassword!123",
+            phone="9876543210",
+            role="SELLER",
+            address="12 Market Road",
+        )
+        self.client.force_login(self.seller)
+
+    def test_profile_displays_registered_account_information_and_shared_navigation(self):
+        response = self.client.get(reverse("seller-profile"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.seller.email)
+        self.assertContains(response, "Active")
+        self.assertContains(response, "12 Market Road")
+        for route_name in (
+            "seller-dashboard",
+            "seller_pickup_list",
+            "seller_pickup_create",
+            "notification-list",
+            "seller-payment-history",
+            "seller-profile",
+            "seller-settings",
+            "seller-support",
+        ):
+            self.assertContains(response, reverse(route_name))
+
+    def test_profile_update_cannot_change_protected_account_fields(self):
+        response = self.client.post(
+            reverse("seller-profile"),
+            {
+                "name": "  Asha   Seller ",
+                "phone": "9876543211",
+                "address": "  99 New Road  ",
+                "email": "attacker@example.com",
+                "role": "ADMIN",
+                "status": "ACTIVE",
+                "is_staff": "on",
+                "is_superuser": "on",
+            },
+        )
+        self.assertRedirects(response, reverse("seller-profile"))
+        self.seller.refresh_from_db()
+        self.assertEqual(self.seller.name, "Asha Seller")
+        self.assertEqual(self.seller.phone, "9876543211")
+        self.assertEqual(self.seller.address, "99 New Road")
+        self.assertEqual(self.seller.email, "seller-portal@example.com")
+        self.assertEqual(self.seller.role, "SELLER")
+        self.assertFalse(self.seller.is_staff)
+        self.assertFalse(self.seller.is_superuser)
+
+    def test_profile_rejects_invalid_phone_without_saving_changes(self):
+        response = self.client.post(
+            reverse("seller-profile"),
+            {"name": "Changed Name", "phone": "123", "address": "New address"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "valid 10-digit mobile number")
+        self.seller.refresh_from_db()
+        self.assertEqual(self.seller.name, "Seller Portal")
+        self.assertEqual(self.seller.phone, "9876543210")
+
+    def test_password_change_uses_django_validation_and_keeps_session_authenticated(self):
+        response = self.client.post(
+            reverse("seller-settings"),
+            {
+                "old_password": "StrongPassword!123",
+                "new_password1": "AnotherStrongPassword!456",
+                "new_password2": "AnotherStrongPassword!456",
+            },
+        )
+        self.assertRedirects(response, reverse("seller-settings"))
+        self.seller.refresh_from_db()
+        self.assertTrue(self.seller.check_password("AnotherStrongPassword!456"))
+        self.assertEqual(self.client.get(reverse("seller-profile")).status_code, 200)
+
+    def test_anonymous_and_non_seller_users_cannot_access_seller_account_routes(self):
+        self.client.logout()
+        for route_name in ("seller-profile", "seller-settings"):
+            response = self.client.get(reverse(route_name))
+            self.assertEqual(response.status_code, 302)
+            self.assertIn(reverse("login"), response["Location"])
+
+        buyer = User.objects.create_user(
+            email="seller-portal-buyer@example.com",
+            name="Buyer",
+            password="StrongPassword!123",
+            phone="9876543212",
+            role="BUYER_ADMIN",
+        )
+        self.client.force_login(buyer)
+        for route_name in ("seller-profile", "seller-settings"):
+            self.assertEqual(self.client.get(reverse(route_name)).status_code, 403)
+
+    def test_driver_and_buyer_navigation_remains_role_specific(self):
+        driver = User.objects.create_user(
+            email="seller-portal-driver@example.com",
+            name="Driver",
+            password="StrongPassword!123",
+            phone="9876543213",
+            role="DRIVER",
+        )
+        self.client.force_login(driver)
+        driver_response = self.client.get(reverse("driver-dashboard"))
+        self.assertEqual(driver_response.status_code, 200)
+        self.assertContains(driver_response, reverse("driver-pickup-available-list"))
+        self.assertContains(driver_response, reverse("driver-pickup-assigned-list"))
+        self.assertNotContains(driver_response, reverse("seller-payment-history"))
+
+        organization = BuyerOrganization.objects.create(
+            company_name="Seller Portal Buyer Organization",
+            company_email="seller-portal-organization@example.com",
+            company_phone="9876543214",
+            company_address="12 Buyer Road",
+            business_type="Recycler",
+        )
+        buyer = User.objects.create_user(
+            email="seller-portal-buyer@example.com",
+            name="Buyer",
+            password="StrongPassword!123",
+            phone="9876543215",
+            role="BUYER_ADMIN",
+            organization=organization,
+        )
+        self.client.force_login(buyer)
+        buyer_response = self.client.get(reverse("buyer-dashboard"))
+        self.assertEqual(buyer_response.status_code, 200)
+        self.assertContains(buyer_response, reverse("buyer-catalogue"))
+        self.assertContains(buyer_response, reverse("buyer-order-list"))
+        self.assertNotContains(buyer_response, reverse("seller-profile"))

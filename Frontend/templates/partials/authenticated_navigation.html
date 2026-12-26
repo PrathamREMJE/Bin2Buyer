@@ -8,10 +8,20 @@
       <a class="b2b-app-nav-link {% if current_url == 'seller-dashboard' %}is-active{% endif %}" {% if current_url == 'seller-dashboard' %}aria-current="page"{% endif %} href="{% url 'seller-dashboard' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19.5z"/><path d="M9 21v-7h6v7"/></svg>Overview</a>
       <a class="b2b-app-nav-link {% if current_url == 'seller_pickup_list' or current_url == 'seller_pickup_detail' %}is-active{% endif %}" {% if current_url == 'seller_pickup_list' or current_url == 'seller_pickup_detail' %}aria-current="page"{% endif %} href="{% url 'seller_pickup_list' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5.5h16M4 12h16M4 18.5h10"/><circle cx="2.5" cy="5.5" r=".5"/><circle cx="2.5" cy="12" r=".5"/><circle cx="2.5" cy="18.5" r=".5"/></svg>My Pickup Requests</a>
       <a class="b2b-app-nav-link {% if current_url == 'seller_pickup_create' %}is-active{% endif %}" {% if current_url == 'seller_pickup_create' %}aria-current="page"{% endif %} href="{% url 'seller_pickup_create' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Create Pickup Request</a>
+      <a class="b2b-app-nav-link {% if current_url == 'notification-list' %}is-active{% endif %}" {% if current_url == 'notification-list' %}aria-current="page"{% endif %} href="{{ notification_list_url }}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>Notifications{% if unread_notification_count %}<span class="b2b-app-count">{{ unread_notification_count }}</span>{% endif %}</a>
     </nav>
-    <div class="b2b-app-sidebar-label">Account</div>
+    <div class="b2b-app-sidebar-label">Transactions</div>
+    <nav class="b2b-app-nav" aria-label="Seller transactions">
+      <a class="b2b-app-nav-link {% if current_url == 'seller-payment-history' %}is-active{% endif %}" {% if current_url == 'seller-payment-history' %}aria-current="page"{% endif %} href="{% url 'seller-payment-history' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></svg>Payment History</a>
+    </nav>
+    <div class="b2b-app-sidebar-label">My Account</div>
     <nav class="b2b-app-nav" aria-label="Seller account">
-      <a class="b2b-app-nav-link {% if current_url == 'notification-list' or current_url == 'notification-mark-read' %}is-active{% endif %}" {% if current_url == 'notification-list' or current_url == 'notification-mark-read' %}aria-current="page"{% endif %} href="{{ notification_list_url }}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>Notifications{% if unread_notification_count %}<span class="b2b-app-count">{{ unread_notification_count }}</span>{% endif %}</a>
+      <a class="b2b-app-nav-link {% if current_url == 'seller-profile' %}is-active{% endif %}" {% if current_url == 'seller-profile' %}aria-current="page"{% endif %} href="{% url 'seller-profile' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>My Profile</a>
+      <a class="b2b-app-nav-link {% if current_url == 'seller-settings' %}is-active{% endif %}" {% if current_url == 'seller-settings' %}aria-current="page"{% endif %} href="{% url 'seller-settings' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.2.9-1.2 2.1-1.4-.6a7.8 7.8 0 0 1-1.4.8l-.2 1.5h-2.4l-.3-1.5a7.8 7.8 0 0 1-1.4-.8l-1.4.6-1.2-2.1 1.2-.9a7 7 0 0 1 0-1.6l-1.2-.9 1.2-2.1 1.4.6a7.8 7.8 0 0 1 1.4-.8l.3-1.5h2.4l.2 1.5a7.8 7.8 0 0 1 1.4.8l1.4-.6 1.2 2.1-1.2.9a7 7 0 0 1 0 1.5z"/></svg>Account Settings</a>
+    </nav>
+    <div class="b2b-app-sidebar-label">Support</div>
+    <nav class="b2b-app-nav" aria-label="Seller support">
+      <a class="b2b-app-nav-link {% if current_url == 'seller-support' or current_url == 'seller-support-submit' %}is-active{% endif %}" {% if current_url == 'seller-support' or current_url == 'seller-support-submit' %}aria-current="page"{% endif %} href="{% url 'seller-support' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v12H8l-4 3z"/><path d="M8 9h8M8 13h5"/></svg>Complaints &amp; Feedback</a>
       <a class="b2b-app-nav-link" href="{% url 'contact' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v12H8l-4 3z"/><path d="M8 9h8M8 13h5"/></svg>Help &amp; Support</a>
     </nav>
   {% else %}
@@ -37,7 +47,15 @@
 <div class="b2b-app-mobile-nav" id="mobile-menu" hidden>
   <nav aria-label="Mobile dashboard navigation">
     {% if request.user.role == 'SELLER' %}
-      <a href="{% url 'seller-dashboard' %}" {% if request.resolver_match.url_name == 'seller-dashboard' %}aria-current="page"{% endif %}>Overview</a><a href="{% url 'seller_pickup_list' %}" {% if request.resolver_match.url_name == 'seller_pickup_list' or request.resolver_match.url_name == 'seller_pickup_detail' %}aria-current="page"{% endif %}>My Pickup Requests</a><a href="{% url 'seller_pickup_create' %}" {% if request.resolver_match.url_name == 'seller_pickup_create' %}aria-current="page"{% endif %}>Create Pickup Request</a><a href="{{ notification_list_url }}" {% if request.resolver_match.url_name == 'notification-list' %}aria-current="page"{% endif %}>Notifications{% if unread_notification_count %} ({{ unread_notification_count }}){% endif %}</a><a href="{% url 'contact' %}">Help &amp; Support</a>
+      <a href="{% url 'seller-dashboard' %}" {% if request.resolver_match.url_name == 'seller-dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
+      <a href="{% url 'seller_pickup_list' %}" {% if request.resolver_match.url_name == 'seller_pickup_list' or request.resolver_match.url_name == 'seller_pickup_detail' %}aria-current="page"{% endif %}>My Pickup Requests</a>
+      <a href="{% url 'seller_pickup_create' %}" {% if request.resolver_match.url_name == 'seller_pickup_create' %}aria-current="page"{% endif %}>Create Pickup Request</a>
+      <a href="{{ notification_list_url }}" {% if request.resolver_match.url_name == 'notification-list' %}aria-current="page"{% endif %}>Notifications{% if unread_notification_count %} ({{ unread_notification_count }}){% endif %}</a>
+      <a href="{% url 'seller-payment-history' %}" {% if request.resolver_match.url_name == 'seller-payment-history' %}aria-current="page"{% endif %}>Payment History</a>
+      <a href="{% url 'seller-profile' %}" {% if request.resolver_match.url_name == 'seller-profile' %}aria-current="page"{% endif %}>My Profile</a>
+      <a href="{% url 'seller-settings' %}" {% if request.resolver_match.url_name == 'seller-settings' %}aria-current="page"{% endif %}>Account Settings</a>
+      <a href="{% url 'seller-support' %}" {% if request.resolver_match.url_name == 'seller-support' or request.resolver_match.url_name == 'seller-support-submit' %}aria-current="page"{% endif %}>Complaints &amp; Feedback</a>
+      <a href="{% url 'contact' %}">Help &amp; Support</a>
     {% elif request.user.role == 'DRIVER' %}
       <a href="{% url 'driver-dashboard' %}" {% if request.resolver_match.url_name == 'driver-dashboard' %}aria-current="page"{% endif %}>Dashboard</a><a href="{% url 'driver-pickup-available-list' %}">Available Pickups</a><a href="{% url 'driver-pickup-assigned-list' %}">Assigned Pickups</a><a href="{% url 'driver-delivery-list' %}">Buyer Deliveries</a><a href="{{ notification_list_url }}">Notifications ({{ unread_notification_count }})</a>
     {% else %}

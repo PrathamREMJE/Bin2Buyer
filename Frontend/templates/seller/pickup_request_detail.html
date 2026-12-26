@@ -50,6 +50,8 @@
       {% if collection.purchase_rate != None %}<div><dt>Purchase rate per kg</dt><dd>₹{{ collection.purchase_rate }} / kg</dd></div>{% endif %}
       {% if collection.total_amount != None %}<div class="seller-detail-total"><dt>Total offer amount</dt><dd>₹{{ collection.total_amount }}</dd></div>{% endif %}
       <div><dt>Collection status</dt><dd>{{ collection.get_collection_status_display }}</dd></div>
+      <div><dt>Warehouse verification</dt><dd>{{ collection.get_warehouse_verification_status_display }}</dd></div>
+      {% if collection.collection_date %}<div><dt>Collection date</dt><dd>{{ collection.collection_date|date:"d M Y, H:i" }}</dd></div>{% endif %}
     </dl>
     {% if can_decide_offer %}
       <div class="seller-detail-offer-actions"><p>Review the inspection and choose whether to accept the offer.</p><div class="sp-offer-actions"><form method="post" action="{% url 'seller_offer_accept' pickup.request_id %}">{% csrf_token %}<button class="sp-offer-button sp-offer-accept" type="submit" formaction="{% url 'seller_offer_accept' pickup.request_id %}">Accept offer</button><button class="sp-offer-button sp-offer-decline" type="submit" formaction="{% url 'seller_offer_decline' pickup.request_id %}">Decline offer</button></form></div></div>
@@ -59,16 +61,16 @@
     {% if collection.inspection_photo %}<h3 class="seller-detail-subheading">Inspection photo</h3><a class="seller-detail-photo-link seller-inspection-photo-link" href="{{ collection.inspection_photo.url }}" target="_blank" rel="noopener"><img class="seller-detail-photo" src="{{ collection.inspection_photo.url }}" alt="Inspection photo for pickup request {{ pickup.request_id }}"><span>Open full image <span aria-hidden="true">↗</span></span></a>{% endif %}
   </section>
 
-  {% if collection.seller_payment %}
+  {% if seller_payment %}
   <section class="dash-card seller-detail-card seller-detail-payment" aria-labelledby="seller-payment-heading">
-    <div class="seller-detail-card-heading"><div><p class="seller-detail-kicker">Seller payment</p><h2 id="seller-payment-heading">Payment information</h2></div><span class="seller-payment-status seller-payment-status-{{ collection.seller_payment.payment_status|lower }}">{{ collection.seller_payment.get_payment_status_display }}</span></div>
+    <div class="seller-detail-card-heading"><div><p class="seller-detail-kicker">Seller payment</p><h2 id="seller-payment-heading">Payment information</h2></div><span class="seller-payment-status seller-payment-status-{{ seller_payment.payment_status|lower }}">{{ seller_payment.get_payment_status_display }}</span></div>
     <dl class="seller-detail-list seller-detail-payment-list">
-      <div class="seller-detail-total"><dt>Amount</dt><dd>₹{{ collection.seller_payment.amount }}</dd></div>
-      <div><dt>Payment method</dt><dd>{{ collection.seller_payment.get_payment_method_display }}</dd></div>
-      {% if collection.seller_payment.transaction_reference %}<div><dt>Transaction reference</dt><dd>{{ collection.seller_payment.transaction_reference }}</dd></div>{% endif %}
-      {% if collection.seller_payment.payment_status == 'PAID' and collection.seller_payment.payment_date %}<div><dt>Payment date</dt><dd>{{ collection.seller_payment.payment_date|date:"d M Y, H:i" }}</dd></div>{% endif %}
-      {% if collection.seller_payment.verified_at %}<div><dt>Verified at</dt><dd>{{ collection.seller_payment.verified_at|date:"d M Y, H:i" }}</dd></div>{% endif %}
-      {% if collection.seller_payment.remarks %}<div class="seller-detail-list-wide"><dt>Remarks</dt><dd>{{ collection.seller_payment.remarks|linebreaksbr }}</dd></div>{% endif %}
+      <div class="seller-detail-total"><dt>Amount</dt><dd>₹{{ seller_payment.amount }}</dd></div>
+      <div><dt>Payment method</dt><dd>{{ seller_payment.get_payment_method_display }}</dd></div>
+      {% if seller_payment.transaction_reference %}<div><dt>Transaction reference</dt><dd>{{ seller_payment.transaction_reference }}</dd></div>{% endif %}
+      {% if seller_payment.payment_status == 'PAID' and seller_payment.payment_date %}<div><dt>Payment date</dt><dd>{{ seller_payment.payment_date|date:"d M Y, H:i" }}</dd></div>{% endif %}
+      {% if seller_payment.verified_at %}<div><dt>Verification date</dt><dd>{{ seller_payment.verified_at|date:"d M Y, H:i" }}</dd></div>{% elif seller_payment.payment_status == 'PENDING' %}<div><dt>Verification</dt><dd>Awaiting verification</dd></div>{% else %}<div><dt>Verification</dt><dd>No verification recorded</dd></div>{% endif %}
+      {% if seller_payment.remarks %}<div class="seller-detail-list-wide"><dt>Payment remarks</dt><dd>{{ seller_payment.remarks|linebreaksbr }}</dd></div>{% endif %}
     </dl>
   </section>
   {% endif %}

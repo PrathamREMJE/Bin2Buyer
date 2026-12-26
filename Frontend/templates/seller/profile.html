@@ -1,0 +1,38 @@
+{% extends 'layouts/authenticated_base.html' %}
+{% load static %}
+{% block title %}My Profile | Bin2Buyer{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/seller-portal.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-account.css' %}">{% endblock %}
+{% block page_heading %}My Profile{% endblock %}
+{% block dashboard_content %}
+<div class="seller-portal-page seller-account-page">
+  {% if messages %}<div class="dash-alerts" role="status" aria-live="polite">{% for message in messages %}<div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
+  <section class="dash-hero seller-account-hero"><div><p class="dash-eyebrow">My account</p><h2>Seller Profile</h2><p>Keep your contact details current so the pickup team can reach you.</p></div></section>
+  <div class="seller-account-grid">
+    <section class="dash-card seller-account-card" aria-labelledby="profile-edit-heading">
+      <div class="seller-account-heading"><div><h2 id="profile-edit-heading">Personal information</h2><p class="dash-card-sub">Changes apply only to your seller account.</p></div></div>
+      <form method="post" class="seller-account-form">
+        {% csrf_token %}
+        {% for field in form %}
+          <div class="seller-account-field{% if field.name == 'address' %} seller-account-field-wide{% endif %}">
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {% for error in field.errors %}<p class="seller-account-error" role="alert">{{ error }}</p>{% endfor %}
+          </div>
+        {% endfor %}
+        <div class="seller-account-actions"><button class="seller-account-primary" type="submit">Save profile</button></div>
+      </form>
+    </section>
+    <section class="dash-card seller-account-card" aria-labelledby="account-record-heading">
+      <div class="seller-account-heading"><div><h2 id="account-record-heading">Account record</h2><p class="dash-card-sub">Registered details and account standing.</p></div></div>
+      <dl class="seller-account-details">
+        <div><dt>Email address</dt><dd>{{ request.user.email }}</dd></div>
+        <div><dt>Account type</dt><dd>{{ request.user.get_role_display }}</dd></div>
+        <div><dt>Account status</dt><dd><span class="seller-account-status">{{ request.user.get_status_display }}</span></dd></div>
+        <div><dt>Member since</dt><dd>{{ request.user.created_at|date:"d M Y" }}</dd></div>
+        {% if request.user.address %}<div><dt>Pickup address on profile</dt><dd>{{ request.user.address }}</dd></div>{% endif %}
+      </dl>
+      <p class="seller-account-note">Your registered email, account role, permissions, and status cannot be changed from the seller portal.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}
