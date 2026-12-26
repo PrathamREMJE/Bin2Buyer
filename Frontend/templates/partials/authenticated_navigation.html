@@ -1,33 +1,48 @@
 {% load static %}
 <aside class="b2b-app-sidebar" aria-label="Dashboard navigation">
   <a class="b2b-app-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span></a>
-  <div class="b2b-app-sidebar-label">Workspace</div>
-  <nav class="b2b-app-nav" aria-label="Primary">
-    <a class="b2b-app-nav-link is-active" aria-current="page" href="{% if request.user.role == 'SELLER' %}{% url 'seller-dashboard' %}{% elif request.user.role == 'DRIVER' %}{% url 'driver-dashboard' %}{% else %}{% url 'buyer-dashboard' %}{% endif %}"><span aria-hidden="true">01</span>Dashboard</a>
-    {% if request.user.role == 'SELLER' %}
-      <a class="b2b-app-nav-link" href="{% url 'seller_pickup_list' %}"><span aria-hidden="true">02</span>My Pickup Requests</a>
-      <a class="b2b-app-nav-link" href="{% url 'seller_pickup_create' %}"><span aria-hidden="true">+</span>Create Pickup Request</a>
-    {% elif request.user.role == 'DRIVER' %}
-      <a class="b2b-app-nav-link" href="{% url 'driver-pickup-available-list' %}"><span aria-hidden="true">02</span>Available Pickups</a>
-      <a class="b2b-app-nav-link" href="{% url 'driver-pickup-assigned-list' %}"><span aria-hidden="true">03</span>Assigned Pickups</a>
-      <a class="b2b-app-nav-link" href="{% url 'driver-delivery-list' %}"><span aria-hidden="true">04</span>Buyer Deliveries</a>
-    {% else %}
-      <a class="b2b-app-nav-link" href="{% url 'buyer-catalogue' %}"><span aria-hidden="true">02</span>Material Catalogue</a>
-      <a class="b2b-app-nav-link" href="{% url 'buyer-order-list' %}"><span aria-hidden="true">03</span>Orders</a>
-      <a class="b2b-app-nav-link" href="{% url 'buyer-delivery-list' %}"><span aria-hidden="true">04</span>Deliveries</a>
-      {% if request.user.role == 'BUYER_ADMIN' %}<a class="b2b-app-nav-link" href="{% url 'buyer-manager-create' %}"><span aria-hidden="true">+</span>Add Buyer Manager</a>{% endif %}
-    {% endif %}
-    <a class="b2b-app-nav-link" href="{{ notification_list_url }}"><span aria-hidden="true">05</span>Notifications <span class="b2b-app-count">{{ unread_notification_count }}</span></a>
-  </nav>
+  {% with current_url=request.resolver_match.url_name %}
+  {% if request.user.role == 'SELLER' %}
+    <div class="b2b-app-sidebar-label">Workspace</div>
+    <nav class="b2b-app-nav" aria-label="Seller workspace">
+      <a class="b2b-app-nav-link {% if current_url == 'seller-dashboard' %}is-active{% endif %}" {% if current_url == 'seller-dashboard' %}aria-current="page"{% endif %} href="{% url 'seller-dashboard' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19.5z"/><path d="M9 21v-7h6v7"/></svg>Overview</a>
+      <a class="b2b-app-nav-link {% if current_url == 'seller_pickup_list' or current_url == 'seller_pickup_detail' %}is-active{% endif %}" {% if current_url == 'seller_pickup_list' or current_url == 'seller_pickup_detail' %}aria-current="page"{% endif %} href="{% url 'seller_pickup_list' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5.5h16M4 12h16M4 18.5h10"/><circle cx="2.5" cy="5.5" r=".5"/><circle cx="2.5" cy="12" r=".5"/><circle cx="2.5" cy="18.5" r=".5"/></svg>My Pickup Requests</a>
+      <a class="b2b-app-nav-link {% if current_url == 'seller_pickup_create' %}is-active{% endif %}" {% if current_url == 'seller_pickup_create' %}aria-current="page"{% endif %} href="{% url 'seller_pickup_create' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Create Pickup Request</a>
+    </nav>
+    <div class="b2b-app-sidebar-label">Account</div>
+    <nav class="b2b-app-nav" aria-label="Seller account">
+      <a class="b2b-app-nav-link {% if current_url == 'notification-list' or current_url == 'notification-mark-read' %}is-active{% endif %}" {% if current_url == 'notification-list' or current_url == 'notification-mark-read' %}aria-current="page"{% endif %} href="{{ notification_list_url }}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>Notifications{% if unread_notification_count %}<span class="b2b-app-count">{{ unread_notification_count }}</span>{% endif %}</a>
+      <a class="b2b-app-nav-link" href="{% url 'contact' %}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v12H8l-4 3z"/><path d="M8 9h8M8 13h5"/></svg>Help &amp; Support</a>
+    </nav>
+  {% else %}
+    <div class="b2b-app-sidebar-label">Workspace</div>
+    <nav class="b2b-app-nav" aria-label="Primary">
+      <a class="b2b-app-nav-link {% if current_url == 'driver-dashboard' or current_url == 'buyer-dashboard' %}is-active{% endif %}" {% if current_url == 'driver-dashboard' or current_url == 'buyer-dashboard' %}aria-current="page"{% endif %} href="{% if request.user.role == 'DRIVER' %}{% url 'driver-dashboard' %}{% else %}{% url 'buyer-dashboard' %}{% endif %}"><span aria-hidden="true">01</span>Dashboard</a>
+      {% if request.user.role == 'DRIVER' %}
+        <a class="b2b-app-nav-link {% if current_url == 'driver-pickup-available-list' or current_url == 'driver-pickup-available-detail' %}is-active{% endif %}" {% if current_url == 'driver-pickup-available-list' or current_url == 'driver-pickup-available-detail' %}aria-current="page"{% endif %} href="{% url 'driver-pickup-available-list' %}"><span aria-hidden="true">02</span>Available Pickups</a>
+        <a class="b2b-app-nav-link {% if current_url == 'driver-pickup-assigned-list' or current_url == 'driver-pickup-assigned-detail' or current_url == 'driver-pickup-start' or current_url == 'driver-pickup-inspect' or current_url == 'driver-pickup-confirm-collection' or current_url == 'driver-pickup-record-payment' %}is-active{% endif %}" {% if current_url == 'driver-pickup-assigned-list' or current_url == 'driver-pickup-assigned-detail' or current_url == 'driver-pickup-start' or current_url == 'driver-pickup-inspect' or current_url == 'driver-pickup-confirm-collection' or current_url == 'driver-pickup-record-payment' %}aria-current="page"{% endif %} href="{% url 'driver-pickup-assigned-list' %}"><span aria-hidden="true">03</span>Assigned Pickups</a>
+        <a class="b2b-app-nav-link {% if current_url == 'driver-delivery-list' or current_url == 'driver-delivery-detail' %}is-active{% endif %}" {% if current_url == 'driver-delivery-list' or current_url == 'driver-delivery-detail' %}aria-current="page"{% endif %} href="{% url 'driver-delivery-list' %}"><span aria-hidden="true">04</span>Buyer Deliveries</a>
+      {% else %}
+        <a class="b2b-app-nav-link {% if current_url == 'buyer-catalogue' %}is-active{% endif %}" {% if current_url == 'buyer-catalogue' %}aria-current="page"{% endif %} href="{% url 'buyer-catalogue' %}"><span aria-hidden="true">02</span>Material Catalogue</a>
+        <a class="b2b-app-nav-link {% if current_url == 'buyer-order-list' or current_url == 'buyer-order-detail' or current_url == 'buyer-order-create' %}is-active{% endif %}" {% if current_url == 'buyer-order-list' or current_url == 'buyer-order-detail' or current_url == 'buyer-order-create' %}aria-current="page"{% endif %} href="{% url 'buyer-order-list' %}"><span aria-hidden="true">03</span>Orders</a>
+        <a class="b2b-app-nav-link {% if current_url == 'buyer-delivery-list' or current_url == 'buyer-delivery-detail' %}is-active{% endif %}" {% if current_url == 'buyer-delivery-list' or current_url == 'buyer-delivery-detail' %}aria-current="page"{% endif %} href="{% url 'buyer-delivery-list' %}"><span aria-hidden="true">04</span>Deliveries</a>
+        {% if request.user.role == 'BUYER_ADMIN' %}<a class="b2b-app-nav-link {% if current_url == 'buyer-manager-create' %}is-active{% endif %}" href="{% url 'buyer-manager-create' %}"><span aria-hidden="true">+</span>Add Buyer Manager</a>{% endif %}
+      {% endif %}
+      <a class="b2b-app-nav-link {% if current_url == 'notification-list' %}is-active{% endif %}" {% if current_url == 'notification-list' %}aria-current="page"{% endif %} href="{{ notification_list_url }}"><span aria-hidden="true">05</span>Notifications{% if unread_notification_count %}<span class="b2b-app-count">{{ unread_notification_count }}</span>{% endif %}</a>
+    </nav>
+  {% endif %}
+  {% endwith %}
   <div class="b2b-app-sidebar-bottom"><span class="b2b-app-avatar">{{ request.user.name|first|upper }}</span><span><strong>{{ request.user.name }}</strong><small>{{ request.user.get_role_display }}</small></span></div>
 </aside>
 <div class="b2b-app-mobile-nav" id="mobile-menu" hidden>
   <nav aria-label="Mobile dashboard navigation">
-    <a href="{% if request.user.role == 'SELLER' %}{% url 'seller-dashboard' %}{% elif request.user.role == 'DRIVER' %}{% url 'driver-dashboard' %}{% else %}{% url 'buyer-dashboard' %}{% endif %}" aria-current="page">Dashboard</a>
-    {% if request.user.role == 'SELLER' %}<a href="{% url 'seller_pickup_list' %}">My Pickup Requests</a><a href="{% url 'seller_pickup_create' %}">Create Pickup Request</a>
-    {% elif request.user.role == 'DRIVER' %}<a href="{% url 'driver-pickup-available-list' %}">Available Pickups</a><a href="{% url 'driver-pickup-assigned-list' %}">Assigned Pickups</a><a href="{% url 'driver-delivery-list' %}">Buyer Deliveries</a>
-    {% else %}<a href="{% url 'buyer-catalogue' %}">Material Catalogue</a><a href="{% url 'buyer-order-list' %}">Orders</a><a href="{% url 'buyer-delivery-list' %}">Deliveries</a>{% if request.user.role == 'BUYER_ADMIN' %}<a href="{% url 'buyer-manager-create' %}">Add Buyer Manager</a>{% endif %}{% endif %}
-    <a href="{{ notification_list_url }}">Notifications ({{ unread_notification_count }})</a>
-    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="b2b-app-mobile-logout" type="submit">Log out</button></form>
+    {% if request.user.role == 'SELLER' %}
+      <a href="{% url 'seller-dashboard' %}" {% if request.resolver_match.url_name == 'seller-dashboard' %}aria-current="page"{% endif %}>Overview</a><a href="{% url 'seller_pickup_list' %}" {% if request.resolver_match.url_name == 'seller_pickup_list' or request.resolver_match.url_name == 'seller_pickup_detail' %}aria-current="page"{% endif %}>My Pickup Requests</a><a href="{% url 'seller_pickup_create' %}" {% if request.resolver_match.url_name == 'seller_pickup_create' %}aria-current="page"{% endif %}>Create Pickup Request</a><a href="{{ notification_list_url }}" {% if request.resolver_match.url_name == 'notification-list' %}aria-current="page"{% endif %}>Notifications{% if unread_notification_count %} ({{ unread_notification_count }}){% endif %}</a><a href="{% url 'contact' %}">Help &amp; Support</a>
+    {% elif request.user.role == 'DRIVER' %}
+      <a href="{% url 'driver-dashboard' %}" {% if request.resolver_match.url_name == 'driver-dashboard' %}aria-current="page"{% endif %}>Dashboard</a><a href="{% url 'driver-pickup-available-list' %}">Available Pickups</a><a href="{% url 'driver-pickup-assigned-list' %}">Assigned Pickups</a><a href="{% url 'driver-delivery-list' %}">Buyer Deliveries</a><a href="{{ notification_list_url }}">Notifications ({{ unread_notification_count }})</a>
+    {% else %}
+      <a href="{% url 'buyer-dashboard' %}" {% if request.resolver_match.url_name == 'buyer-dashboard' %}aria-current="page"{% endif %}>Dashboard</a><a href="{% url 'buyer-catalogue' %}">Material Catalogue</a><a href="{% url 'buyer-order-list' %}">Orders</a><a href="{% url 'buyer-delivery-list' %}">Deliveries</a>{% if request.user.role == 'BUYER_ADMIN' %}<a href="{% url 'buyer-manager-create' %}">Add Buyer Manager</a>{% endif %}<a href="{{ notification_list_url }}">Notifications ({{ unread_notification_count }})</a>
+    {% endif %}
+    <button class="b2b-app-mobile-logout" type="submit" form="b2b-logout-form">Log out</button>
   </nav>
 </div>
