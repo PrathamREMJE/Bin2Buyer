@@ -376,12 +376,74 @@
 .buyer-table th { color: var(--muted); font-size: 13px; }
 .buyer-table a { color: var(--green); font-weight: 800; }
 
+.buyer-summary {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+.buyer-summary article {
+  min-width: 0;
+  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+}
+.buyer-summary span { color: var(--muted); font-size: 11px; font-weight: 650; }
+.buyer-summary strong { color: var(--deep); font-size: 20px; line-height: 1.1; }
+.buyer-summary.is-admin { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.buyer-dashboard-actions { display: flex; flex-wrap: wrap; gap: 9px; margin: 15px 0; }
+.buyer-recent-grid { align-items: start; }
+.buyer-recent-list { display: grid; }
+.buyer-recent-row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+}
+.buyer-recent-row:first-child { border-top: 0; }
+.buyer-recent-row>span:first-child { min-width: 0; display: grid; gap: 3px; }
+.buyer-recent-row strong { font-size: 12px; overflow-wrap: anywhere; }
+.buyer-recent-row small { color: var(--muted); font-size: 11px; }
+.buyer-delivery-list { display: grid; }
+.buyer-delivery-row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+}
+.buyer-delivery-row:first-child { border-top: 0; }
+.buyer-delivery-row>span:first-child { min-width: 0; display: grid; gap: 4px; }
+.buyer-delivery-row strong { font-size: 13px; }
+.buyer-delivery-row small { color: var(--muted); font-size: 12px; }
+.buyer-evidence-photo { display: block; max-width: 100%; max-height: 420px; margin: 18px 0; border: 1px solid var(--line); border-radius: 10px; object-fit: contain; }
+.buyer-delivery-actions { display: grid; gap: 12px; max-width: 620px; }
+.buyer-delivery-actions form { display: grid; gap: 10px; }
+.buyer-delivery-actions form p { display: grid; gap: 6px; }
+.buyer-delivery-actions textarea { min-height: 84px; }
+.buyer-rejection { margin-top: 16px; padding: 12px; border-radius: 8px; background: #fff5f4; color: #9e2d24; }
+
 @media (max-width: 860px) {
   .dash-links { display: none; }
   .dash-actions .dash-greeting { display: none; }
   .dash-menu-btn { display: grid; }
   .dash-grid { grid-template-columns: 1fr; }
   .buyer-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .buyer-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .buyer-summary.is-admin { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
   .dash-wrap { width: calc(100% - 28px); }
@@ -393,4 +455,7 @@
   .buyer-filter-bar { align-items: stretch; flex-direction: column; }
   .buyer-filter-bar label { min-width: 0; }
   .buyer-section-heading { align-items: flex-start; flex-direction: column; }
+  .buyer-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .buyer-summary.is-admin { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .buyer-recent-row { align-items: flex-start; flex-direction: column; }
 }

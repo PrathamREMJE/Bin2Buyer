@@ -17,6 +17,8 @@ from accounts.forms import LoginForm, RegistrationForm, SellerProfileForm
 from accounts.models import User
 from accounts.permissions import buyer_required, seller_required
 from organizations.models import BuyerOrganization
+from orders.models import BuyerOrder, Delivery
+from orders.services import eligible_catalogue
 from waste_collection.models import PickupRequest
 
 
@@ -253,7 +255,10 @@ def seller_settings_view(request):
 
 @buyer_required
 def buyer_dashboard_view(request):
-    managers = (
+    organization_orders = BuyerOrder.objects.filter(
+        organization=request.buyer_organization
+    )
+    active_managers = (
         User.objects.filter(
             organization=request.buyer_organization,
             role="BUYER_MANAGER",
@@ -262,12 +267,45 @@ def buyer_dashboard_view(request):
         if request.user.role == "BUYER_ADMIN"
         else User.objects.none()
     )
+    catalogue = eligible_catalogue()
+    recent_orders = (
+        organization_orders.select_related("rate", "rate__material", "requested_by")
+        .order_by("-order_date")[:5]
+    )
+    recent_deliveries = (
+        Delivery.objects.filter(order__organization=request.buyer_organization)
+        .select_related("order", "order__rate", "order__rate__material", "driver")
+        .order_by("-delivery_id")[:5]
+    )
 
     return render(
         request,
         "buyer/dashboard.html",
         {
             "organization": request.buyer_organization,
-            "managers": managers,
+            "managers": active_managers,
+            "available_inventory_count": len(catalogue),
+            "available_inventory_quantity": sum(
+                (item["available_quantity"] for item in catalogue),
+                start=0,
+            ),
+            "active_orders_count": organization_orders.filter(
+                order_status__in=("APPROVED", "ASSIGNED", "OUT_FOR_DELIVERY")
+            ).count(),
+            "pending_approvals_count": organization_orders.filter(
+                order_status="PENDING"
+            ).count(),
+            "upcoming_deliveries_count": Delivery.objects.filter(
+                order__organization=request.buyer_organization,
+                delivery_status__in=("PENDING", "OUT_FOR_DELIVERY"),
+            ).count(),
+            "deliveries_awaiting_confirmation_count": Delivery.objects.filter(
+                order__organization=request.buyer_organization,
+                delivery_status="DELIVERED",
+                buyer_confirmation="PENDING",
+            ).count(),
+            "recent_orders": recent_orders,
+            "recent_deliveries": recent_deliveries,
+            "active_managers_count": active_managers.count(),
         },
     )

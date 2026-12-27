@@ -1,23 +1,12 @@
-{% extends 'base.html' %}
+{% extends 'layouts/authenticated_base.html' %}
 {% load static %}
 
 {% block title %}Add Buyer Manager | Bin2Buyer{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}">{% endblock %}
+{% block page_heading %}Add buyer manager{% endblock %}
+{% block extra_css %}{{ block.super }}{% endblock %}
 
-{% block content %}
-<div class="dash-page">
-  <header class="dash-nav">
-    <div class="dash-wrap dash-nav-inner">
-      <a class="dash-brand" href="{% url 'buyer-dashboard' %}"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span></a>
-      <nav class="dash-links" aria-label="Primary">
-        <a href="{% url 'buyer-dashboard' %}">Dashboard</a>
-        <a href="{% url 'buyer-catalogue' %}">Catalogue</a>
-        <a href="{% url 'buyer-order-list' %}">Orders</a>
-      </nav>
-      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="dash-logout-btn" type="submit">Log out</button></form>
-    </div>
-  </header>
-  <main class="dash-main">
+{% block dashboard_content %}
+<main class="dash-main">
     <div class="dash-wrap">
       {% if messages %}
         <div class="dash-alerts">{% for message in messages %}<div class="dash-alert">{{ message }}</div>{% endfor %}</div>
@@ -42,6 +31,5 @@
         </form>
       </section>
     </div>
-  </main>
-</div>
+</main>
 {% endblock %}

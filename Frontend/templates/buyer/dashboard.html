@@ -16,12 +16,28 @@
 
       <section class="dash-hero">
         <div>
-          <p class="dash-eyebrow">Buyer Account</p>
+          <p class="dash-eyebrow">Buyer workspace</p>
           <h1>Welcome, {{ request.user.name }}</h1>
-          <p>Manage your business buyer profile and review your registered organisation details. Use the material catalogue to explore recyclable material categories.</p>
+          <p>{% if organization %}{{ organization.company_name }} sourcing overview{% else %}Organisation sourcing overview{% endif %}</p>
         </div>
-        <span class="dash-badge">Role: {{ request.user.get_role_display }}</span>
+        <span class="dash-badge">{{ request.user.get_role_display }}</span>
       </section>
+
+      <section class="buyer-summary{% if request.user.role == 'BUYER_ADMIN' %} is-admin{% endif %}" aria-label="Buyer overview">
+        <article><span>Available catalogue lines</span><strong>{{ available_inventory_count|default:0 }}</strong></article>
+        <article><span>Eligible quantity</span><strong>{{ available_inventory_quantity|default:0 }} kg</strong></article>
+        <article><span>Pending approvals</span><strong>{{ pending_approvals_count|default:0 }}</strong></article>
+        <article><span>Active orders</span><strong>{{ active_orders_count|default:0 }}</strong></article>
+        <article><span>Upcoming deliveries</span><strong>{{ upcoming_deliveries_count|default:0 }}</strong></article>
+        <article><span>Awaiting confirmation</span><strong>{{ deliveries_awaiting_confirmation_count|default:0 }}</strong></article>
+        {% if request.user.role == 'BUYER_ADMIN' %}<article><span>Active managers</span><strong>{{ active_managers_count|default:0 }}</strong></article>{% endif %}
+      </section>
+
+      <div class="buyer-dashboard-actions">
+        <a class="buyer-primary-btn" href="{% url 'buyer-catalogue' %}">Browse catalogue</a>
+        <a class="buyer-secondary-btn" href="{% url 'buyer-order-list' %}">View orders</a>
+        <a class="buyer-secondary-btn" href="{% url 'buyer-delivery-list' %}">View deliveries</a>
+      </div>
 
       <div class="dash-grid">
         <section class="dash-card" aria-labelledby="buyer-profile-heading">
@@ -109,6 +125,37 @@
           <p class="dash-card-sub">No active Buyer Managers are registered for this organisation.</p>
         {% endif %}
       </section>
+      {% endif %}
+
+      {% if recent_orders or recent_deliveries %}
+      <div class="dash-grid buyer-recent-grid">
+        {% if recent_orders %}
+        <section class="dash-card" aria-labelledby="buyer-recent-orders-heading">
+          <h2 id="buyer-recent-orders-heading">Recent organisation orders</h2>
+          <div class="buyer-recent-list">
+            {% for order in recent_orders %}
+            <a class="buyer-recent-row" href="{% url 'buyer-order-detail' order.order_id %}">
+              <span><strong>Order #{{ order.order_id }} · {{ order.rate.material.material_name }}</strong><small>{{ order.requested_quantity }} kg · {{ order.order_date|date:"d M Y" }}</small></span>
+              <span class="dash-status-pill">{{ order.get_order_status_display }}</span>
+            </a>
+            {% endfor %}
+          </div>
+        </section>
+        {% endif %}
+        {% if recent_deliveries %}
+        <section class="dash-card" aria-labelledby="buyer-recent-deliveries-heading">
+          <h2 id="buyer-recent-deliveries-heading">Recent organisation deliveries</h2>
+          <div class="buyer-recent-list">
+            {% for delivery in recent_deliveries %}
+            <a class="buyer-recent-row" href="{% url 'buyer-delivery-detail' delivery.order_id %}">
+              <span><strong>Order #{{ delivery.order_id }} · {{ delivery.order.rate.material.material_name }}</strong><small>{{ delivery.delivered_quantity|default:"Quantity pending" }}</small></span>
+              <span class="dash-status-pill">{{ delivery.get_delivery_status_display }}</span>
+            </a>
+            {% endfor %}
+          </div>
+        </section>
+        {% endif %}
+      </div>
       {% endif %}
 
       <section class="dash-card buyer-section-spaced" aria-labelledby="buyer-resources-heading">

@@ -17,9 +17,9 @@
         <span class="b2b-app-menu-glyph" aria-hidden="true"></span>
       </button>
       <div class="b2b-app-page-heading"><span class="b2b-app-role">{{ request.user.get_role_display }}</span><h1>{% block page_heading %}Dashboard{% endblock %}</h1></div>
-      <div class="b2b-app-user"><a class="b2b-app-notifications" href="{{ notification_list_url }}">Notifications <span>{{ unread_notification_count }}</span></a><span class="b2b-app-user-name">{{ request.user.name }}</span><button class="b2b-app-logout" type="submit" form="b2b-logout-form">Log out</button></div>
+      <div class="b2b-app-user"><a class="b2b-app-notifications" href="{{ notification_list_url }}" aria-label="Notifications{% if unread_notification_count %}, {{ unread_notification_count }} unread{% endif %}">Notifications <span>{{ unread_notification_count }}</span></a><span class="b2b-app-user-name">{{ request.user.name }}</span><button class="b2b-app-logout" type="submit" form="b2b-logout-form">Log out</button></div>
     </header>
-    <main class="b2b-app-content">{% block dashboard_content %}{% endblock %}</main>
+    <div class="b2b-app-content">{% block dashboard_content %}{% endblock %}</div>
     <footer class="b2b-app-footer"><span>&copy; {% now "Y" %} Bin2Buyer. Waste collected. Value connected.</span><a href="{% url 'home' %}">Return to homepage</a></footer>
   </div>
 </div>

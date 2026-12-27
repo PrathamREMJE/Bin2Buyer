@@ -211,6 +211,7 @@ def driver_dashboard(request):
         "available_count": PickupRequest.objects.filter(request_status="PENDING", assigned_driver__isnull=True).count(),
         "assigned_count": mine.filter(request_status="ASSIGNED").count(),
         "in_progress_count": mine.filter(request_status="IN_PROGRESS").count(),
+        "completed_count": mine.filter(request_status="COMPLETED").count(),
         "inspected_count": Collection.objects.filter(driver=request.user, collection_status="INSPECTED").count(),
         "recent_pickups": mine.select_related("material").order_by("-created_at")[:5],
     }

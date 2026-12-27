@@ -635,6 +635,7 @@ class SellerAccountPortalTests(TestCase):
         self.client.force_login(driver)
         driver_response = self.client.get(reverse("driver-dashboard"))
         self.assertEqual(driver_response.status_code, 200)
+        self.assertEqual(driver_response.context["completed_count"], 0)
         self.assertContains(driver_response, reverse("driver-pickup-available-list"))
         self.assertContains(driver_response, reverse("driver-pickup-assigned-list"))
         self.assertNotContains(driver_response, reverse("seller-payment-history"))
@@ -659,4 +660,32 @@ class SellerAccountPortalTests(TestCase):
         self.assertEqual(buyer_response.status_code, 200)
         self.assertContains(buyer_response, reverse("buyer-catalogue"))
         self.assertContains(buyer_response, reverse("buyer-order-list"))
+        self.assertEqual(buyer_response.context["available_inventory_count"], 0)
+        self.assertEqual(buyer_response.context["available_inventory_quantity"], 0)
+        self.assertEqual(buyer_response.context["active_orders_count"], 0)
+        self.assertEqual(buyer_response.context["pending_approvals_count"], 0)
+        self.assertEqual(buyer_response.context["upcoming_deliveries_count"], 0)
+        self.assertEqual(buyer_response.context["deliveries_awaiting_confirmation_count"], 0)
+        self.assertEqual(buyer_response.context["active_managers_count"], 0)
         self.assertNotContains(buyer_response, reverse("seller-profile"))
+
+    def test_staff_driver_cannot_access_driver_delivery_views(self):
+        staff_driver = User.objects.create_user(
+            email="staff-driver@example.com",
+            name="Staff Driver",
+            phone="9876543216",
+            role="DRIVER",
+            is_staff=True,
+        )
+        self.client.force_login(staff_driver)
+
+        for route_name, kwargs in (
+            ("driver-dashboard", {}),
+            ("driver-delivery-list", {}),
+            ("driver-delivery-detail", {"order_id": 1}),
+        ):
+            with self.subTest(route=route_name):
+                self.assertEqual(
+                    self.client.get(reverse(route_name, kwargs=kwargs)).status_code,
+                    403,
+                )
