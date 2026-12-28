@@ -13,7 +13,7 @@
   <div class="b2b-app-workspace">
     <header class="b2b-app-header">
       <form id="b2b-logout-form" method="post" action="{% url 'logout' %}" hidden>{% csrf_token %}</form>
-      <button class="b2b-app-menu-toggle" id="menu-button" type="button" aria-label="Open dashboard navigation" aria-controls="mobile-menu" aria-expanded="false">
+      <button class="b2b-app-menu-toggle" id="menu-button" type="button" aria-label="Open navigation menu" aria-controls="mobile-menu" aria-expanded="false">
         <span class="b2b-app-menu-glyph" aria-hidden="true"></span>
       </button>
       <div class="b2b-app-page-heading"><span class="b2b-app-role">{{ request.user.get_role_display }}</span><h1>{% block page_heading %}Dashboard{% endblock %}</h1></div>
