@@ -376,12 +376,74 @@
 .buyer-table th { color: var(--muted); font-size: 13px; }
 .buyer-table a { color: var(--green); font-weight: 800; }
 
+.buyer-summary {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+.buyer-summary article {
+  min-width: 0;
+  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+}
+.buyer-summary span { color: var(--muted); font-size: 11px; font-weight: 650; }
+.buyer-summary strong { color: var(--deep); font-size: 20px; line-height: 1.1; }
+.buyer-summary.is-admin { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.buyer-dashboard-actions { display: flex; flex-wrap: wrap; gap: 9px; margin: 15px 0; }
+.buyer-recent-grid { align-items: start; }
+.buyer-recent-list { display: grid; }
+.buyer-recent-row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+}
+.buyer-recent-row:first-child { border-top: 0; }
+.buyer-recent-row>span:first-child { min-width: 0; display: grid; gap: 3px; }
+.buyer-recent-row strong { font-size: 12px; overflow-wrap: anywhere; }
+.buyer-recent-row small { color: var(--muted); font-size: 11px; }
+.buyer-delivery-list { display: grid; }
+.buyer-delivery-row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+}
+.buyer-delivery-row:first-child { border-top: 0; }
+.buyer-delivery-row>span:first-child { min-width: 0; display: grid; gap: 4px; }
+.buyer-delivery-row strong { font-size: 13px; }
+.buyer-delivery-row small { color: var(--muted); font-size: 12px; }
+.buyer-evidence-photo { display: block; max-width: 100%; max-height: 420px; margin: 18px 0; border: 1px solid var(--line); border-radius: 10px; object-fit: contain; }
+.buyer-delivery-actions { display: grid; gap: 12px; max-width: 620px; }
+.buyer-delivery-actions form { display: grid; gap: 10px; }
+.buyer-delivery-actions form p { display: grid; gap: 6px; }
+.buyer-delivery-actions textarea { min-height: 84px; }
+.buyer-rejection { margin-top: 16px; padding: 12px; border-radius: 8px; background: #fff5f4; color: #9e2d24; }
+
 @media (max-width: 860px) {
   .dash-links { display: none; }
   .dash-actions .dash-greeting { display: none; }
   .dash-menu-btn { display: grid; }
   .dash-grid { grid-template-columns: 1fr; }
   .buyer-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .buyer-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .buyer-summary.is-admin { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
   .dash-wrap { width: calc(100% - 28px); }
@@ -393,4 +455,138 @@
   .buyer-filter-bar { align-items: stretch; flex-direction: column; }
   .buyer-filter-bar label { min-width: 0; }
   .buyer-section-heading { align-items: flex-start; flex-direction: column; }
+  .buyer-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .buyer-summary.is-admin { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .buyer-recent-row { align-items: flex-start; flex-direction: column; }
+}
+
+.buyer-dashboard-page .buyer-dashboard-hero {
+  position: relative;
+  min-height: 178px;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid #0b6c52;
+  background: linear-gradient(120deg, #075c46 0%, #064a3b 72%, #04392f 100%);
+}
+.buyer-dashboard-page .buyer-dashboard-hero::after {
+  position: absolute;
+  right: 10%;
+  bottom: -128px;
+  width: 230px;
+  height: 230px;
+  border: 20px solid rgba(255, 255, 255, 0.05);
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+}
+.buyer-dashboard-page .buyer-dashboard-hero > * { position: relative; z-index: 1; }
+.buyer-dashboard-page .buyer-dashboard-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 16px 0 18px;
+}
+.buyer-dashboard-page .buyer-dashboard-actions a {
+  min-height: 48px;
+  border-radius: 9px;
+  font-size: 13px;
+  transition: background-color .18s ease, border-color .18s ease, transform .18s ease;
+}
+.buyer-dashboard-page .buyer-dashboard-actions a:hover { transform: translateY(-1px); }
+.buyer-dashboard-page .buyer-primary-btn:focus-visible,
+.buyer-dashboard-page .buyer-secondary-btn:focus-visible,
+.buyer-dashboard-page .buyer-recent-row:focus-visible,
+.buyer-dashboard-page .dash-action-link:focus-visible { outline: 3px solid #f97316; outline-offset: 3px; }
+.buyer-dashboard-page .buyer-summary {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+.buyer-dashboard-page .buyer-summary.is-admin { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.buyer-dashboard-page .buyer-summary article {
+  position: relative;
+  min-height: 96px;
+  border-color: #dfe8e2;
+  border-radius: 12px;
+  box-shadow: 0 3px 12px rgba(28, 60, 42, 0.035);
+}
+.buyer-dashboard-page .buyer-summary article::before {
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: #12b886;
+  content: "";
+}
+.buyer-dashboard-page .buyer-summary span { color: #53645b; }
+.buyer-dashboard-page .buyer-summary strong { color: #075c46; font-size: 22px; }
+.buyer-dashboard-page .dash-card { border-color: #dfe7e2; border-radius: 14px; }
+.buyer-dashboard-page .buyer-section-heading h2,
+.buyer-dashboard-page .dash-card h2 { color: #17212b; }
+.buyer-dashboard-page .buyer-section-spaced { margin-top: 20px; }
+.buyer-dashboard-page .buyer-manager-list { border-top: 1px solid #edf1ee; }
+.buyer-dashboard-page .buyer-manager-row { min-height: 62px; }
+.buyer-dashboard-page .buyer-recent-row {
+  min-height: 66px;
+  border-top-color: #edf1ee;
+  transition: background-color .18s ease, padding .18s ease;
+}
+.buyer-dashboard-page .buyer-recent-row:hover { padding-inline: 8px; background: #f7faf8; }
+.buyer-dashboard-page .buyer-recent-row strong { color: #17212b; }
+.buyer-dashboard-page .dash-status-pill { white-space: nowrap; }
+.buyer-dashboard-page .buyer-status-pending {
+  border: 1px solid #efdca8;
+  background: #fff7df;
+  color: #7a5610;
+}
+.buyer-dashboard-page .buyer-status-approved,
+.buyer-dashboard-page .buyer-status-assigned {
+  border: 1px solid #c8dfee;
+  background: #edf6fc;
+  color: #285e82;
+}
+.buyer-dashboard-page .buyer-status-out_for_delivery {
+  border: 1px solid #f2cfad;
+  background: #fff3e8;
+  color: #975214;
+}
+.buyer-dashboard-page .buyer-status-delivered,
+.buyer-dashboard-page .buyer-status-active {
+  border: 1px solid #c6e5d2;
+  background: #eaf7ef;
+  color: #17633b;
+}
+.buyer-dashboard-page .buyer-status-rejected,
+.buyer-dashboard-page .buyer-status-cancelled,
+.buyer-dashboard-page .buyer-status-inactive {
+  border: 1px solid #eccbc6;
+  background: #fff0ed;
+  color: #96382f;
+}
+.buyer-dashboard-page .dash-links-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.buyer-dashboard-page .dash-action-link {
+  min-height: 94px;
+  background: #fbfdfb;
+  border-color: #e2eae5;
+}
+.buyer-dashboard-page .dash-action-link strong { color: #17212b; }
+.buyer-dashboard-page .dash-action-link:hover { border-color: #075c46; background: #f5faf7; }
+
+@media (max-width: 860px) {
+  .buyer-dashboard-page .buyer-summary,
+  .buyer-dashboard-page .buyer-summary.is-admin { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .buyer-dashboard-page .dash-links-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .buyer-dashboard-page .buyer-dashboard-hero { align-items: flex-start; flex-direction: column; }
+  .buyer-dashboard-page .buyer-dashboard-actions { grid-template-columns: 1fr; }
+  .buyer-dashboard-page .buyer-dashboard-actions a { width: 100%; }
+  .buyer-dashboard-page .buyer-summary,
+  .buyer-dashboard-page .buyer-summary.is-admin { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .buyer-dashboard-page .buyer-summary article { min-height: 90px; }
+  .buyer-dashboard-page .dash-links-grid { grid-template-columns: 1fr; }
+  .buyer-dashboard-page .dash-action-link { min-height: 82px; }
+  .buyer-dashboard-page .buyer-manager-row { align-items: flex-start; }
+  .buyer-dashboard-page .buyer-recent-row { flex-direction: row; align-items: center; }
 }

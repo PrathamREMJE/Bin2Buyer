@@ -2,13 +2,16 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 
+from accounts.permissions import seller_required
+
 from .forms import InspectionForm, PickupRequestForm, SellerPaymentForm, WastePhotoForm
-from .models import Collection, PickupRequest
+from .models import Collection, PickupRequest, SellerPayment
 from .services import (
     OFFER_AMBIGUOUS_RATE,
     OFFER_AMOUNT_OVERFLOW,
@@ -30,13 +33,15 @@ from .services import (
     SELLER_PAYMENT_DUPLICATE,
     SELLER_PAYMENT_STALE,
 )
-
-
 logger = logging.getLogger(__name__)
 
 
 def _seller_only(request):
-    return not request.user.is_staff and request.user.role == "SELLER"
+    return (
+        not request.user.is_staff
+        and request.user.role == "SELLER"
+        and request.user.status == "ACTIVE"
+    )
 
 
 @login_required
@@ -80,6 +85,15 @@ def seller_pickup_detail(request, request_id):
         seller=request.user,
     )
     collection = getattr(pickup, "collection", None)
+    seller_payment = (
+        SellerPayment.objects.filter(
+            collection=collection,
+            seller=request.user,
+            collection__request__seller=request.user,
+        ).first()
+        if collection
+        else None
+    )
     can_decide_offer = bool(
         collection
         and pickup.request_status == "IN_PROGRESS"
@@ -90,7 +104,39 @@ def seller_pickup_detail(request, request_id):
     return render(
         request,
         "seller/pickup_request_detail.html",
-        {"pickup": pickup, "collection": collection, "can_decide_offer": can_decide_offer},
+        {
+            "pickup": pickup,
+            "collection": collection,
+            "seller_payment": seller_payment,
+            "can_decide_offer": can_decide_offer,
+        },
+    )
+
+
+@seller_required
+@require_http_methods(["GET"])
+def seller_payment_history(request):
+    payments = SellerPayment.objects.filter(
+        seller=request.user,
+        collection__request__seller=request.user,
+    ).select_related(
+        "collection__request",
+        "collection__request__material",
+    )
+
+    status_filter = request.GET.get("status", "")
+    valid_statuses = {status for status, _label in SellerPayment.PAYMENT_STATUS_CHOICES}
+    if status_filter in valid_statuses:
+        payments = payments.filter(payment_status=status_filter)
+    else:
+        status_filter = ""
+
+    paginator = Paginator(payments.order_by("-payment_id"), 10)
+    page_obj = paginator.get_page(request.GET.get("page"))
+    return render(
+        request,
+        "seller/payment_history.html",
+        {"page_obj": page_obj, "status_filter": status_filter},
     )
 @login_required
 @require_POST
@@ -165,6 +211,7 @@ def driver_dashboard(request):
         "available_count": PickupRequest.objects.filter(request_status="PENDING", assigned_driver__isnull=True).count(),
         "assigned_count": mine.filter(request_status="ASSIGNED").count(),
         "in_progress_count": mine.filter(request_status="IN_PROGRESS").count(),
+        "completed_count": mine.filter(request_status="COMPLETED").count(),
         "inspected_count": Collection.objects.filter(driver=request.user, collection_status="INSPECTED").count(),
         "recent_pickups": mine.select_related("material").order_by("-created_at")[:5],
     }

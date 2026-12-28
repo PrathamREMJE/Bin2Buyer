@@ -239,3 +239,29 @@ class LoginForm(forms.Form):
             "required": "Please enter your password.",
         },
     )
+
+
+class SellerProfileForm(forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ("name", "phone", "address")
+        widgets = {
+            "name": forms.TextInput(attrs={"autocomplete": "name"}),
+            "phone": forms.TelInput(attrs={"autocomplete": "tel"}),
+            "address": forms.Textarea(attrs={"rows": 3, "autocomplete": "street-address"}),
+        }
+
+    def clean_name(self):
+        name = " ".join(self.cleaned_data["name"].split())
+        if not name or not any(character.isalpha() for character in name):
+            raise forms.ValidationError("Enter a valid full name.")
+        return name
+
+    def clean_phone(self):
+        digits = re.sub(r"\D", "", self.cleaned_data["phone"])
+        if len(digits) != 10 or digits == "0000000000":
+            raise forms.ValidationError("Enter a valid 10-digit mobile number.")
+        return digits
+
+    def clean_address(self):
+        return self.cleaned_data["address"].strip()

@@ -1,0 +1,55 @@
+{% extends 'layouts/authenticated_base.html' %}
+{% load static %}
+{% block title %}Complaints &amp; Feedback | Bin2Buyer{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/seller-portal.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-account.css' %}">{% endblock %}
+{% block page_heading %}Complaints &amp; Feedback{% endblock %}
+{% block dashboard_content %}
+<div class="seller-portal-page seller-account-page">
+  {% if messages %}<div class="dash-alerts" role="status" aria-live="polite">{% for message in messages %}<div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
+  <section class="dash-hero seller-account-hero"><div><p class="dash-eyebrow">Seller support</p><h2>Complaints &amp; Feedback</h2><p>Raise an issue linked to one of your pickups or share feedback about a completed collection.</p></div></section>
+  <div class="seller-account-grid seller-support-forms">
+    <section class="dash-card seller-account-card" aria-labelledby="complaint-form-heading">
+      <div class="seller-account-heading"><div><h2 id="complaint-form-heading">Submit a complaint</h2><p class="dash-card-sub">Complaints are submitted for review. Their status is shown in your history.</p></div></div>
+      <form method="post" action="{% url 'seller-support-submit' %}" class="seller-account-form">
+        {% csrf_token %}<input type="hidden" name="submission_type" value="complaint">
+        {% if complaint_form.non_field_errors %}<div class="seller-account-form-errors" role="alert">{{ complaint_form.non_field_errors }}</div>{% endif %}
+        {% for field in complaint_form %}
+          <div class="seller-account-field seller-account-field-wide"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<small class="seller-account-help">{{ field.help_text }}</small>{% endif %}{% for error in field.errors %}<p class="seller-account-error" role="alert">{{ error }}</p>{% endfor %}</div>
+        {% endfor %}
+        <div class="seller-account-actions"><button class="seller-account-primary" type="submit">Submit complaint</button></div>
+      </form>
+    </section>
+    <section class="dash-card seller-account-card" aria-labelledby="feedback-form-heading">
+      <div class="seller-account-heading"><div><h2 id="feedback-form-heading">Share pickup feedback</h2><p class="dash-card-sub">Feedback is available for completed pickups without an existing seller submission.</p></div></div>
+      {% if feedback_form.fields.pickup_request.queryset %}
+        <form method="post" action="{% url 'seller-support-submit' %}" class="seller-account-form">
+          {% csrf_token %}<input type="hidden" name="submission_type" value="feedback">
+          {% if feedback_form.non_field_errors %}<div class="seller-account-form-errors" role="alert">{{ feedback_form.non_field_errors }}</div>{% endif %}
+          {% for field in feedback_form %}
+            <div class="seller-account-field seller-account-field-wide"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<small class="seller-account-help">{{ field.help_text }}</small>{% endif %}{% for error in field.errors %}<p class="seller-account-error" role="alert">{{ error }}</p>{% endfor %}</div>
+          {% endfor %}
+          <div class="seller-account-actions"><button class="seller-account-primary" type="submit">Submit feedback</button></div>
+        </form>
+      {% else %}
+        <div class="seller-account-inline-empty"><h3>No pickup ready for feedback</h3><p>Once a pickup is completed, you can share feedback about that collection here.</p></div>
+      {% endif %}
+    </section>
+  </div>
+  <section class="dash-card seller-support-history" aria-labelledby="complaint-history-heading">
+    <div class="seller-account-heading"><div><h2 id="complaint-history-heading">Complaint history</h2><p class="dash-card-sub">Current status comes from the existing support workflow.</p></div></div>
+    {% for complaint in complaints %}
+      <article class="seller-support-entry"><div class="seller-support-entry-heading"><h3>{{ complaint.subject }}</h3><span class="seller-support-status seller-support-status-{{ complaint.status|lower }}">{{ complaint.get_status_display }}</span></div><p>{{ complaint.description|linebreaksbr }}</p><small>{% if complaint.pickup_request %}Pickup #{{ complaint.pickup_request.request_id }} · {% else %}General issue · {% endif %}Submitted {{ complaint.created_at|date:"d M Y, H:i" }}{% if complaint.resolved_at %} · Updated {{ complaint.resolved_at|date:"d M Y, H:i" }}{% endif %}</small></article>
+    {% empty %}
+      <div class="seller-account-inline-empty"><h3>No complaints submitted</h3><p>Your submitted complaints will appear here with their current status.</p></div>
+    {% endfor %}
+  </section>
+  <section class="dash-card seller-support-history" aria-labelledby="feedback-history-heading">
+    <div class="seller-account-heading"><div><h2 id="feedback-history-heading">Feedback history</h2><p class="dash-card-sub">Feedback you have submitted about completed pickups.</p></div></div>
+    {% for feedback in feedback_entries %}
+      <article class="seller-support-entry"><div class="seller-support-entry-heading"><h3>Pickup #{{ feedback.pickup_request.request_id }}</h3><span class="seller-feedback-rating">{{ feedback.rating }} / 5</span></div>{% if feedback.comment %}<p>{{ feedback.comment|linebreaksbr }}</p>{% endif %}<small>Submitted {{ feedback.created_at|date:"d M Y, H:i" }}</small></article>
+    {% empty %}
+      <div class="seller-account-inline-empty"><h3>No feedback submitted</h3><p>Feedback you share about your completed pickups will appear here.</p></div>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

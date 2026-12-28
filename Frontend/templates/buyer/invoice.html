@@ -1,6 +1,7 @@
-{% extends 'base.html' %}
+{% extends 'layouts/authenticated_base.html' %}
 {% block title %}Invoice {{ order.invoice_number }} | Bin2Buyer{% endblock %}
-{% block extra_css %}
+{% block page_heading %}Invoice {{ order.invoice_number }}{% endblock %}
+{% block extra_css %}{{ block.super }}
 <style>
   .invoice-page { max-width: 900px; margin: 2rem auto; padding: 1.5rem; color: #17202a; }
   .invoice-sheet { background: #fff; border: 1px solid #d8dee5; border-radius: 12px; padding: 2.5rem; }
@@ -18,6 +19,8 @@
   .invoice-button { background: #176b54; color: #fff; border: 0; border-radius: 6px; padding: .65rem 1rem; cursor: pointer; text-decoration: none; }
   @media print {
     body { background: #fff !important; }
+    .b2b-app-sidebar, .b2b-app-header, .b2b-app-footer, .b2b-app-mobile-nav { display: none !important; }
+    .b2b-app-workspace, .b2b-app-content { display: block; width: 100%; padding: 0; }
     .invoice-page { margin: 0; max-width: none; padding: 0; }
     .invoice-sheet { border: 0; border-radius: 0; padding: 0; }
     .invoice-actions { display: none; }
@@ -28,7 +31,7 @@
   }
 </style>
 {% endblock %}
-{% block content %}
+{% block dashboard_content %}
 <main class="invoice-page">
   <div class="invoice-actions">
     <button class="invoice-button" type="button" onclick="window.print()">Print / Save as PDF</button>

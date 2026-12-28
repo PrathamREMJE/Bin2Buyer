@@ -14,6 +14,10 @@ document.addEventListener("DOMContentLoaded", function () {
             mobileMenu.hidden = isOpen;
             menuButton.setAttribute("aria-expanded", String(!isOpen));
             menuButton.setAttribute("aria-label", isOpen ? "Open navigation menu" : "Close navigation menu");
+            if (!isOpen) {
+                const firstLink = mobileMenu.querySelector("a");
+                if (firstLink) firstLink.focus();
+            }
         });
 
         mobileMenu.querySelectorAll("a").forEach(function (link) {
@@ -25,6 +29,20 @@ document.addEventListener("DOMContentLoaded", function () {
                 closeMenu();
                 menuButton.focus();
             }
+        });
+
+        document.addEventListener("click", function (event) {
+            if (
+                !mobileMenu.hidden &&
+                !mobileMenu.contains(event.target) &&
+                !menuButton.contains(event.target)
+            ) {
+                closeMenu();
+            }
+        });
+
+        window.addEventListener("resize", function () {
+            if (window.innerWidth > 900 && !mobileMenu.hidden) closeMenu();
         });
     }
 

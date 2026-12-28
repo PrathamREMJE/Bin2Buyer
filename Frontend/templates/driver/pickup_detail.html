@@ -1,8 +1,9 @@
-{% extends 'base.html' %}
+{% extends 'layouts/authenticated_base.html' %}
 {% load static %}
 {% block title %}Pickup Request #{{ pickup.request_id }} | Bin2Buyer{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}"><link rel="stylesheet" href="{% static 'css/pages/driver-pickups.css' %}">{% endblock %}
-{% block content %}
+{% block page_heading %}Pickup #{{ pickup.request_id }}{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}"><link rel="stylesheet" href="{% static 'css/pages/driver-pickups.css' %}">{% endblock %}
+{% block dashboard_content %}
 <div class="dash-page">
   <main class="dash-main">
     <div class="dash-wrap driver-page">
