@@ -25,7 +25,12 @@ def _admin_can_assign(user):
 
 
 def _active_driver(user):
-    return user.is_authenticated and user.status == "ACTIVE" and user.role == "DRIVER"
+    return (
+        user.is_authenticated
+        and not user.is_staff
+        and user.status == "ACTIVE"
+        and user.role == "DRIVER"
+    )
 
 
 @buyer_required

@@ -1,16 +1,12 @@
-{% extends 'base.html' %}
+{% extends 'layouts/authenticated_base.html' %}
 {% load static %}
 
 {% block title %}Create Buyer Order | Bin2Buyer{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}">{% endblock %}
+{% block page_heading %}Create buyer order{% endblock %}
+{% block extra_css %}{{ block.super }}{% endblock %}
 
-{% block content %}
-<div class="dash-page">
-  <header class="dash-nav"><div class="dash-wrap dash-nav-inner">
-    <a class="dash-brand" href="{% url 'buyer-dashboard' %}"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span></a>
-    <nav class="dash-links" aria-label="Primary"><a href="{% url 'buyer-dashboard' %}">Dashboard</a><a href="{% url 'buyer-catalogue' %}">Catalogue</a><a href="{% url 'buyer-order-list' %}">Orders</a></nav>
-  </div></header>
-  <main class="dash-main"><div class="dash-wrap">
+{% block dashboard_content %}
+<main class="dash-main"><div class="dash-wrap">
     {% if form.non_field_errors %}<div class="dash-alert is-error">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
     <section class="dash-card">
       <h1>Create buyer order</h1><p class="dash-card-sub">The request will remain pending until an authorised approval workflow processes it.</p>
@@ -23,5 +19,4 @@
       </form>
     </section>
   </div></main>
-</div>
 {% endblock %}

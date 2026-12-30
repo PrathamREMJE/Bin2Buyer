@@ -1,0 +1,87 @@
+.seller-account-page { display: grid; gap: 18px; }
+.seller-account-hero { min-height: 148px; }
+.seller-account-hero h2 { margin: 0; }
+.seller-account-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.seller-account-card,.seller-support-history,.seller-payment-history-card,.seller-account-session { min-width: 0; }
+.seller-account-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
+.seller-account-heading h2,.seller-account-session h2 { margin: 0 0 5px; color: #17212b; font-size: 19px; line-height: 1.35; }
+.seller-account-heading .dash-card-sub { margin: 0; color: #52645a; font-size: 14px; line-height: 1.5; }
+.seller-account-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.seller-account-field { display: grid; align-content: start; gap: 7px; min-width: 0; }
+.seller-account-field-wide,.seller-account-actions,.seller-account-form-errors { grid-column: 1 / -1; }
+.seller-account-field label { color: #263b31; font-size: 14px; font-weight: 700; line-height: 1.4; }
+.seller-account-field input,.seller-account-field select,.seller-account-field textarea { width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid #cbd8d0; border-radius: 8px; background: #fff; color: #17212b; font: inherit; font-size: 15px; line-height: 1.5; }
+.seller-account-field textarea { min-height: 104px; resize: vertical; }
+.seller-account-field input:focus-visible,.seller-account-field select:focus-visible,.seller-account-field textarea:focus-visible,.seller-payment-filter select:focus-visible { outline: 3px solid rgb(249 115 22 / 38%); outline-offset: 2px; border-color: #075c46; }
+.seller-account-error { margin: 0; color: #a23127; font-size: 13px; font-weight: 650; line-height: 1.45; }
+.seller-account-help { color: #596c60; font-size: 13px; line-height: 1.5; }
+.seller-account-help ul { margin: 5px 0 0; padding-left: 20px; }
+.seller-account-actions { display: flex; align-items: center; gap: 10px; padding-top: 3px; }
+.seller-account-primary,.seller-account-secondary { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: 0 16px; border: 1px solid #075c46; border-radius: 8px; background: #075c46; color: #fff; font: inherit; font-size: 14px; font-weight: 750; text-decoration: none; cursor: pointer; }
+.seller-account-primary:hover { border-color: #064a39; background: #064a39; }
+.seller-account-secondary { border-color: #cbded1; background: #fff; color: #075c46; }
+.seller-account-secondary:hover { border-color: #075c46; background: #f1f8f3; }
+.seller-account-details { display: grid; gap: 0; margin: 0; }
+.seller-account-details > div { display: grid; grid-template-columns: minmax(110px, .75fr) minmax(0, 1.25fr); gap: 12px; padding: 13px 0; border-top: 1px solid #edf1ee; }
+.seller-account-details dt { color: #617168; font-size: 14px; font-weight: 650; }
+.seller-account-details dd { margin: 0; color: #17212b; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.seller-account-status,.seller-support-status,.seller-feedback-rating { display: inline-flex; align-items: center; padding: 5px 10px; border: 1px solid #cbe8d6; border-radius: 999px; background: #eaf7ef; color: #12633f; font-size: 12px; font-weight: 750; }
+.seller-account-note,.seller-account-session p { margin: 17px 0 0; color: #52645a; font-size: 14px; line-height: 1.6; }
+.seller-account-session h2 { font-size: 17px; }
+.seller-account-session p { margin-top: 0; }
+.seller-account-form-errors { padding: 12px 14px; border: 1px solid #f0c7c2; border-radius: 8px; background: #fff4f2; color: #a23127; font-size: 13px; }
+.seller-account-form-errors ul { margin: 0; padding-left: 20px; }
+.seller-payment-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 0 0 17px; }
+.seller-payment-filter label { display: grid; gap: 6px; color: #34483b; font-size: 13px; font-weight: 700; }
+.seller-payment-filter select { min-width: 180px; min-height: 44px; padding: 8px 11px; border: 1px solid #cbd8d0; border-radius: 8px; background: #fff; color: #17212b; font: inherit; font-size: 14px; }
+.seller-payment-clear { min-height: 44px; align-content: center; color: #075c46; font-size: 13px; font-weight: 700; }
+.seller-payment-table-wrap { overflow-x: auto; }
+.seller-payment-table { width: 100%; border-collapse: collapse; text-align: left; }
+.seller-payment-table th { padding: 12px 10px; border-block: 1px solid #e4ece6; background: #f7faf8; color: #52645a; font-size: 12px; font-weight: 750; white-space: nowrap; }
+.seller-payment-table td { min-width: 105px; padding: 15px 10px; border-bottom: 1px solid #e9efeb; color: #26372e; font-size: 14px; line-height: 1.45; vertical-align: middle; }
+.seller-payment-table td:first-child { min-width: 155px; }
+.seller-payment-table td a { color: #075c46; font-weight: 750; text-decoration: none; }
+.seller-payment-table td a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.seller-payment-table td strong { color: #075c46; font-size: 15px; white-space: nowrap; }
+.seller-payment-table td small { display: block; margin-top: 4px; color: #65756b; font-size: 12px; overflow-wrap: anywhere; }
+.seller-payment-status { display: inline-flex; padding: 5px 9px; border: 1px solid #f2dfb4; border-radius: 999px; background: #fff7e5; color: #76510a; font-size: 12px; font-weight: 750; white-space: nowrap; }
+.seller-payment-status-paid { border-color: #cbe8d6; background: #eaf7ef; color: #12633f; }
+.seller-payment-status-failed { border-color: #f0d0cc; background: #fff1ef; color: #96382f; }
+.seller-verification-state { color: #76510a; font-size: 13px; font-weight: 700; }
+.seller-verification-state.is-verified { color: #12633f; }
+.seller-pagination { display: flex; align-items: center; justify-content: center; gap: 18px; padding-top: 18px; color: #52645a; font-size: 14px; }
+.seller-pagination a { color: #075c46; font-weight: 750; }
+.seller-account-empty,.seller-account-inline-empty { display: grid; justify-items: center; gap: 8px; padding: 34px 16px; text-align: center; }
+.seller-account-empty-mark { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid #d6e9dc; border-radius: 50%; background: #eef8f1; color: #075c46; font-size: 21px; font-weight: 750; }
+.seller-account-empty h3,.seller-account-inline-empty h3 { margin: 0; color: #17212b; font-size: 16px; }
+.seller-account-empty p,.seller-account-inline-empty p { max-width: 470px; margin: 0; color: #617168; font-size: 14px; line-height: 1.55; }
+.seller-account-inline-empty { justify-items: start; padding: 18px 0 2px; text-align: left; }
+.seller-support-forms { align-items: start; }
+.seller-support-history { display: grid; gap: 0; }
+.seller-support-entry { padding: 17px 0; border-top: 1px solid #e9efeb; }
+.seller-support-entry-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.seller-support-entry-heading h3 { margin: 0; color: #17212b; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.seller-support-entry > p { margin: 9px 0; color: #35473d; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.seller-support-entry > small { color: #63746a; font-size: 12px; line-height: 1.5; }
+.seller-support-status-in_progress { border-color: #cbdff1; background: #edf6fd; color: #245b83; }
+.seller-support-status-resolved,.seller-support-status-closed { border-color: #cbe8d6; background: #eaf7ef; color: #12633f; }
+.seller-feedback-rating { border-color: #f2dfb4; background: #fff7e5; color: #76510a; }
+.seller-account-page :focus-visible { outline: 3px solid #f97316; outline-offset: 3px; }
+@media (max-width: 760px) {
+  .seller-account-grid { grid-template-columns: 1fr; }
+  .seller-payment-table thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .seller-payment-table,.seller-payment-table tbody,.seller-payment-table tr,.seller-payment-table td { display: block; width: 100%; }
+  .seller-payment-table tr { padding: 10px 0; border-bottom: 1px solid #e2ebe5; }
+  .seller-payment-table td { display: grid; grid-template-columns: minmax(115px, .7fr) minmax(0, 1.3fr); gap: 12px; min-width: 0; padding: 8px 4px; border: 0; }
+  .seller-payment-table td::before { color: #617168; content: attr(data-label); font-size: 12px; font-weight: 700; }
+  .seller-payment-table td:first-child { min-width: 0; }
+}
+@media (max-width: 560px) {
+  .seller-account-form { grid-template-columns: 1fr; gap: 14px; }
+  .seller-account-field-wide,.seller-account-actions,.seller-account-form-errors { grid-column: 1; }
+  .seller-account-actions,.seller-account-actions button { width: 100%; }
+  .seller-account-details > div { grid-template-columns: 1fr; gap: 4px; }
+  .seller-payment-filter { align-items: stretch; flex-direction: column; }
+  .seller-payment-filter label,.seller-payment-filter select,.seller-payment-filter button { width: 100%; }
+  .seller-support-entry-heading { align-items: flex-start; flex-direction: column; }
+}

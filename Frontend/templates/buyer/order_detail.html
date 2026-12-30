@@ -1,16 +1,12 @@
-{% extends 'base.html' %}
+{% extends 'layouts/authenticated_base.html' %}
 {% load static %}
 
 {% block title %}Order #{{ order.order_id }} | Bin2Buyer{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}">{% endblock %}
+{% block page_heading %}Order #{{ order.order_id }}{% endblock %}
+{% block extra_css %}{{ block.super }}{% endblock %}
 
-{% block content %}
-<div class="dash-page">
-  <header class="dash-nav"><div class="dash-wrap dash-nav-inner">
-    <a class="dash-brand" href="{% url 'buyer-dashboard' %}"><img src="{% static 'images/bin2buyer-logo.webp' %}" alt=""><span>Bin<em>2</em>Buyer</span></a>
-    <nav class="dash-links" aria-label="Primary"><a href="{% url 'buyer-dashboard' %}">Dashboard</a><a href="{% url 'buyer-catalogue' %}">Catalogue</a><a href="{% url 'buyer-order-list' %}">Orders</a></nav>
-  </div></header>
-  <main class="dash-main"><div class="dash-wrap">
+{% block dashboard_content %}
+<main class="dash-main"><div class="dash-wrap">
     {% if messages %}<div class="dash-alerts">{% for message in messages %}<div class="dash-alert">{{ message }}</div>{% endfor %}</div>{% endif %}
     <section class="dash-card">
       <p class="dash-eyebrow">Order #{{ order.order_id }}</p><h1>{{ order.rate.material.material_name }} — Grade {{ order.rate.quality_grade }}</h1>
@@ -29,5 +25,4 @@
       {% if payments %}<section class="dash-card"><h2>Payment history</h2>{% for payment in payments %}<p>Payment #{{ payment.payment_id }} · {{ payment.get_payment_status_display }} · &#8377;{{ payment.amount }} · {{ payment.get_payment_method_display }}{% if payment.payment_date %} · {{ payment.payment_date|date:"d M Y, H:i" }}{% endif %}</p>{% endfor %}</section>{% endif %}
     </section>
   </div></main>
-</div>
 {% endblock %}

@@ -2,11 +2,11 @@
 {% load static %}
 
 {% block title %}Seller Dashboard | Bin2Buyer{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/seller-portal.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-dashboard.css' %}">{% endblock %}
 
-{% block page_heading %}Seller dashboard{% endblock %}
+{% block page_heading %}Seller Dashboard{% endblock %}
 {% block dashboard_content %}
-<main class="dash-main">
+<div class="dash-main">
     <div class="dash-wrap">
       {% if messages %}
         <div class="dash-alerts" role="status" aria-live="polite">
@@ -16,38 +16,39 @@
         </div>
       {% endif %}
 
-      <section class="dash-hero">
+      <section class="dash-hero seller-dashboard-hero">
         <div>
           <p class="dash-eyebrow">Seller Account</p>
-          <h1>Welcome, {{ request.user.name }}</h1>
-          <p>Your Seller account is active. Create a pickup request, track its status, and review inspection information when it becomes available.</p>
+          <h2>Welcome, {{ request.user.name }}</h2>
+          <p>Manage your pickup requests, track each collection, and review inspection information when it becomes available.</p>
         </div>
-        <span class="dash-badge">Role: {{ request.user.get_role_display }}</span>
+        <a class="seller-dashboard-hero-action" href="{% url 'seller_pickup_create' %}">Create Pickup Request <span aria-hidden="true">&rarr;</span></a>
       </section>
 
-      <section class="sp-summary" aria-label="Pickup request summary">
-        <article class="sp-stat"><span>Total requests</span><strong>{{ total_requests }}</strong></article>
-        <article class="sp-stat"><span>Pending requests</span><strong>{{ pending_requests }}</strong></article>
-        <article class="sp-stat"><span>Completed requests</span><strong>{{ completed_requests }}</strong></article>
-        <a class="sp-primary" href="{% url 'seller_pickup_create' %}">Create Pickup Request <span aria-hidden="true">&rarr;</span></a>
+      <section class="seller-dashboard-summary" aria-label="Pickup request summary">
+        <article class="seller-dashboard-stat"><div class="seller-dashboard-stat-heading"><span class="seller-dashboard-stat-label">Total requests</span><span class="seller-dashboard-stat-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M7 3.75h7l4 4V20a.75.75 0 0 1-.75.75h-9.5A.75.75 0 0 1 7 20z"/><path d="M14 4v4h4M10 13h5M10 16h5"/></svg></span></div><strong>{{ total_requests }}</strong><small>All requests submitted</small></article>
+        <article class="seller-dashboard-stat"><div class="seller-dashboard-stat-heading"><span class="seller-dashboard-stat-label">Awaiting assignment</span><span class="seller-dashboard-stat-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.25"/><path d="M12 7.5v4.75l3.25 2"/></svg></span></div><strong>{{ pending_requests }}</strong><small>Pending requests not yet assigned</small></article>
+        <article class="seller-dashboard-stat"><div class="seller-dashboard-stat-heading"><span class="seller-dashboard-stat-label">Active pickups</span><span class="seller-dashboard-stat-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M3 7h11v11H3zM14 11h4l3 3v4h-7z"/><circle cx="7.5" cy="19" r="1.5"/><circle cx="17.5" cy="19" r="1.5"/></svg></span></div><strong>{{ active_requests }}</strong><small>Assigned or in progress</small></article>
+        <article class="seller-dashboard-stat"><div class="seller-dashboard-stat-heading"><span class="seller-dashboard-stat-label">Completed requests</span><span class="seller-dashboard-stat-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.25"/><path d="m8.5 12.25 2.25 2.25 4.75-5"/></svg></span></div><strong>{{ completed_requests }}</strong><small>Marked completed by the pickup workflow</small></article>
       </section>
 
-      <section class="dash-card sp-recent" aria-labelledby="recent-pickups-heading">
-        <div class="sp-section-heading">
-          <div><h2 id="recent-pickups-heading">Recent Pickup Requests</h2><p class="dash-card-sub">Your latest requests and their current status.</p></div>
-          <a class="sp-text-link" href="{% url 'seller_pickup_list' %}">My Pickup Requests &rarr;</a>
+      <section class="dash-card seller-dashboard-recent" aria-labelledby="recent-pickups-heading">
+        <div class="seller-dashboard-section-heading">
+          <div><h2 id="recent-pickups-heading">Recent pickup requests</h2><p class="dash-card-sub">Your latest requests and their current status.</p></div>
+          <a class="seller-dashboard-link" href="{% url 'seller_pickup_list' %}">My Pickup Requests <span aria-hidden="true">&rarr;</span></a>
         </div>
         {% if recent_requests %}
-          <div class="sp-request-list">
+          <div class="seller-dashboard-request-list">
             {% for pickup in recent_requests %}
-              <a class="sp-request-row" href="{% url 'seller_pickup_detail' pickup.request_id %}">
-                <span><strong>Request #{{ pickup.request_id }}</strong><small>{{ pickup.material.material_name }} &middot; {{ pickup.preferred_date|date:"d M Y" }}</small></span>
-                <span class="sp-status">{{ pickup.get_request_status_display }}</span>
+              <a class="seller-dashboard-request" href="{% url 'seller_pickup_detail' pickup.request_id %}">
+                <span class="seller-dashboard-request-main"><strong>Request #{{ pickup.request_id }}</strong><small>{{ pickup.material.material_name }} &middot; {{ pickup.preferred_date|date:"d M Y" }}</small></span>
+                <span class="seller-dashboard-status seller-dashboard-status-{{ pickup.request_status|lower }}">{{ pickup.get_request_status_display }}</span>
+                <span class="seller-dashboard-request-arrow" aria-hidden="true">&rarr;</span>
               </a>
             {% endfor %}
           </div>
         {% else %}
-          <div class="sp-empty"><p>You have not created a pickup request yet.</p><a class="sp-text-link" href="{% url 'seller_pickup_create' %}">Create your first request</a></div>
+          <div class="seller-dashboard-empty"><span class="seller-dashboard-empty-mark" aria-hidden="true">+</span><h3>No pickup requests yet</h3><p>When you submit a request, you can follow its status here.</p><a class="seller-dashboard-link" href="{% url 'seller_pickup_create' %}">Create your first request <span aria-hidden="true">&rarr;</span></a></div>
         {% endif %}
       </section>
 
@@ -68,6 +69,7 @@
               <dt>Mobile number</dt>
               <dd>+91 {{ request.user.phone }}</dd>
             </div>
+            {% if request.user.address %}<div class="dash-dl-row"><dt>Address</dt><dd>{{ request.user.address }}</dd></div>{% endif %}
             <div class="dash-dl-row">
               <dt>Account status</dt>
               <dd><span class="dash-status-pill">{{ request.user.get_status_display }}</span></dd>
@@ -108,5 +110,5 @@
         </section>
       </div>
     </div>
-  </main>
+  </div>
 {% endblock %}

@@ -27,3 +27,19 @@ Backend/media/
 
 # Node.js dependencies
 node_modules/
+
+# Python Virtual Environments
+venv/
+.venv/
+env/
+
+# Node.js Dependencies
+node_modules/
+
+# Python Cache
+__pycache__/
+*.pyc
+
+# Node Build Files
+dist/
+build/

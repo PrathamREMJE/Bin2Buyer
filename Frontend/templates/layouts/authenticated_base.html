@@ -8,17 +8,18 @@
 {% endblock %}
 
 {% block content %}
-<div class="dash-page b2b-app-shell">
+<div class="dash-page b2b-app-shell{% if request.user.role == 'SELLER' %} seller-portal-shell{% endif %}">
   {% include 'partials/authenticated_navigation.html' %}
   <div class="b2b-app-workspace">
     <header class="b2b-app-header">
-      <button class="b2b-app-menu-toggle" id="menu-button" type="button" aria-label="Open dashboard navigation" aria-controls="mobile-menu" aria-expanded="false">
+      <form id="b2b-logout-form" method="post" action="{% url 'logout' %}" hidden>{% csrf_token %}</form>
+      <button class="b2b-app-menu-toggle" id="menu-button" type="button" aria-label="Open navigation menu" aria-controls="mobile-menu" aria-expanded="false">
         <span class="b2b-app-menu-glyph" aria-hidden="true"></span>
       </button>
       <div class="b2b-app-page-heading"><span class="b2b-app-role">{{ request.user.get_role_display }}</span><h1>{% block page_heading %}Dashboard{% endblock %}</h1></div>
-      <div class="b2b-app-user"><a class="b2b-app-notifications" href="{{ notification_list_url }}">Notifications <span>{{ unread_notification_count }}</span></a><span class="b2b-app-user-name">{{ request.user.name }}</span><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="b2b-app-logout" type="submit">Log out</button></form></div>
+      <div class="b2b-app-user"><a class="b2b-app-notifications" href="{{ notification_list_url }}" aria-label="Notifications{% if unread_notification_count %}, {{ unread_notification_count }} unread{% endif %}">Notifications <span>{{ unread_notification_count }}</span></a><span class="b2b-app-user-name">{{ request.user.name }}</span><button class="b2b-app-logout" type="submit" form="b2b-logout-form">Log out</button></div>
     </header>
-    <main class="b2b-app-content">{% block dashboard_content %}{% endblock %}</main>
+    <div class="b2b-app-content">{% block dashboard_content %}{% endblock %}</div>
     <footer class="b2b-app-footer"><span>&copy; {% now "Y" %} Bin2Buyer. Waste collected. Value connected.</span><a href="{% url 'home' %}">Return to homepage</a></footer>
   </div>
 </div>

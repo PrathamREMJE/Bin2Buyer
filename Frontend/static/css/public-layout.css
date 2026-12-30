@@ -1,0 +1,448 @@
+/*
+ * Bin2Buyer — Shared Public Layout Stylesheet (Batch 2)
+ * Owns the unified 72px sticky header, accessible mobile navigation drawer,
+ * shared container/section rhythm, and 4-column public footer.
+ * Loaded after components.css and before page-specific CSS on public pages.
+ */
+
+.b2b-public-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  line-height: 1.55;
+}
+
+.b2b-public-page main {
+  flex: 1 0 auto;
+}
+
+.b2b-public-page *,
+.b2b-public-page *::before,
+.b2b-public-page *::after {
+  box-sizing: border-box;
+}
+
+.b2b-public-wrap {
+  width: min(1200px, calc(100% - 48px));
+  margin-inline: auto;
+}
+
+/* ==========================================================================
+   1. Sticky Public Header (72px)
+   ========================================================================== */
+
+.b2b-pub-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  height: 72px;
+  background: rgba(255, 255, 255, 0.97);
+  border-bottom: 1px solid var(--color-border);
+  backdrop-filter: blur(10px);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.b2b-pub-header.is-scrolled {
+  box-shadow: var(--shadow-sm);
+  border-bottom-color: #CBD9D1;
+}
+
+.b2b-pub-nav-inner {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.b2b-pub-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex: 0 0 auto;
+  color: var(--color-ink);
+  font-size: 1.25rem; /* 20px */
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-decoration: none;
+  line-height: 1;
+}
+
+.b2b-pub-brand img {
+  display: block;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.b2b-pub-brand em {
+  font-style: normal;
+  color: var(--color-brand);
+}
+
+.b2b-pub-links {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.b2b-pub-links a {
+  position: relative;
+  padding: 0.375rem 0;
+  color: var(--color-ink-muted);
+  font-size: 0.90625rem; /* 14.5px */
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.16s ease;
+}
+
+.b2b-pub-links a:hover {
+  color: var(--color-brand);
+}
+
+.b2b-pub-links a[aria-current="page"] {
+  color: var(--color-brand);
+  font-weight: 700;
+}
+
+.b2b-pub-links a[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-orange);
+}
+
+.b2b-pub-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  flex: 0 0 auto;
+}
+
+.b2b-pub-actions form {
+  margin: 0;
+}
+
+.b2b-pub-text-link {
+  color: var(--color-ink);
+  font-size: 0.90625rem; /* 14.5px */
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.16s ease;
+}
+
+.b2b-pub-text-link:hover {
+  color: var(--color-brand);
+}
+
+.b2b-pub-greeting {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-ink-muted);
+  font-size: 0.875rem; /* 14px */
+  font-weight: 550;
+}
+
+/* Mobile Menu Button */
+.b2b-pub-menu-btn {
+  display: none;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-brand);
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.b2b-pub-menu-btn:hover {
+  background: var(--color-brand-soft);
+  border-color: var(--color-brand);
+}
+
+.b2b-pub-menu-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+.b2b-pub-menu-btn .b2b-icon-close {
+  display: none;
+}
+
+.b2b-pub-menu-btn[aria-expanded="true"] .b2b-icon-open {
+  display: none;
+}
+
+.b2b-pub-menu-btn[aria-expanded="true"] .b2b-icon-close {
+  display: block;
+}
+
+/* Mobile Navigation Drawer */
+.b2b-pub-backdrop {
+  position: fixed;
+  inset: 72px 0 0;
+  z-index: 95;
+  background: rgba(23, 33, 43, 0.35);
+}
+
+.b2b-pub-backdrop[hidden] {
+  display: none;
+}
+
+.b2b-pub-mobile-nav {
+  position: fixed;
+  top: 72px;
+  left: 0;
+  right: 0;
+  z-index: 99;
+  max-height: calc(100vh - 72px);
+  overflow-y: auto;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  box-shadow: var(--shadow-md);
+}
+
+.b2b-pub-mobile-nav[hidden] {
+  display: none;
+}
+
+.b2b-pub-mobile-nav nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem 0 1.25rem;
+}
+
+.b2b-pub-mobile-nav nav > a {
+  display: block;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--radius-md);
+  color: var(--color-ink);
+  font-size: 0.96875rem; /* 15.5px */
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.b2b-pub-mobile-nav nav > a:hover,
+.b2b-pub-mobile-nav nav > a[aria-current="page"] {
+  background: var(--color-brand-soft);
+  color: var(--color-brand);
+}
+
+.b2b-pub-mobile-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin-top: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.b2b-pub-mobile-actions .b2b-pub-greeting {
+  max-width: none;
+  padding: 0 0.25rem;
+}
+
+.b2b-pub-mobile-actions form {
+  margin: 0;
+}
+
+.b2b-pub-mobile-actions .b2b-btn {
+  width: 100%;
+}
+
+/* Focus ring consistency across public layout */
+.b2b-pub-header a:focus-visible,
+.b2b-pub-header button:focus-visible,
+.b2b-pub-mobile-nav a:focus-visible,
+.b2b-pub-mobile-nav button:focus-visible,
+.b2b-pub-footer a:focus-visible {
+  outline: 3px solid var(--color-orange);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* ==========================================================================
+   2. Public Messages Strip
+   ========================================================================== */
+
+.b2b-pub-alerts {
+  padding-top: 1rem;
+  background: var(--color-page);
+}
+
+/* ==========================================================================
+   3. Shared 4-Column Public Footer
+   ========================================================================== */
+
+.b2b-pub-footer {
+  padding: 3.5rem 0 1.75rem;
+  border-top: 1px solid var(--color-border);
+  background: #F9FCFA;
+  color: var(--color-ink-muted);
+}
+
+.b2b-pub-footer-grid {
+  display: grid;
+  grid-template-columns: 1.75fr repeat(3, 1fr);
+  gap: 2.5rem;
+  padding-bottom: 2.5rem;
+}
+
+.b2b-pub-footer-brand p {
+  max-width: 340px;
+  margin: 0.875rem 0 1rem;
+  font-size: 0.90625rem; /* 14.5px */
+  line-height: 1.6;
+  color: var(--color-ink-muted);
+}
+
+.b2b-pub-footer-contact {
+  font-size: 0.875rem; /* 14px */
+}
+
+.b2b-pub-footer-contact a {
+  color: var(--color-brand);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.b2b-pub-footer-contact a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.b2b-pub-footer-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.b2b-pub-footer-col h2 {
+  margin: 0 0 0.25rem;
+  color: var(--color-ink);
+  font-size: 0.90625rem; /* 14.5px */
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.b2b-pub-footer-col a {
+  color: var(--color-ink-muted);
+  font-size: 0.90625rem; /* 14.5px */
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.16s ease;
+}
+
+.b2b-pub-footer-col a:hover {
+  color: var(--color-brand);
+}
+
+.b2b-pub-footer-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.84375rem; /* 13.5px */
+  color: var(--color-ink-muted);
+}
+
+.b2b-pub-footer-bottom a {
+  color: var(--color-brand);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.b2b-pub-footer-bottom a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ==========================================================================
+   4. Shared Responsive Breakpoints
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  .b2b-pub-links {
+    gap: 1.125rem;
+  }
+
+  .b2b-pub-greeting {
+    display: none;
+  }
+
+  .b2b-pub-footer-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .b2b-pub-footer-brand {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 900px) {
+  .b2b-pub-links,
+  .b2b-pub-actions {
+    display: none;
+  }
+
+  .b2b-pub-menu-btn {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 640px) {
+  .b2b-public-wrap {
+    width: calc(100% - 32px);
+  }
+
+  .b2b-pub-brand {
+    font-size: 1.125rem;
+  }
+
+  .b2b-pub-brand img {
+    width: 36px;
+    height: 36px;
+  }
+
+  .b2b-pub-footer {
+    padding: 2.5rem 0 1.5rem;
+  }
+
+  .b2b-pub-footer-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1.75rem 1.25rem;
+    padding-bottom: 1.75rem;
+  }
+
+  .b2b-pub-footer-bottom {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 400px) {
+  .b2b-pub-footer-grid {
+    grid-template-columns: 1fr;
+  }
+}
