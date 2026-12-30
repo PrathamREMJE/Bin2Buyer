@@ -8,15 +8,10 @@ from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 
-<<<<<<< HEAD
-from .forms import InspectionForm, PickupRequestForm, SellerPaymentForm, WastePhotoForm
-from .models import Collection, PickupRequest
-=======
 from accounts.permissions import seller_required
 
 from .forms import InspectionForm, PickupRequestForm, SellerPaymentForm, WastePhotoForm
 from .models import Collection, PickupRequest, SellerPayment
->>>>>>> upstream/main
 from .services import (
     OFFER_AMBIGUOUS_RATE,
     OFFER_AMOUNT_OVERFLOW,
