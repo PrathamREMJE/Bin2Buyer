@@ -1,29 +1,6 @@
 {% extends 'layouts/authenticated_base.html' %}
 {% load static %}
 {% block title %}Pickup Request #{{ pickup.request_id }} | Bin2Buyer{% endblock %}
-<<<<<<< HEAD
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}">{% endblock %}
-{% block content %}
-<div class="dash-page"><main class="dash-main"><div class="dash-wrap sp-page">
-  <a class="sp-text-link" href="{% url 'seller_pickup_list' %}">&larr; My Pickup Requests</a>
-  {% if messages %}<div class="dash-alerts" role="status">{% for message in messages %}<div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
-  <section class="dash-hero sp-page-hero"><div><p class="dash-eyebrow">Pickup Request</p><h1>Request #{{ pickup.request_id }}</h1><p>{{ pickup.material.material_name }} &middot; Submitted {{ pickup.created_at|date:"d M Y, H:i" }}</p></div><span class="sp-status sp-status-large">{{ pickup.get_request_status_display }}</span></section>
-  <section class="dash-card sp-detail-card"><h2>Pickup Details</h2><dl class="dash-dl">
-    <div class="dash-dl-row"><dt>Estimated weight</dt><dd>{{ pickup.estimated_weight }} kg</dd></div>
-    <div class="dash-dl-row"><dt>Pickup address</dt><dd>{{ pickup.pickup_address }}</dd></div>
-    <div class="dash-dl-row"><dt>Preferred date</dt><dd>{{ pickup.preferred_date|date:"d M Y" }}</dd></div>
-    <div class="dash-dl-row"><dt>Preferred time</dt><dd>{% if pickup.preferred_time %}{{ pickup.preferred_time|time:"H:i" }}{% else %}Not specified{% endif %}</dd></div>
-    <div class="dash-dl-row"><dt>Workers required</dt><dd>{{ pickup.workers_required }}</dd></div>
-    <div class="dash-dl-row"><dt>Instructions</dt><dd>{{ pickup.instructions|default:"None"|linebreaksbr }}</dd></div>
-  {% if pickup.request_status == "PENDING" %}
-<form method="post" action="{% url 'seller_pickup_photo' pickup.request_id %}" enctype="multipart/form-data">
-  {% csrf_token %}
-  <input type="file" name="waste_photo" accept="image/*" aria-label="New waste photo" required>
-  <button class="sp-offer-button sp-offer-accept" type="submit">Change photo</button>
-</form>
-{% endif %}
-  </dl><h2 class="sp-photo-heading">Waste Photo</h2><img class="sp-photo" src="{{ pickup.waste_photo.url }}" alt="Waste photo for pickup request {{ pickup.request_id }}"></section>
-=======
 {% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/seller-portal.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickup-detail.css' %}">{% endblock %}
 {% block page_heading %}Pickup Request #{{ pickup.request_id }}{% endblock %}
 {% block dashboard_content %}
@@ -64,7 +41,6 @@
     </section>
   </div>
 
->>>>>>> upstream/main
   {% if collection %}
   <section class="dash-card seller-detail-card seller-detail-inspection" aria-labelledby="inspection-heading">
       <div class="seller-detail-card-heading"><div><p class="seller-detail-kicker">Recorded by the pickup team</p><h2 id="inspection-heading">Seller Offer</h2></div><span class="sp-offer-status sp-offer-status-{{ collection.seller_offer_status|lower }}">{{ collection.get_seller_offer_status_display }}</span></div>
