@@ -295,7 +295,7 @@ class WarehouseServiceTests(WarehouseWorkflowBase, TestCase):
         self.assertEqual(Inventory.objects.filter(rate=self.rate).count(), 2)
 
     def test_payment_states_do_not_block_or_change_warehouse_decisions(self):
-        for index, payment_status in enumerate(("PENDING", "PAID", "FAILED")):
+        for index, payment_status in enumerate(("PENDING_SELLER_CONFIRMATION", "PAID", "FAILED")):
             with self.subTest(payment_status=payment_status):
                 pickup, collection = self.make_collection(receipt=f"WAREHOUSE-PAY-{index}")
                 payment = SellerPayment.objects.create(

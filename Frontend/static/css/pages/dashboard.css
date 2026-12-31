@@ -378,7 +378,7 @@
 
 .buyer-summary {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
   margin: 18px 0;
 }
@@ -396,7 +396,7 @@
 }
 .buyer-summary span { color: var(--muted); font-size: 11px; font-weight: 650; }
 .buyer-summary strong { color: var(--deep); font-size: 20px; line-height: 1.1; }
-.buyer-summary.is-admin { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.buyer-summary.is-admin { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .buyer-dashboard-actions { display: flex; flex-wrap: wrap; gap: 9px; margin: 15px 0; }
 .buyer-recent-grid { align-items: start; }
 .buyer-recent-list { display: grid; }

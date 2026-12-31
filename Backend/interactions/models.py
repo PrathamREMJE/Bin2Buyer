@@ -138,7 +138,18 @@ class Notification(models.Model):
         related_name='notifications'
     )
 
+    title = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+    )
+
     message = models.TextField()
+
+    target_url = models.CharField(
+        max_length=500,
+        blank=True,
+    )
 
     notification_type = models.CharField(
         max_length=20,

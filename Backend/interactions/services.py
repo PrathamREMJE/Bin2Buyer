@@ -10,7 +10,7 @@ from .models import Notification
 logger = logging.getLogger(__name__)
 
 
-def _schedule_notifications(user_ids, message, notification_type):
+def _schedule_notifications(user_ids, message, notification_type, target_url="", title=""):
     try:
         recipient_ids = tuple(set(user_ids))
     except Exception:
@@ -31,13 +31,16 @@ def _schedule_notifications(user_ids, message, notification_type):
                     exists = Notification.objects.filter(
                         user_id=recipient.pk,
                         notification_type=notification_type,
+                        title=title,
                         message=message,
                     ).exists()
                     if not exists:
                         Notification.objects.create(
                             user_id=recipient.pk,
+                            title=title,
                             notification_type=notification_type,
                             message=message,
+                            target_url=target_url,
                         )
                 except Exception:
                     logger.exception("Could not create in-app notification for user %s", recipient.pk)
@@ -96,3 +99,13 @@ def notify_driver_after_commit(driver_id, message, notification_type):
         _schedule_notifications(recipients, message, notification_type)
     except Exception:
         logger.exception("Could not prepare driver notification recipient")
+
+
+def notify_user_after_commit(user_id, message, notification_type, target_url="", title=""):
+    """Schedule an in-app notification for one active user."""
+    try:
+        User = get_user_model()
+        recipients = User.objects.filter(pk=user_id, status="ACTIVE").values_list("pk", flat=True)
+        _schedule_notifications(recipients, message, notification_type, target_url, title)
+    except Exception:
+        logger.exception("Could not prepare user notification recipient")

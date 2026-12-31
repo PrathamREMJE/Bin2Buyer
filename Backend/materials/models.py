@@ -99,6 +99,10 @@ class MaterialRate(models.Model):
                 name="uniq_active_material_rate_grade",
             ),
             models.CheckConstraint(
+                condition=models.Q(purchase_rate__gt=0),
+                name="material_rate_purchase_rate_positive",
+            ),
+            models.CheckConstraint(
                 condition=models.Q(selling_rate__gt=0),
                 name="material_rate_selling_rate_positive",
             ),
@@ -106,6 +110,10 @@ class MaterialRate(models.Model):
 
     def clean(self):
         super().clean()
+        if self.purchase_rate is not None and self.purchase_rate <= 0:
+            raise ValidationError(
+                {"purchase_rate": "Purchase rate must be greater than zero."}
+            )
         if self.selling_rate is not None and self.selling_rate <= 0:
             raise ValidationError(
                 {"selling_rate": "Selling rate must be greater than zero."}

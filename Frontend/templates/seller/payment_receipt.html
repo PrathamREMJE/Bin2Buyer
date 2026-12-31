@@ -1,0 +1,54 @@
+{% extends 'layouts/authenticated_base.html' %}
+{% load static %}
+{% block title %}Payment Receipt {{ receipt_number }} | Bin2Buyer{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/seller-portal.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-account.css' %}">{% endblock %}
+{% block page_heading %}Payment Receipt{% endblock %}
+{% block dashboard_content %}
+<div class="seller-portal-page seller-account-page seller-receipt-page">
+  <article class="seller-receipt" aria-labelledby="receipt-title">
+    <header class="seller-receipt-brand">
+      <img src="{% static 'images/bin2buyer-logo.webp' %}" alt="Bin2Buyer logo">
+      <div><p class="dash-eyebrow">Seller payment receipt</p><h2 id="receipt-title">Payment Received</h2><p>Bin2Buyer waste collection</p></div>
+      <div class="seller-receipt-number"><span>Receipt number</span><strong>{{ receipt_number }}</strong></div>
+    </header>
+
+    <section class="seller-receipt-section" aria-labelledby="receipt-seller-heading">
+      <h3 id="receipt-seller-heading">Seller details</h3>
+      <dl class="seller-receipt-details">
+        <div><dt>Name</dt><dd>{{ payment.seller.name }}</dd></div>
+        <div><dt>Email</dt><dd>{{ payment.seller.email }}</dd></div>
+        {% if payment.seller.phone %}<div><dt>Phone</dt><dd>{{ payment.seller.phone }}</dd></div>{% endif %}
+        <div><dt>Pickup address</dt><dd>{{ payment.collection.request.pickup_address }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="seller-receipt-section" aria-labelledby="receipt-collection-heading">
+      <h3 id="receipt-collection-heading">Collection details</h3>
+      <dl class="seller-receipt-details">
+        <div><dt>Pickup reference</dt><dd>Request #{{ payment.collection.request.request_id }}</dd></div>
+        <div><dt>Material</dt><dd>{{ payment.collection.request.material.material_name }}</dd></div>
+        <div><dt>Actual collected weight</dt><dd>{{ payment.collection.actual_weight }} kg</dd></div>
+        <div><dt>Accepted purchase rate</dt><dd>&#8377;{{ payment.collection.purchase_rate }} / kg</dd></div>
+        <div><dt>Driver</dt><dd>{{ payment.collection.driver.name }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="seller-receipt-total" aria-label="Payment amount">
+      <span>Total amount paid to seller</span><strong>&#8377;{{ payment.amount }}</strong>
+    </section>
+
+    <section class="seller-receipt-section" aria-labelledby="receipt-payment-heading">
+      <h3 id="receipt-payment-heading">Payment details</h3>
+      <dl class="seller-receipt-details">
+        <div><dt>Payment date</dt><dd>{{ payment.payment_date|date:"d M Y, H:i" }}</dd></div>
+        <div><dt>Payment method</dt><dd>{{ payment.get_payment_method_display }}</dd></div>
+        {% if payment.transaction_reference %}<div><dt>Transaction reference</dt><dd>{{ payment.transaction_reference }}</dd></div>{% endif %}
+        <div><dt>Confirmation status</dt><dd><span class="seller-payment-status seller-payment-status-paid">Payment Received</span></dd></div>
+        {% if payment.seller_confirmed_at %}<div><dt>Seller confirmation</dt><dd>{{ payment.seller_confirmed_at|date:"d M Y, H:i" }}</dd></div>{% elif payment.verified_at and payment.verified_by %}<div><dt>Admin confirmation</dt><dd>{{ payment.verified_at|date:"d M Y, H:i" }} by {{ payment.verified_by.name }}</dd></div>{% endif %}
+      </dl>
+    </section>
+
+    <footer class="seller-receipt-footer"><p>This receipt records payment for waste material collected by Bin2Buyer.</p><div class="seller-receipt-actions"><a class="seller-account-secondary" href="{% url 'seller-payment-history' %}">Back to payment history</a><button class="seller-account-primary" type="button" onclick="window.print()">Print receipt</button></div></footer>
+  </article>
+</div>
+{% endblock %}

@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -107,7 +108,7 @@ class SellerPaymentPortalTests(TestCase):
             amount="125.50",
             payment_method="UPI",
             transaction_reference="pending-reference",
-            payment_status="PENDING",
+            payment_status="PENDING_SELLER_CONFIRMATION",
         )
         failed_pickup, failed_collection = self.make_pickup_and_collection(
             self.seller, 3
@@ -121,11 +122,11 @@ class SellerPaymentPortalTests(TestCase):
         )
         response = self.client.get(
             reverse("seller-payment-history"),
-            {"status": "PENDING"},
+            {"status": "PENDING_SELLER_CONFIRMATION"},
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["page_obj"].paginator.count, 1)
-        self.assertContains(response, "Awaiting verification")
+        self.assertContains(response, "Awaiting Your Confirmation")
         self.assertNotContains(response, "90.00")
         self.assertNotEqual(failed_pickup.pk, self.own_pickup.pk)
 
@@ -137,20 +138,20 @@ class SellerPaymentPortalTests(TestCase):
                 seller=self.seller,
                 amount="125.50",
                 payment_method="CASH",
-                payment_status="PENDING",
+                payment_status="PENDING_SELLER_CONFIRMATION",
             )
 
         first_page = self.client.get(
             reverse("seller-payment-history"),
-            {"status": "PENDING"},
+            {"status": "PENDING_SELLER_CONFIRMATION"},
         )
         self.assertEqual(first_page.context["page_obj"].paginator.count, 11)
         self.assertEqual(len(first_page.context["page_obj"].object_list), 10)
-        self.assertContains(first_page, "status=PENDING&amp;page=2")
+        self.assertContains(first_page, "status=PENDING_SELLER_CONFIRMATION&amp;page=2")
 
         second_page = self.client.get(
             reverse("seller-payment-history"),
-            {"status": "PENDING", "page": "2"},
+            {"status": "PENDING_SELLER_CONFIRMATION", "page": "2"},
         )
         self.assertEqual(second_page.context["page_obj"].number, 2)
         self.assertEqual(len(second_page.context["page_obj"].object_list), 1)
@@ -214,3 +215,25 @@ class SellerPaymentPortalTests(TestCase):
         self.assertEqual(response.context["pending_requests"], 1)
         self.assertEqual(response.context["active_requests"], 2)
         self.assertEqual(response.context["completed_requests"], 1)
+
+    def test_dashboard_payment_totals_use_seller_confirmation_status(self):
+        SellerPayment.objects.create(
+            collection=self.own_collection,
+            seller=self.seller,
+            amount="125.50",
+            payment_method="CASH",
+            payment_status="PENDING_SELLER_CONFIRMATION",
+        )
+        _, disputed_collection = self.make_pickup_and_collection(self.seller, 30)
+        SellerPayment.objects.create(
+            collection=disputed_collection,
+            seller=self.seller,
+            amount="50.00",
+            payment_method="UPI",
+            payment_status="DISPUTED",
+        )
+
+        response = self.client.get(reverse("seller-dashboard"))
+        self.assertEqual(response.context["payments_awaiting_confirmation"], 1)
+        self.assertEqual(response.context["awaiting_payment_amount"], Decimal("125.50"))
+        self.assertEqual(response.context["disputed_payment_count"], 1)
