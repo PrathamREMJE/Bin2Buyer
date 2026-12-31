@@ -77,7 +77,6 @@ class PickupRequest(models.Model):
     def __str__(self):
         return f"Request #{self.request_id}"
 
-
 class Collection(models.Model):
 
     OFFER_STATUS_CHOICES = [
@@ -225,9 +224,10 @@ class SellerPayment(models.Model):
     ]
 
     PAYMENT_STATUS_CHOICES = [
-        ('PENDING', 'Pending'),
-        ('PAID', 'Paid'),
+        ('PENDING_SELLER_CONFIRMATION', 'Awaiting Your Confirmation'),
+        ('PAID', 'Received by seller'),
         ('FAILED', 'Failed'),
+        ('DISPUTED', 'Disputed — admin review required'),
     ]
 
     payment_id = models.AutoField(primary_key=True)
@@ -259,10 +259,20 @@ class SellerPayment(models.Model):
         blank=True
     )
 
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='submitted_seller_payments',
+    )
+
+    submitted_at = models.DateTimeField(null=True, blank=True)
+
     payment_status = models.CharField(
-        max_length=10,
+        max_length=32,
         choices=PAYMENT_STATUS_CHOICES,
-        default='PENDING'
+        default='PENDING_SELLER_CONFIRMATION'
     )
 
     payment_date = models.DateTimeField(
@@ -282,6 +292,8 @@ class SellerPayment(models.Model):
         null=True,
         blank=True,
     )
+
+    seller_confirmed_at = models.DateTimeField(null=True, blank=True)
 
     remarks = models.TextField(
         blank=True

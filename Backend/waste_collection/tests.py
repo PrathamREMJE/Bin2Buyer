@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib import admin
+from django.contrib.messages import get_messages
 from django.contrib.auth.models import Permission
 from django.contrib.auth import get_user_model
 from django.db import DatabaseError, close_old_connections, connection, connections, transaction
@@ -20,6 +21,8 @@ from unittest.mock import patch
 
 from materials.models import Material, MaterialRate
 from inventory.models import Inventory
+from organizations.models import BuyerOrganization
+from orders.services import eligible_catalogue
 from .admin import InspectionResolutionFilter
 from .forms import MAX_WASTE_PHOTO_SIZE, SellerPaymentForm
 from .models import Collection, PickupRequest, SellerPayment
@@ -41,6 +44,14 @@ from .services import (
     generate_seller_offer,
     record_seller_payment,
     verify_seller_payment,
+    accept_pickup_request,
+    confirm_seller_payment_received,
+    dispute_seller_payment,
+    PICKUP_ASSIGNMENT_OK,
+    PICKUP_ASSIGNMENT_DUPLICATE,
+    PICKUP_ASSIGNMENT_UNAUTHORIZED,
+    SELLER_PAYMENT_CONFIRMED,
+    SELLER_PAYMENT_DISPUTED,
     SELLER_PAYMENT_RECORDED,
     SELLER_PAYMENT_DUPLICATE,
     SELLER_PAYMENT_INELIGIBLE,
@@ -222,6 +233,132 @@ class SellerPickupWorkflowTests(TestCase):
         foreign_response = self.client.get(reverse("seller_pickup_detail", args=[foreign.request_id]))
         self.assertEqual(foreign_response.status_code, 404)
         self.assertNotIn(b"Private address", foreign_response.content)
+
+    def test_seller_can_update_photo_on_own_pending_pickup(self):
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight=1,
+            waste_photo=image_upload("old-photo.jpg"), pickup_address="Own address",
+            preferred_date=date.today(), request_status="PENDING",
+        )
+        response = self.client.post(
+            reverse("seller_pickup_photo", args=[pickup.request_id]),
+            {"waste_photo": image_upload("new-photo.jpg", color="blue")},
+        )
+        pickup.refresh_from_db()
+        self.assertRedirects(response, reverse("seller_pickup_detail", args=[pickup.request_id]))
+        self.assertTrue(pickup.waste_photo.name.startswith("pickup_photos/"))
+        self.assertNotEqual(pickup.waste_photo.name, "pickup_photos/old-photo.jpg")
+        with Image.open(pickup.waste_photo.path) as saved_photo:
+            self.assertEqual(saved_photo.getpixel((0, 0)), (0, 0, 254))
+
+    def test_invalid_photo_upload_is_rejected_and_old_photo_remains(self):
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight=1,
+            waste_photo=image_upload("preserved-invalid.jpg"), pickup_address="Own address",
+            preferred_date=date.today(), request_status="PENDING",
+        )
+        old_photo_name = pickup.waste_photo.name
+        response = self.client.post(
+            reverse("seller_pickup_photo", args=[pickup.request_id]),
+            {"waste_photo": SimpleUploadedFile("invalid.jpg", b"not an image", content_type="image/jpeg")},
+        )
+        pickup.refresh_from_db()
+        self.assertRedirects(response, reverse("seller_pickup_detail", args=[pickup.request_id]))
+        self.assertEqual(pickup.waste_photo.name, old_photo_name)
+        self.assertTrue(pickup.waste_photo.storage.exists(old_photo_name))
+
+    def test_oversized_photo_upload_is_rejected_and_old_photo_remains(self):
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight=1,
+            waste_photo=image_upload("preserved-large.jpg"), pickup_address="Own address",
+            preferred_date=date.today(), request_status="PENDING",
+        )
+        old_photo_name = pickup.waste_photo.name
+        response = self.client.post(
+            reverse("seller_pickup_photo", args=[pickup.request_id]),
+            {"waste_photo": SimpleUploadedFile(
+                "large.jpg", b"x" * (MAX_WASTE_PHOTO_SIZE + 1), content_type="image/jpeg",
+            )},
+        )
+        pickup.refresh_from_db()
+        self.assertRedirects(response, reverse("seller_pickup_detail", args=[pickup.request_id]))
+        self.assertEqual(pickup.waste_photo.name, old_photo_name)
+        self.assertTrue(pickup.waste_photo.storage.exists(old_photo_name))
+
+    def test_seller_cannot_update_another_sellers_pickup_photo(self):
+        pickup = PickupRequest.objects.create(
+            seller=self.other_seller, material=self.material, estimated_weight=1,
+            waste_photo=image_upload("foreign-photo.jpg"), pickup_address="Other address",
+            preferred_date=date.today(), request_status="PENDING",
+        )
+        old_photo_name = pickup.waste_photo.name
+        response = self.client.post(
+            reverse("seller_pickup_photo", args=[pickup.request_id]),
+            {"waste_photo": image_upload("foreign-new.jpg")},
+        )
+        pickup.refresh_from_db()
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(pickup.waste_photo.name, old_photo_name)
+
+    def test_non_seller_role_cannot_update_pickup_photo(self):
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight=1,
+            waste_photo=image_upload("role-photo.jpg"), pickup_address="Own address",
+            preferred_date=date.today(), request_status="PENDING",
+        )
+        old_photo_name = pickup.waste_photo.name
+        driver = User.objects.create_user(
+            email="photo-driver@example.com", name="Driver", password="StrongPassword!123",
+            phone="9876500999", role="DRIVER",
+        )
+        self.client.force_login(driver)
+        response = self.client.post(
+            reverse("seller_pickup_photo", args=[pickup.request_id]),
+            {"waste_photo": image_upload("role-new.jpg")},
+        )
+        pickup.refresh_from_db()
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(pickup.waste_photo.name, old_photo_name)
+
+    def test_photo_cannot_be_updated_after_pickup_leaves_pending_status(self):
+        for status in ("ASSIGNED", "IN_PROGRESS", "COMPLETED"):
+            with self.subTest(status=status):
+                pickup = PickupRequest.objects.create(
+                    seller=self.seller, material=self.material, estimated_weight=1,
+                    waste_photo=image_upload(f"{status.lower()}-photo.jpg"), pickup_address="Own address",
+                    preferred_date=date.today(), request_status=status,
+                )
+                old_photo_name = pickup.waste_photo.name
+                response = self.client.post(
+                    reverse("seller_pickup_photo", args=[pickup.request_id]),
+                    {"waste_photo": image_upload(f"{status.lower()}-new.jpg")},
+                )
+                pickup.refresh_from_db()
+                self.assertRedirects(response, reverse("seller_pickup_detail", args=[pickup.request_id]))
+                self.assertEqual(pickup.waste_photo.name, old_photo_name)
+
+    def test_photo_endpoint_rejects_get_requests(self):
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight=1,
+            waste_photo=image_upload("get-photo.jpg"), pickup_address="Own address",
+            preferred_date=date.today(), request_status="PENDING",
+        )
+        response = self.client.get(reverse("seller_pickup_photo", args=[pickup.request_id]))
+        self.assertEqual(response.status_code, 405)
+
+    def test_anonymous_user_is_redirected_from_photo_endpoint(self):
+        pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight=1,
+            waste_photo=image_upload("anonymous-photo.jpg"), pickup_address="Own address",
+            preferred_date=date.today(), request_status="PENDING",
+        )
+        self.client.logout()
+        response = self.client.post(
+            reverse("seller_pickup_photo", args=[pickup.request_id]),
+            {"waste_photo": image_upload("anonymous-new.jpg")},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response["Location"])
 
     def test_non_seller_roles_cannot_use_pickup_workflow_or_seller_dashboard(self):
         admin = User.objects.create_superuser(
@@ -558,6 +695,22 @@ class SellerOfferDecisionTests(TestCase):
         self.assertContains(response, "pricing information is incomplete")
         self.assertNotContains(response, "Accept offer")
 
+    def test_missing_active_rate_is_explained_to_seller(self):
+        self.collection.rate = None
+        self.collection.purchase_rate = None
+        self.collection.total_amount = None
+        self.collection.collection_status = "INSPECTED"
+        self.collection.save(
+            update_fields=("rate", "purchase_rate", "total_amount", "collection_status")
+        )
+        self.rate.status = "INACTIVE"
+        self.rate.save(update_fields=("status",))
+
+        response = self.client.get(reverse("seller_pickup_detail", args=[self.pickup.pk]))
+
+        self.assertContains(response, "No active purchase rate is configured for this material and grade")
+        self.assertNotContains(response, "Accept offer")
+
     def test_decision_buttons_are_hidden_for_inconsistent_snapshot(self):
         self.collection.total_amount = "61.24"
         self.collection.save(update_fields=("total_amount",))
@@ -615,6 +768,26 @@ class DriverPickupWorkflowTests(TestCase):
             selling_rate="30.00",
             status=status,
         )
+
+    def test_driver_pickup_pages_load_shared_layout_css_after_dashboard_css(self):
+        detail = self.client.get(
+            reverse("driver-pickup-available-detail", args=[self.pickup.request_id])
+        )
+        html = detail.content.decode("utf-8")
+        dashboard_css = "css/pages/dashboard.css"
+        layout_css = "css/pages/authenticated-layout.css"
+        self.assertEqual(html.count(dashboard_css), 1)
+        self.assertLess(html.index(dashboard_css), html.index(layout_css))
+
+        self.pickup.assigned_driver = self.driver
+        self.pickup.request_status = "IN_PROGRESS"
+        self.pickup.save(update_fields=("assigned_driver", "request_status"))
+        inspection = self.client.get(
+            reverse("driver-pickup-inspect", args=[self.pickup.request_id])
+        )
+        inspection_html = inspection.content.decode("utf-8")
+        self.assertEqual(inspection_html.count(dashboard_css), 1)
+        self.assertLess(inspection_html.index(dashboard_css), inspection_html.index(layout_css))
 
     def submit_inspection(self, *, quality_grade="A", actual_weight="2.500", extra_data=None):
         self.pickup.assigned_driver = self.driver
@@ -730,8 +903,8 @@ class DriverPickupWorkflowTests(TestCase):
         self.pickup.request_status = "COMPLETED"
         self.pickup.save(update_fields=("request_status",))
         cases = (
-            ("PENDING", None, "Payment details are awaiting admin verification.", "Pending"),
-            ("PAID", timezone.now(), "Payment verified and marked as paid.", "Paid"),
+            ("PENDING_SELLER_CONFIRMATION", None, "Payment details are awaiting seller confirmation.", "Awaiting Your Confirmation"),
+            ("PAID", timezone.now(), "Payment marked received; the confirmation source was not recorded.", "Received by seller"),
             ("FAILED", None, "This payment record requires admin follow-up.", "Failed"),
         )
         for status, paid_at, message, display in cases:
@@ -1016,13 +1189,14 @@ class DriverPickupWorkflowTests(TestCase):
         Collection.objects.create(request=self.pickup, driver=self.driver, actual_weight="2.500", quality_grade="A", collection_status="INSPECTED")
         self.client.force_login(self.seller)
         response = self.client.get(reverse("seller_pickup_detail", args=[self.pickup.request_id]))
-        self.assertContains(response, "pricing information is incomplete")
+        self.assertContains(response, "No active purchase rate is configured for this material and grade")
         self.assertNotContains(response, "Offered amount")
 
     def test_one_active_matching_rate_generates_offer_and_keeps_pickup_in_progress(self):
         rate = self.make_rate(purchase_rate="24.50")
 
-        response = self.submit_inspection()
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.submit_inspection()
 
         self.assertEqual(response.status_code, 302)
         collection = Collection.objects.get(request=self.pickup)
@@ -1033,6 +1207,44 @@ class DriverPickupWorkflowTests(TestCase):
         self.assertEqual(collection.collection_status, "OFFER_PENDING")
         self.pickup.refresh_from_db()
         self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+        notifications = self.seller.notifications.filter(
+            message__startswith="Your waste inspection is complete."
+        )
+        self.assertEqual(notifications.count(), 1)
+        notification = notifications.get()
+        self.assertEqual(notification.title, "New offer: Driver Flow Paper")
+        self.assertIn("Rs. 24.50/kg", notification.message)
+        self.assertIn("2.500 kg", notification.message)
+        self.assertIn("total Rs. 61.25", notification.message)
+        self.assertEqual(notification.notification_type, "PICKUP")
+        self.assertEqual(notification.target_url, reverse("seller_pickup_detail", args=[self.pickup.pk]))
+        other_seller = User.objects.create_user(
+            email="inspection-notification-other@example.com",
+            name="Other Seller",
+            password="StrongPassword!123",
+            phone="9876500399",
+            role="SELLER",
+        )
+        self.assertFalse(other_seller.notifications.filter(
+            message__startswith="Your waste inspection is complete."
+        ).exists())
+        with self.captureOnCommitCallbacks(execute=True):
+            duplicate = self.client.post(
+                reverse("driver-pickup-inspect", args=[self.pickup.request_id]),
+                {
+                    "actual_weight": "2.500",
+                    "quality_grade": "A",
+                    "inspection_photo": image_upload("duplicate-notification.jpg"),
+                },
+            )
+        self.assertEqual(duplicate.status_code, 302)
+        self.assertEqual(notifications.count(), 1)
+        self.client.force_login(self.seller)
+        opened = self.client.post(reverse("notification-open", args=[notification.pk]))
+        self.assertRedirects(opened, notification.target_url)
+        offer_page = self.client.get(notification.target_url)
+        self.assertContains(offer_page, "Accept offer")
+        self.assertContains(offer_page, "Decline offer")
 
     def test_inactive_rate_is_ignored_and_inspection_is_preserved(self):
         self.make_rate(status="INACTIVE")
@@ -1045,6 +1257,7 @@ class DriverPickupWorkflowTests(TestCase):
         self.assertIsNone(collection.purchase_rate)
         self.assertIsNone(collection.total_amount)
         self.assertTrue(collection.inspection_photo.name)
+        self.assertFalse(self.seller.notifications.exists())
 
     def test_wrong_material_rate_is_ignored(self):
         other_material = Material.objects.create(material_name="Other Offer Material")
@@ -1077,7 +1290,8 @@ class DriverPickupWorkflowTests(TestCase):
         self.assertEqual(collection.collection_status, "OFFER_PENDING")
 
     def test_no_matching_rate_preserves_inspection_without_offer(self):
-        response = self.submit_inspection()
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.submit_inspection()
 
         self.assertEqual(response.status_code, 302)
         collection = Collection.objects.get(request=self.pickup)
@@ -1090,6 +1304,9 @@ class DriverPickupWorkflowTests(TestCase):
         self.assertIsNone(collection.total_amount)
         self.pickup.refresh_from_db()
         self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+        self.assertFalse(self.seller.notifications.filter(
+            message__startswith="Your waste inspection is complete."
+        ).exists())
 
     def test_multiple_matching_active_rates_do_not_generate_offer(self):
         rate = self.make_rate()
@@ -1832,7 +2049,7 @@ class SellerPaymentWorkflowTests(TestCase):
         result = record_seller_payment(self.collection.pk, self.driver.pk, "CASH", "")
         self.assertEqual(result.outcome, SELLER_PAYMENT_RECORDED)
         payment = SellerPayment.objects.get(collection=self.collection)
-        self.assertEqual((payment.amount, payment.seller_id, payment.payment_method, payment.transaction_reference, payment.payment_status), (Decimal("61.25"), self.seller.pk, "CASH", "", "PENDING"))
+        self.assertEqual((payment.amount, payment.seller_id, payment.payment_method, payment.transaction_reference, payment.payment_status), (Decimal("61.25"), self.seller.pk, "CASH", "", "PENDING_SELLER_CONFIRMATION"))
         duplicate = record_seller_payment(self.collection.pk, self.driver.pk, "UPI", "new-ref")
         payment.refresh_from_db()
         self.assertEqual(duplicate.outcome, SELLER_PAYMENT_DUPLICATE)
@@ -1841,13 +2058,33 @@ class SellerPaymentWorkflowTests(TestCase):
         self.assertEqual(Inventory.objects.count(), 0)
 
     def test_form_trims_reference_and_requires_it_for_upi(self):
-        self.assertTrue(SellerPaymentForm({"payment_method": "CASH", "transaction_reference": "  "}).is_valid())
+        cash_form = SellerPaymentForm({"payment_method": "CASH", "transaction_reference": " stale-upi-ref "})
+        self.assertTrue(cash_form.is_valid())
+        self.assertEqual(cash_form.cleaned_data["transaction_reference"], "")
         self.assertFalse(SellerPaymentForm({"payment_method": "UPI", "transaction_reference": "  "}).is_valid())
-        form = SellerPaymentForm({"payment_method": "UPI", "transaction_reference": "  ref-1  ", "amount": "0", "payment_status": "PAID"})
+        long_reference = "324124124124"
+        form = SellerPaymentForm({"payment_method": "UPI", "transaction_reference": f"  {long_reference}  ", "amount": "0", "payment_status": "PAID"})
         self.assertTrue(form.is_valid())
-        self.assertEqual(form.cleaned_data["transaction_reference"], "ref-1")
+        self.assertEqual(form.cleaned_data["transaction_reference"], long_reference)
         self.assertEqual(set(form.cleaned_data), {"payment_method", "transaction_reference"})
         self.assertFalse(SellerPaymentForm({"payment_method": "BANK", "transaction_reference": "x"}).is_valid())
+
+    def test_driver_records_upi_reference_longer_than_ten_characters(self):
+        reference = "324124124124"
+        result = record_seller_payment(self.collection.pk, self.driver.pk, "UPI", reference)
+        self.assertEqual(result.outcome, SELLER_PAYMENT_RECORDED)
+        payment = SellerPayment.objects.get(collection=self.collection)
+        self.assertEqual(payment.transaction_reference, reference)
+        self.assertEqual(payment.payment_status, "PENDING_SELLER_CONFIRMATION")
+
+    def test_driver_cash_payment_discards_unneeded_reference(self):
+        result = record_seller_payment(
+            self.collection.pk, self.driver.pk, "CASH", "stale-upi-reference"
+        )
+        self.assertEqual(result.outcome, SELLER_PAYMENT_RECORDED)
+        payment = SellerPayment.objects.get(collection=self.collection)
+        self.assertEqual(payment.transaction_reference, "")
+        self.assertEqual(payment.payment_status, "PENDING_SELLER_CONFIRMATION")
 
     def test_recording_rechecks_ownership_states_offer_and_amount(self):
         self.assertEqual(record_seller_payment(self.collection.pk, self.driver.pk + 100, "UPI", "ref").outcome, SELLER_PAYMENT_NOT_FOUND)
@@ -1885,7 +2122,7 @@ class SellerPaymentWorkflowTests(TestCase):
         response = client.post(url, {"payment_method": "UPI", "transaction_reference": "ref", "amount": "0.01", "seller": self.driver.pk, "collection": self.collection.pk + 1, "payment_status": "PAID", "payment_date": "2000-01-01", "verified_by": self.driver.pk, "verified_at": "2000-01-01", "remarks": "forged"})
         self.assertEqual(response.status_code, 302)
         payment = SellerPayment.objects.get()
-        self.assertEqual((payment.amount, payment.seller_id, payment.payment_status, payment.payment_date, payment.verified_by_id, payment.verified_at, payment.remarks), (Decimal("61.25"), self.seller.pk, "PENDING", None, None, None, ""))
+        self.assertEqual((payment.amount, payment.seller_id, payment.payment_status, payment.payment_date, payment.verified_by_id, payment.verified_at, payment.remarks), (Decimal("61.25"), self.seller.pk, "PENDING_SELLER_CONFIRMATION", None, None, None, ""))
 
     def test_driver_endpoint_rejects_anonymous_inactive_non_driver_staff_and_other_driver(self):
         url = reverse("driver-pickup-record-payment", args=[self.pickup.pk])
@@ -1923,8 +2160,14 @@ class SellerPaymentWorkflowTests(TestCase):
         self.assertEqual((payment.payment_status, payment.verified_by_id), ("PAID", admin_user.pk))
         self.assertIsNotNone(payment.payment_date)
         self.assertIsNotNone(payment.verified_at)
-        self.assertEqual(self.workflow_snapshot(), before)
-        self.assertEqual(Inventory.objects.count(), 0)
+        self.assertNotEqual(self.workflow_snapshot(), before)
+        self.collection.refresh_from_db()
+        self.assertEqual(
+            (self.collection.warehouse_verification_status, self.collection.collection_status),
+            ("VERIFIED", "COMPLETED"),
+        )
+        self.assertEqual(Inventory.objects.get(collection=self.collection).available_quantity, self.collection.actual_weight)
+        self.assertEqual(Inventory.objects.count(), 1)
         self.assertEqual(verify_seller_payment(payment.pk, admin_user.pk, "FAILED").outcome, SELLER_PAYMENT_VERIFY_STALE)
         self.assertEqual(verify_seller_payment(payment.pk, admin_user.pk, "PAID").outcome, SELLER_PAYMENT_VERIFY_STALE)
 
@@ -1953,7 +2196,7 @@ class SellerPaymentWorkflowTests(TestCase):
         admin_user.user_permissions.add(Permission.objects.get(content_type__app_label="waste_collection", codename="change_sellerpayment"))
         self.assertEqual(verify_seller_payment(payment.pk, admin_user.pk, "PENDING").outcome, "invalid")
         payment.refresh_from_db()
-        self.assertEqual((payment.payment_status, payment.verified_by_id, payment.verified_at), ("PENDING", None, None))
+        self.assertEqual((payment.payment_status, payment.verified_by_id, payment.verified_at), ("PENDING_SELLER_CONFIRMATION", None, None))
 
     def test_registered_admin_paid_action_uses_verification_service_and_reports_success(self):
         payment = SellerPayment.objects.create(collection=self.collection, seller=self.seller, amount="61.25", payment_method="CASH")
@@ -1967,8 +2210,14 @@ class SellerPaymentWorkflowTests(TestCase):
         self.assertContains(response, "1 payment(s) verified as paid; 0 unchanged")
         self.assertEqual((payment.payment_status, payment.verified_by_id), ("PAID", admin_user.pk))
         self.assertIsNotNone(payment.payment_date)
-        self.assertEqual(self.workflow_snapshot(), before)
-        self.assertEqual(Inventory.objects.count(), 0)
+        self.assertNotEqual(self.workflow_snapshot(), before)
+        self.collection.refresh_from_db()
+        self.assertEqual(
+            (self.collection.warehouse_verification_status, self.collection.collection_status),
+            ("VERIFIED", "COMPLETED"),
+        )
+        self.assertEqual(Inventory.objects.get(collection=self.collection).available_quantity, self.collection.actual_weight)
+        self.assertEqual(Inventory.objects.count(), 1)
 
     def test_registered_admin_failed_action_reports_success_and_preserves_workflow_state(self):
         payment = SellerPayment.objects.create(collection=self.collection, seller=self.seller, amount="61.25", payment_method="CASH")
@@ -2205,5 +2454,383 @@ class SellerPaymentConcurrencyTests(TransactionTestCase):
         payment = payments.get()
         self.assertEqual(
             (payment.amount, payment.seller_id, payment.payment_status),
-            (Decimal("61.25"), seller.pk, "PENDING"),
+            (Decimal("61.25"), seller.pk, "PENDING_SELLER_CONFIRMATION"),
         )
+
+
+class SingleDriverPickupAssignmentTests(TestCase):
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            email="single-seller@example.com", name="Seller", password="StrongPassword!123",
+            phone="9876500301", role="SELLER",
+        )
+        self.driver = User.objects.create_user(
+            email="single-driver@example.com", name="Driver One", password="StrongPassword!123",
+            phone="9876500302", role="DRIVER",
+        )
+        self.other_driver = User.objects.create_user(
+            email="single-driver-two@example.com", name="Driver Two", password="StrongPassword!123",
+            phone="9876500303", role="DRIVER",
+        )
+        self.material = Material.objects.create(material_name="Single Driver Material")
+        self.pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight="10.000",
+            waste_photo="pickup_photos/single-driver.jpg", pickup_address="Test address",
+            preferred_date=date.today() + timedelta(days=1), workers_required=3,
+        )
+
+    def test_first_driver_accepts_and_second_cannot_accept_same_request(self):
+        self.assertEqual(accept_pickup_request(self.pickup.pk, self.driver.pk).outcome, PICKUP_ASSIGNMENT_OK)
+        self.assertEqual(accept_pickup_request(self.pickup.pk, self.other_driver.pk).outcome, "unavailable")
+        self.assertEqual(accept_pickup_request(self.pickup.pk, self.driver.pk).outcome, PICKUP_ASSIGNMENT_DUPLICATE)
+        self.pickup.refresh_from_db()
+        self.assertEqual(self.pickup.request_status, "ASSIGNED")
+        self.assertEqual(self.pickup.assigned_driver_id, self.driver.pk)
+        self.assertEqual(self.pickup.workers_required, 3)
+
+    def test_assigned_driver_sees_worker_requirement_and_can_inspect(self):
+        accept_pickup_request(self.pickup.pk, self.driver.pk)
+        self.client.force_login(self.driver)
+        assigned = self.client.get(reverse("driver-pickup-assigned-list"))
+        self.assertContains(assigned, "Workers Required by Seller: 3")
+        detail = self.client.get(reverse("driver-pickup-assigned-detail", args=[self.pickup.pk]))
+        self.assertContains(detail, "Workers Required by Seller")
+        self.assertContains(detail, "You are responsible for arranging the required workers.")
+        self.assertNotContains(detail, "Assigned Workers")
+        started = self.client.post(reverse("driver-pickup-start", args=[self.pickup.pk]))
+        self.assertEqual(started.status_code, 302)
+        response = self.client.get(reverse("driver-pickup-inspect", args=[self.pickup.pk]))
+        self.assertEqual(response.status_code, 200)
+
+    def test_seller_sees_worker_count_and_assigned_driver(self):
+        accept_pickup_request(self.pickup.pk, self.driver.pk)
+        self.client.force_login(self.seller)
+        detail = self.client.get(reverse("seller_pickup_detail", args=[self.pickup.pk]))
+        self.assertContains(detail, "Workers Required")
+        self.assertContains(detail, "Driver One")
+        listing = self.client.get(reverse("seller_pickup_list"))
+        self.assertContains(listing, "Workers Required: 3")
+
+    def test_legacy_assigned_driver_with_pending_status_can_continue_pickup(self):
+        self.pickup.assigned_driver = self.driver
+        self.pickup.save(update_fields=("assigned_driver",))
+        self.client.force_login(self.driver)
+        listing = self.client.get(reverse("driver-pickup-assigned-list"))
+        self.assertContains(listing, "Assigned")
+        started = self.client.post(reverse("driver-pickup-start", args=[self.pickup.pk]))
+        self.assertEqual(started.status_code, 302)
+        self.pickup.refresh_from_db()
+        self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+
+    def test_inactive_or_non_driver_and_terminal_request_cannot_accept(self):
+        self.other_driver.status = "INACTIVE"
+        self.other_driver.save(update_fields=("status",))
+        self.assertEqual(accept_pickup_request(self.pickup.pk, self.other_driver.pk).outcome, PICKUP_ASSIGNMENT_UNAUTHORIZED)
+        self.assertEqual(accept_pickup_request(self.pickup.pk, self.seller.pk).outcome, PICKUP_ASSIGNMENT_UNAUTHORIZED)
+        for status in ("CANCELLED", "REJECTED", "COMPLETED", "IN_PROGRESS", "ASSIGNED"):
+            self.pickup.request_status = status
+            self.pickup.save(update_fields=("request_status",))
+            with self.subTest(status=status):
+                self.assertNotEqual(accept_pickup_request(self.pickup.pk, self.other_driver.pk).outcome, PICKUP_ASSIGNMENT_OK)
+
+class SellerPaymentReceiptConfirmationTests(TestCase):
+    def setUp(self):
+        self.seller = User.objects.create_user(
+            email="receipt-seller@example.com", name="Receipt Seller", password="StrongPassword!123",
+            phone="9876500401", role="SELLER",
+        )
+        self.driver = User.objects.create_user(
+            email="receipt-driver@example.com", name="Receipt Driver", password="StrongPassword!123",
+            phone="9876500402", role="DRIVER",
+        )
+        self.other_seller = User.objects.create_user(
+            email="receipt-other@example.com", name="Other Seller", password="StrongPassword!123",
+            phone="9876500403", role="SELLER",
+        )
+        self.material = Material.objects.create(material_name="Receipt Material")
+        self.rate = MaterialRate.objects.create(
+            material=self.material, quality_grade="A", quality_criteria="Test",
+            purchase_rate="20.00", selling_rate="30.00",
+        )
+        self.pickup = PickupRequest.objects.create(
+            seller=self.seller, material=self.material, estimated_weight="10.000",
+            waste_photo="pickup_photos/receipt.jpg", pickup_address="Seller address",
+            preferred_date=date.today(), workers_required=1, assigned_driver=self.driver,
+            request_status="COMPLETED",
+        )
+        self.collection = Collection.objects.create(
+            request=self.pickup, driver=self.driver, rate=self.rate, actual_weight="100.000",
+            quality_grade="A", purchase_rate="20.00", total_amount="2000.00",
+            seller_offer_status="ACCEPTED", collection_status="WAREHOUSE_PENDING",
+            warehouse_verification_status="PENDING",
+        )
+
+    def make_payment(self, **overrides):
+        values = dict(
+            collection=self.collection, seller=self.seller, amount="2000.00",
+            payment_method="UPI", transaction_reference="upi-ref-2000",
+            submitted_by=self.driver, submitted_at=timezone.now(),
+        )
+        values.update(overrides)
+        return SellerPayment.objects.create(**values)
+
+    def test_driver_submission_uses_offer_amount_and_is_waiting_for_seller(self):
+        from .services import record_seller_payment
+        self.assertEqual(
+            record_seller_payment(self.collection.pk, self.driver.pk, "UPI", " ref-1 ").outcome,
+            SELLER_PAYMENT_RECORDED,
+        )
+        payment = SellerPayment.objects.get(collection=self.collection)
+        self.assertEqual(payment.amount, Decimal("2000.00"))
+        self.assertEqual(payment.seller_id, self.seller.pk)
+        self.assertEqual(payment.submitted_by_id, self.driver.pk)
+        self.assertIsNotNone(payment.submitted_at)
+        self.assertEqual(payment.payment_status, "PENDING_SELLER_CONFIRMATION")
+        self.assertIsNone(payment.payment_date)
+        self.assertEqual(record_seller_payment(self.collection.pk, self.driver.pk, "CASH", "").outcome, SELLER_PAYMENT_DUPLICATE)
+
+    def test_seller_can_confirm_own_payment_once_and_other_seller_cannot(self):
+        payment = self.make_payment()
+        url = reverse("seller-payment-confirm-received", args=[payment.pk])
+        self.client.force_login(self.other_seller)
+        self.assertEqual(self.client.post(url).status_code, 404)
+        payment.refresh_from_db()
+        self.assertEqual(payment.payment_status, "PENDING_SELLER_CONFIRMATION")
+        self.client.force_login(self.driver)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.client.force_login(self.seller)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url)
+        self.assertEqual(response.status_code, 302)
+        payment.refresh_from_db()
+        self.assertEqual(payment.payment_status, "PAID")
+        self.assertIsNotNone(payment.seller_confirmed_at)
+        self.assertIsNotNone(payment.payment_date)
+        self.assertEqual(confirm_seller_payment_received(payment.pk, self.seller.pk).outcome, "stale")
+        self.collection.refresh_from_db()
+        self.assertEqual(
+            (self.collection.warehouse_verification_status, self.collection.collection_status),
+            ("VERIFIED", "COMPLETED"),
+        )
+        self.assertEqual(
+            Inventory.objects.get(collection=self.collection).available_quantity,
+            Decimal("100.000"),
+        )
+        self.assertEqual(Inventory.objects.count(), 1)
+
+    def test_seller_confirmation_updates_buyer_catalogue_quantity(self):
+        payment = self.make_payment()
+        self.client.force_login(self.seller)
+        response = self.client.post(
+            reverse("seller-payment-confirm-received", args=[payment.pk])
+        )
+        self.assertEqual(response.status_code, 302)
+        catalogue = eligible_catalogue()
+        matching = [item for item in catalogue if item["rate"].pk == self.rate.pk]
+        self.assertEqual(len(matching), 1)
+        self.assertEqual(matching[0]["available_quantity"], Decimal("100.000"))
+
+        organization = BuyerOrganization.objects.create(
+            company_name="Payment Confirmation Catalogue Buyer",
+            company_email="payment-catalogue-buyer@example.com",
+            company_phone="9876500411",
+            company_address="Buyer warehouse",
+            business_type="Recycler",
+        )
+        buyer = User.objects.create_user(
+            email="payment-catalogue-manager@example.com",
+            name="Catalogue Buyer",
+            password="StrongPassword!123",
+            phone="9876500412",
+            role="BUYER_ADMIN",
+            organization=organization,
+        )
+        self.client.force_login(buyer)
+        catalogue_response = self.client.get(reverse("buyer-catalogue"))
+        self.assertContains(catalogue_response, "Receipt Material")
+        self.assertContains(catalogue_response, "100.000 kg")
+        dashboard_response = self.client.get(reverse("buyer-dashboard"))
+        self.assertNotContains(dashboard_response, "Available catalogue lines")
+        self.assertNotContains(dashboard_response, "Eligible quantity")
+
+    def test_inventory_failure_keeps_payment_pending_and_retry_succeeds(self):
+        payment = self.make_payment()
+        self.client.force_login(self.seller)
+        with patch(
+            "waste_collection.services.Inventory.objects.get_or_create",
+            side_effect=DatabaseError("inventory unavailable"),
+        ):
+            response = self.client.post(
+                reverse("seller-payment-confirm-received", args=[payment.pk])
+            )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(any(
+            "No payment confirmation was saved" in str(message)
+            for message in get_messages(response.wsgi_request)
+        ))
+        payment.refresh_from_db()
+        self.collection.refresh_from_db()
+        self.assertEqual(payment.payment_status, "PENDING_SELLER_CONFIRMATION")
+        self.assertIsNone(payment.seller_confirmed_at)
+        self.assertEqual(
+            (self.collection.warehouse_verification_status, self.collection.collection_status),
+            ("PENDING", "WAREHOUSE_PENDING"),
+        )
+        self.assertFalse(Inventory.objects.exists())
+
+        result = confirm_seller_payment_received(payment.pk, self.seller.pk)
+        self.assertEqual(result.outcome, SELLER_PAYMENT_CONFIRMED)
+        payment.refresh_from_db()
+        self.assertEqual(payment.payment_status, "PAID")
+        self.assertEqual(Inventory.objects.count(), 1)
+
+    def test_disputed_admin_paid_resolution_adds_inventory_only_once(self):
+        payment = self.make_payment(payment_status="DISPUTED")
+        admin_user = User.objects.create_user(
+            email="receipt-inventory-admin@example.com", name="Admin",
+            password="StrongPassword!123", phone="9876500410", role="ADMIN",
+            is_staff=True,
+        )
+        admin_user.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="waste_collection",
+                codename="change_sellerpayment",
+            )
+        )
+        self.assertFalse(Inventory.objects.exists())
+        self.assertEqual(
+            verify_seller_payment(payment.pk, admin_user.pk, "PAID").outcome,
+            SELLER_PAYMENT_VERIFIED_PAID,
+        )
+        self.assertEqual(Inventory.objects.count(), 1)
+        self.assertEqual(
+            verify_seller_payment(payment.pk, admin_user.pk, "PAID").outcome,
+            SELLER_PAYMENT_VERIFY_STALE,
+        )
+        self.assertEqual(Inventory.objects.count(), 1)
+
+    def test_seller_can_dispute_without_marking_payment_received_and_admin_can_resolve(self):
+        payment = self.make_payment()
+        self.client.force_login(self.seller)
+        self.assertEqual(
+            self.client.post(
+                reverse("seller-payment-dispute", args=[payment.pk]),
+                {"reason": "The transfer has not reached my account."},
+            ).status_code,
+            302,
+        )
+        payment.refresh_from_db()
+        self.assertEqual(payment.payment_status, "DISPUTED")
+        self.assertIsNone(payment.payment_date)
+        self.assertEqual(payment.remarks, "The transfer has not reached my account.")
+        self.assertFalse(Inventory.objects.exists())
+        admin_user = User.objects.create_user(
+            email="receipt-admin@example.com", name="Admin", password="StrongPassword!123",
+            phone="9876500404", role="ADMIN", is_staff=True,
+        )
+        admin_user.user_permissions.add(
+            Permission.objects.get(content_type__app_label="waste_collection", codename="change_sellerpayment")
+        )
+        self.assertEqual(verify_seller_payment(payment.pk, admin_user.pk, "FAILED").outcome, SELLER_PAYMENT_VERIFIED_FAILED)
+        self.assertFalse(Inventory.objects.exists())
+
+    def test_payment_history_and_pickup_detail_explain_money_direction(self):
+        payment = self.make_payment()
+        self.client.force_login(self.seller)
+        history = self.client.get(reverse("seller-payment-history"))
+        self.assertContains(history, "Money to receive")
+        self.assertContains(history, "Confirm payment received")
+        self.assertContains(history, "Report payment issue")
+        detail = self.client.get(reverse("seller_pickup_detail", args=[self.pickup.pk]))
+        self.assertContains(detail, "Confirm payment received")
+        self.assertContains(detail, "Report a payment problem")
+        self.assertContains(detail, "₹2000.00")
+        self.assertEqual(SellerPayment.objects.filter(pk=payment.pk).count(), 1)
+
+    def test_receipt_is_available_after_confirmation_and_keeps_offer_rate_snapshot(self):
+        payment = self.make_payment()
+        self.client.force_login(self.seller)
+        receipt_url = reverse("seller-payment-receipt", args=[payment.pk])
+
+        self.assertEqual(self.client.get(receipt_url).status_code, 404)
+        confirmed = self.client.post(
+            reverse("seller-payment-confirm-received", args=[payment.pk])
+        )
+        self.assertEqual(confirmed.status_code, 302)
+
+        response = self.client.get(receipt_url)
+        self.assertEqual(response.status_code, 200)
+        for expected in (
+            "Bin2Buyer",
+            f"B2B-SP-{payment.pk:08d}",
+            "Receipt Seller",
+            "receipt-seller@example.com",
+            f"Request #{self.pickup.pk}",
+            "Receipt Material",
+            "100.000 kg",
+            "20.00 / kg",
+            "2000.00",
+            "UPI",
+            "upi-ref-2000",
+            "Receipt Driver",
+            "Payment Received",
+        ):
+            with self.subTest(expected=expected):
+                self.assertContains(response, expected)
+        self.assertContains(response, "Print receipt")
+
+        self.rate.purchase_rate = "99.00"
+        self.rate.save(update_fields=("purchase_rate",))
+        repeated = self.client.get(receipt_url)
+        self.assertContains(repeated, "20.00 / kg")
+        self.assertNotContains(repeated, "99.00 / kg")
+        history = self.client.get(reverse("seller-payment-history"))
+        self.assertContains(history, receipt_url)
+
+    def test_another_seller_cannot_open_receipt_and_receipt_is_read_only(self):
+        payment = self.make_payment(payment_status="PAID", payment_date=timezone.now())
+        receipt_url = reverse("seller-payment-receipt", args=[payment.pk])
+
+        self.client.force_login(self.other_seller)
+        self.assertEqual(self.client.get(receipt_url).status_code, 404)
+        self.assertEqual(self.client.post(receipt_url).status_code, 405)
+
+
+class PickupAssignmentConcurrencyTests(TransactionTestCase):
+    def test_concurrent_acceptance_assigns_exactly_one_driver(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("select_for_update concurrency requires PostgreSQL")
+        seller = User.objects.create_user(
+            email="capacity-seller@example.com", name="Seller", password="StrongPassword!123",
+            phone="9876500501", role="SELLER",
+        )
+        material = Material.objects.create(material_name="Capacity Material")
+        pickup = PickupRequest.objects.create(
+            seller=seller, material=material, estimated_weight="1.000",
+            waste_photo="pickup_photos/capacity.jpg", pickup_address="Capacity address",
+            preferred_date=date.today(), workers_required=3,
+        )
+        drivers = [
+            User.objects.create_user(
+                email=f"capacity-driver-{index}@example.com", name=f"Capacity Driver {index}",
+                password="StrongPassword!123", phone=f"98765005{index:02d}", role="DRIVER",
+            )
+            for index in range(1, 6)
+        ]
+        barrier = Barrier(len(drivers))
+
+        def accept(driver_id):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                return accept_pickup_request(pickup.pk, driver_id).outcome
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=len(drivers)) as executor:
+            outcomes = list(executor.map(accept, [driver.pk for driver in drivers]))
+        self.assertEqual(outcomes.count(PICKUP_ASSIGNMENT_OK), 1)
+        self.assertEqual(outcomes.count("unavailable"), 4)
+        pickup.refresh_from_db()
+        self.assertIsNotNone(pickup.assigned_driver_id)

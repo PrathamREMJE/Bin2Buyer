@@ -1,0 +1,56 @@
+{% load static %}
+<footer class="b2b-pub-footer">
+  <div class="b2b-public-wrap">
+    <div class="b2b-pub-footer-grid">
+      <div class="b2b-pub-footer-brand">
+        <a class="b2b-pub-brand" href="{% url 'home' %}" aria-label="Bin2Buyer home">
+          <img src="{% static 'images/bin2buyer-logo.webp' %}" alt="" width="40" height="40">
+          <span>Bin<em>2</em>Buyer</span>
+        </a>
+        <p>Connecting recyclable waste from sellers to verified B2B material buyers through structured collection and transparent documentation.</p>
+        <div class="b2b-pub-footer-contact">
+          Questions? <a href="mailto:hello@bin2buyer.in">hello@bin2buyer.in</a>
+        </div>
+      </div>
+
+      <div class="b2b-pub-footer-col">
+        <h2>Platform</h2>
+        <a href="{% url 'register' %}?type=individual">Sell Waste</a>
+        <a href="{% url 'materials' %}">Materials Catalogue</a>
+        <a href="{% url 'home' %}#estimator">Earnings Estimator</a>
+        <a href="{% url 'how-it-works' %}">How It Works</a>
+      </div>
+
+      <div class="b2b-pub-footer-col">
+        <h2>Company</h2>
+        <a href="{% url 'about-us' %}">About Us</a>
+        <a href="{% url 'faq' %}">FAQ</a>
+        <a href="{% url 'contact' %}">Contact</a>
+      </div>
+
+      <div class="b2b-pub-footer-col">
+        <h2>Account</h2>
+        {% if request.user.is_authenticated %}
+          {% if request.user.is_staff or request.user.role == 'ADMIN' %}
+            <a href="{% url 'admin:index' %}">Admin Portal</a>
+          {% elif request.user.role == 'SELLER' %}
+            <a href="{% url 'seller-dashboard' %}">Seller Dashboard</a>
+          {% elif request.user.role == 'DRIVER' %}
+            <a href="{% url 'driver-dashboard' %}">Driver Dashboard</a>
+          {% elif request.user.role == 'BUYER_ADMIN' or request.user.role == 'BUYER_MANAGER' %}
+            <a href="{% url 'buyer-dashboard' %}">Buyer Dashboard</a>
+          {% endif %}
+          <a href="{% url 'materials' %}">Browse Materials</a>
+        {% else %}
+          <a href="{% url 'login' %}">Log in</a>
+          <a href="{% url 'register' %}">Create Account</a>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="b2b-pub-footer-bottom">
+      <span>&copy; {% now "Y" %} Bin2Buyer. Waste collected. Value connected.</span>
+      <a href="#top">Back to top &uarr;</a>
+    </div>
+  </div>
+</footer>

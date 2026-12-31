@@ -2,17 +2,26 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
+from django.db.models import Sum
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 
-from .forms import InspectionForm, PickupRequestForm, SellerPaymentForm, WastePhotoForm
-from .models import Collection, PickupRequest
+from accounts.permissions import seller_required
+from materials.models import MaterialRate
+
+from .forms import (
+    InspectionForm, PickupRequestForm, SellerPaymentDisputeForm,
+    SellerPaymentForm, WastePhotoForm,
+)
+from .models import Collection, PickupRequest, SellerPayment
 from .services import (
     OFFER_AMBIGUOUS_RATE,
     OFFER_AMOUNT_OVERFLOW,
     OFFER_GENERATED,
+    OFFER_INVALID_RATE,
     OFFER_MISSING_RATE,
     OFFER_REJECTED_GRADE,
     OFFER_DECISION_ACCEPTED,
@@ -29,14 +38,22 @@ from .services import (
     SELLER_PAYMENT_NOT_FOUND,
     SELLER_PAYMENT_DUPLICATE,
     SELLER_PAYMENT_STALE,
+    accept_pickup_request,
+    confirm_seller_payment_received,
+    SELLER_PAYMENT_VERIFY_INVENTORY_FAILED,
+    dispute_seller_payment,
+    PICKUP_ASSIGNMENT_OK,
+    PICKUP_ASSIGNMENT_DUPLICATE,
 )
-
-
 logger = logging.getLogger(__name__)
 
 
 def _seller_only(request):
-    return not request.user.is_staff and request.user.role == "SELLER"
+    return (
+        not request.user.is_staff
+        and request.user.role == "SELLER"
+        and request.user.status == "ACTIVE"
+    )
 
 
 @login_required
@@ -64,7 +81,9 @@ def seller_pickup_list(request):
     if not _seller_only(request):
         return HttpResponseForbidden("You do not have access to Seller Pickup Requests.")
 
-    pickups = PickupRequest.objects.filter(seller=request.user).select_related("material").order_by("-created_at")
+    pickups = PickupRequest.objects.filter(seller=request.user).select_related(
+        "material", "assigned_driver"
+    ).order_by("-created_at")
     return render(request, "seller/pickup_request_list.html", {"pickup_requests": pickups})
 
 
@@ -80,6 +99,15 @@ def seller_pickup_detail(request, request_id):
         seller=request.user,
     )
     collection = getattr(pickup, "collection", None)
+    seller_payment = (
+        SellerPayment.objects.filter(
+            collection=collection,
+            seller=request.user,
+            collection__request__seller=request.user,
+        ).first()
+        if collection
+        else None
+    )
     can_decide_offer = bool(
         collection
         and pickup.request_status == "IN_PROGRESS"
@@ -87,11 +115,172 @@ def seller_pickup_detail(request, request_id):
         and collection.collection_status == "OFFER_PENDING"
         and _has_valid_offer_snapshots(collection, pickup)
     )
+    offer_rate_issue = None
+    if (
+        collection
+        and collection.collection_status == "INSPECTED"
+        and collection.seller_offer_status == "PENDING"
+        and collection.rate_id is None
+    ):
+        active_rates = MaterialRate.objects.filter(
+            material_id=pickup.material_id,
+            quality_grade=collection.quality_grade,
+            status="ACTIVE",
+        )
+        active_rate_count = active_rates.count()
+        if active_rate_count == 0:
+            offer_rate_issue = "missing"
+        elif active_rate_count > 1:
+            offer_rate_issue = "ambiguous"
+        else:
+            rate = active_rates.only("purchase_rate").first()
+            if (
+                rate.purchase_rate is None
+                or not rate.purchase_rate.is_finite()
+                or rate.purchase_rate <= 0
+            ):
+                offer_rate_issue = "invalid"
     return render(
         request,
         "seller/pickup_request_detail.html",
-        {"pickup": pickup, "collection": collection, "can_decide_offer": can_decide_offer},
+        {
+            "pickup": pickup,
+            "collection": collection,
+            "seller_payment": seller_payment,
+            "can_decide_offer": can_decide_offer,
+            "offer_rate_issue": offer_rate_issue,
+        },
     )
+@login_required
+@require_POST
+def seller_pickup_photo(request, request_id):
+    if not _seller_only(request):
+        return HttpResponseForbidden("You do not have access to Seller Pickup Requests.")
+
+    pickup = get_object_or_404(PickupRequest, request_id=request_id, seller=request.user)
+    form = WastePhotoForm(request.POST, request.FILES)
+
+    if pickup.request_status != "PENDING" or pickup.assigned_driver_id is not None:
+        messages.error(request, "The photo can no longer be changed.")
+    elif form.is_valid():
+        pickup.waste_photo = form.cleaned_data["waste_photo"]
+        pickup.save(update_fields=["waste_photo"])
+        messages.success(request, "Photo updated.")
+    else:
+        messages.error(request, "Choose a valid image up to 5 MB.")
+
+    return redirect("seller_pickup_detail", request_id=request_id)
+
+@seller_required
+@require_http_methods(["GET"])
+def seller_payment_history(request):
+    payments = SellerPayment.objects.filter(
+        seller=request.user,
+        collection__request__seller=request.user,
+    ).select_related(
+        "collection__request",
+        "collection__request__material",
+        "collection__driver",
+    )
+
+    status_filter = request.GET.get("status", "")
+    valid_statuses = {status for status, _label in SellerPayment.PAYMENT_STATUS_CHOICES}
+    if status_filter in valid_statuses:
+        payments = payments.filter(payment_status=status_filter)
+    else:
+        status_filter = ""
+
+    paginator = Paginator(payments.order_by("-payment_id"), 10)
+    page_obj = paginator.get_page(request.GET.get("page"))
+    return render(
+        request,
+        "seller/payment_history.html",
+        {
+            "page_obj": page_obj,
+            "status_filter": status_filter,
+            "payment_totals": {
+                "received": SellerPayment.objects.filter(
+                    seller=request.user,
+                    collection__request__seller=request.user,
+                    payment_status="PAID",
+                ).aggregate(total=Sum("amount"))["total"] or 0,
+                "awaiting": SellerPayment.objects.filter(
+                    seller=request.user,
+                    collection__request__seller=request.user,
+                    payment_status="PENDING_SELLER_CONFIRMATION",
+                ).aggregate(total=Sum("amount"))["total"] or 0,
+                "disputed_count": SellerPayment.objects.filter(
+                    seller=request.user,
+                    collection__request__seller=request.user,
+                    payment_status="DISPUTED",
+                ).count(),
+            },
+        },
+    )
+
+
+@seller_required
+@require_http_methods(["GET"])
+def seller_payment_receipt(request, payment_id):
+    payment = get_object_or_404(
+        SellerPayment.objects.select_related(
+            "seller",
+            "collection__request__material",
+            "collection__driver",
+        ),
+        payment_id=payment_id,
+        seller=request.user,
+        collection__request__seller=request.user,
+        payment_status="PAID",
+    )
+    return render(
+        request,
+        "seller/payment_receipt.html",
+        {
+            "payment": payment,
+            "receipt_number": f"B2B-SP-{payment.payment_id:08d}",
+        },
+    )
+
+
+@seller_required
+@require_POST
+def seller_confirm_payment_received(request, payment_id):
+    result = confirm_seller_payment_received(payment_id, request.user.pk)
+    if result.outcome == "confirmed":
+        messages.success(request, "Payment confirmed and collected material added to buyer inventory.")
+    elif result.outcome == "not_found":
+        return get_object_or_404(
+            SellerPayment.objects.filter(seller=request.user), pk=payment_id
+        )
+    elif result.outcome == SELLER_PAYMENT_VERIFY_INVENTORY_FAILED:
+        messages.error(
+            request,
+            "Payment confirmation could not finish because the collection could not be added to inventory. "
+            "No payment confirmation was saved. Please try again or contact support.",
+        )
+    else:
+        messages.error(request, "This payment is no longer awaiting your confirmation.")
+    return redirect("seller-payment-history")
+
+
+@seller_required
+@require_POST
+def seller_dispute_payment(request, payment_id):
+    form = SellerPaymentDisputeForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Please explain the payment problem before submitting a dispute.")
+        return redirect("seller-payment-history")
+    result = dispute_seller_payment(payment_id, request.user.pk, form.cleaned_data["reason"])
+    if result.outcome == "disputed":
+        messages.success(request, "Payment flagged for admin review. It has not been marked as received.")
+    elif result.outcome == "not_found":
+        return get_object_or_404(
+            SellerPayment.objects.filter(seller=request.user), pk=payment_id
+        )
+    else:
+        messages.error(request, "This payment is no longer awaiting confirmation.")
+    return redirect("seller-payment-history")
 @login_required
 @require_POST
 def seller_pickup_photo(request, request_id):
@@ -156,15 +345,23 @@ def _driver_forbidden(request):
     return HttpResponseForbidden("You do not have access to Driver Pickup Requests.")
 
 
+def _driver_pickups_for_user(user):
+    return PickupRequest.objects.filter(assigned_driver=user)
+
+
 @login_required
 def driver_dashboard(request):
     if not _active_driver_only(request):
         return _driver_forbidden(request)
-    mine = PickupRequest.objects.filter(assigned_driver=request.user)
+    mine = _driver_pickups_for_user(request.user)
+    available = PickupRequest.objects.filter(
+        request_status="PENDING", assigned_driver__isnull=True
+    )
     context = {
-        "available_count": PickupRequest.objects.filter(request_status="PENDING", assigned_driver__isnull=True).count(),
-        "assigned_count": mine.filter(request_status="ASSIGNED").count(),
+        "available_count": available.count(),
+        "assigned_count": mine.filter(request_status__in=("PENDING", "ASSIGNED")).count(),
         "in_progress_count": mine.filter(request_status="IN_PROGRESS").count(),
+        "completed_count": mine.filter(request_status="COMPLETED").count(),
         "inspected_count": Collection.objects.filter(driver=request.user, collection_status="INSPECTED").count(),
         "recent_pickups": mine.select_related("material").order_by("-created_at")[:5],
     }
@@ -189,7 +386,9 @@ def driver_available_pickup_detail(request, request_id):
         PickupRequest.objects.select_related("material"), request_id=request_id,
         request_status="PENDING", assigned_driver__isnull=True,
     )
-    return render(request, "driver/pickup_detail.html", {"pickup": pickup, "available": True})
+    return render(request, "driver/pickup_detail.html", {
+        "pickup": pickup, "available": True,
+    })
 
 
 @login_required
@@ -197,26 +396,25 @@ def driver_available_pickup_detail(request, request_id):
 def driver_accept_pickup(request, request_id):
     if not _active_driver_only(request):
         return _driver_forbidden(request)
-    with transaction.atomic():
-        try:
-            pickup = PickupRequest.objects.select_for_update().get(request_id=request_id)
-        except PickupRequest.DoesNotExist:
-            return get_object_or_404(PickupRequest, request_id=request_id)
-        if pickup.request_status != "PENDING" or pickup.assigned_driver_id is not None:
-            messages.error(request, "This pickup is no longer available.")
-            return redirect("driver-pickup-available-list")
-        pickup.assigned_driver = request.user
-        pickup.request_status = "ASSIGNED"
-        pickup.save(update_fields=("assigned_driver", "request_status"))
-    messages.success(request, f"Pickup request #{pickup.request_id} is now assigned to you.")
-    return redirect("driver-pickup-assigned-detail", request_id=pickup.request_id)
+    result = accept_pickup_request(request_id, request.user.pk)
+    if result.outcome == PICKUP_ASSIGNMENT_OK:
+        messages.success(request, f"Pickup request #{request_id} assigned. Arrange the workers required by the seller.")
+    elif result.outcome == PICKUP_ASSIGNMENT_DUPLICATE:
+        messages.info(request, "You are already assigned to this pickup request.")
+    else:
+        messages.error(request, "This pickup is no longer available.")
+    if result.outcome in (PICKUP_ASSIGNMENT_OK, PICKUP_ASSIGNMENT_DUPLICATE):
+        return redirect("driver-pickup-assigned-detail", request_id=request_id)
+    return redirect("driver-pickup-available-list")
 
 
 @login_required
 def driver_assigned_pickups(request):
     if not _active_driver_only(request):
         return _driver_forbidden(request)
-    pickups = PickupRequest.objects.filter(assigned_driver=request.user).select_related("material").order_by("preferred_date", "preferred_time", "-created_at")
+    pickups = _driver_pickups_for_user(request.user).select_related(
+        "material"
+    ).order_by("preferred_date", "preferred_time", "-created_at")
     return render(request, "driver/pickup_list.html", {"pickups": pickups, "list_title": "My Assigned Pickups", "available": False})
 
 
@@ -225,13 +423,16 @@ def driver_assigned_pickup_detail(request, request_id):
     if not _active_driver_only(request):
         return _driver_forbidden(request)
     pickup = get_object_or_404(
-        PickupRequest.objects.select_related("material", "collection__seller_payment"), request_id=request_id,
-        assigned_driver=request.user,
+        _driver_pickups_for_user(request.user).select_related(
+            "material", "collection__seller_payment"
+        ),
+        request_id=request_id,
     )
     collection = getattr(pickup, "collection", None)
     seller_payment = getattr(collection, "seller_payment", None) if collection else None
     can_confirm_collection = bool(
         collection
+        and collection.driver_id == request.user.pk
         and pickup.request_status == "IN_PROGRESS"
         and collection.seller_offer_status == "ACCEPTED"
         and collection.collection_status == "ACCEPTED"
@@ -285,13 +486,13 @@ def driver_record_seller_payment(request, request_id):
     if not _active_driver_only(request):
         return _driver_forbidden(request)
     pickup = get_object_or_404(
-        PickupRequest.objects.select_related("collection"),
+        _driver_pickups_for_user(request.user).select_related("collection"),
         request_id=request_id,
-        assigned_driver=request.user,
     )
     form = SellerPaymentForm(request.POST)
     if not form.is_valid():
-        messages.error(request, "Please provide valid payment details.")
+        errors = [str(error) for field_errors in form.errors.values() for error in field_errors]
+        messages.error(request, "Please provide valid payment details: " + " ".join(errors))
         return redirect("driver-pickup-assigned-detail", request_id=request_id)
     collection = getattr(pickup, "collection", None)
     if collection is None:
@@ -304,7 +505,7 @@ def driver_record_seller_payment(request, request_id):
         form.cleaned_data["transaction_reference"],
     )
     if result.outcome == SELLER_PAYMENT_RECORDED:
-        messages.success(request, "Payment details recorded and are pending admin verification.")
+        messages.success(request, "Payment details sent to the seller for receipt confirmation.")
     elif result.outcome == SELLER_PAYMENT_DUPLICATE:
         messages.info(request, "Payment details have already been recorded for this collection.")
     elif result.outcome == SELLER_PAYMENT_NOT_FOUND:
@@ -322,8 +523,13 @@ def driver_start_pickup(request, request_id):
     if not _active_driver_only(request):
         return _driver_forbidden(request)
     with transaction.atomic():
-        pickup = get_object_or_404(PickupRequest.objects.select_for_update(), request_id=request_id, assigned_driver=request.user)
-        if pickup.request_status != "ASSIGNED":
+        pickup = get_object_or_404(
+            _driver_pickups_for_user(request.user).select_for_update(), request_id=request_id
+        )
+        if pickup.request_status != "ASSIGNED" and not (
+            pickup.request_status == "PENDING"
+            and pickup.assigned_driver_id == request.user.pk
+        ):
             messages.error(request, "This pickup cannot be started in its current status.")
             return redirect("driver-pickup-assigned-detail", request_id=pickup.request_id)
         pickup.request_status = "IN_PROGRESS"
@@ -339,8 +545,8 @@ def driver_inspection(request, request_id):
         return _driver_forbidden(request)
     with transaction.atomic():
         pickup = get_object_or_404(
-            PickupRequest.objects.select_for_update().select_related("material"),
-            request_id=request_id, assigned_driver=request.user,
+            _driver_pickups_for_user(request.user).select_for_update().select_related("material"),
+            request_id=request_id,
         )
         if pickup.request_status != "IN_PROGRESS":
             messages.error(request, "Inspection is available only for an in-progress pickup.")
@@ -385,6 +591,8 @@ def driver_inspection(request, request_id):
                 messages.info(request, "Inspection saved. No active rate matches; the offer needs admin resolution.")
             elif result.outcome == OFFER_AMBIGUOUS_RATE:
                 messages.info(request, "Inspection saved. Multiple active rates match; the offer needs admin resolution.")
+            elif result.outcome == OFFER_INVALID_RATE:
+                messages.info(request, "Inspection saved. The matching active purchase rate is invalid; the offer needs admin resolution.")
             elif result.outcome == OFFER_REJECTED_GRADE:
                 messages.info(request, "Inspection saved as rejected. No seller offer was generated.")
             else:

@@ -1,15 +1,36 @@
-{% extends 'base.html' %}
+{% extends 'layouts/authenticated_base.html' %}
 {% load static %}
 {% block title %}My Pickup Requests | Bin2Buyer{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}">{% endblock %}
-{% block content %}
-<div class="dash-page"><main class="dash-main"><div class="dash-wrap sp-page">
-  <a class="sp-text-link" href="{% url 'seller-dashboard' %}">&larr; Seller Dashboard</a>
-  {% if messages %}<div class="dash-alerts" role="status">{% for message in messages %}<div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
-  <section class="dash-hero sp-page-hero"><div><p class="dash-eyebrow">Seller Pickup</p><h1>My Pickup Requests</h1><p>Review the status and schedule for your submitted requests.</p></div><a class="sp-primary" href="{% url 'seller_pickup_create' %}">Create Pickup Request</a></section>
-  <section class="dash-card sp-recent">
-    {% if pickup_requests %}<div class="sp-request-list">{% for pickup in pickup_requests %}<a class="sp-request-row" href="{% url 'seller_pickup_detail' pickup.request_id %}"><span><strong>Request #{{ pickup.request_id }} · {{ pickup.material.material_name }}</strong><small>{{ pickup.preferred_date|date:"d M Y" }}{% if pickup.preferred_time %} at {{ pickup.preferred_time|time:"H:i" }}{% endif %}</small></span><span class="sp-status">{{ pickup.get_request_status_display }}</span></a>{% endfor %}</div>
-    {% else %}<div class="sp-empty"><h2>No pickup requests yet</h2><p>Your submitted requests will appear here.</p><a class="sp-primary" href="{% url 'seller_pickup_create' %}">Create Pickup Request</a></div>{% endif %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/seller-portal.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickup-list.css' %}">{% endblock %}
+{% block page_heading %}My Pickup Requests{% endblock %}
+{% block dashboard_content %}
+<div class="sp-page seller-portal-page">
+  {% if messages %}<div class="dash-alerts" role="status" aria-live="polite">{% for message in messages %}<div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
+  <section class="dash-hero sp-page-hero seller-page-hero"><div><p class="dash-eyebrow">Pickup activity</p><h2>My Pickup Requests</h2><p>Track each collection from request to completion.</p></div><a class="sp-primary" href="{% url 'seller_pickup_create' %}"><span aria-hidden="true">+</span> Create Pickup Request</a></section>
+  <section class="dash-card sp-recent seller-pickup-list-card" aria-labelledby="pickup-list-heading">
+    <div class="sp-section-heading"><div><h2 id="pickup-list-heading">All requests</h2><p class="dash-card-sub">{% if pickup_requests %}{{ pickup_requests|length }} request{{ pickup_requests|length|pluralize }}{% else %}Your submitted requests will appear here.{% endif %}</p></div></div>
+    {% if pickup_requests %}
+      <div class="seller-pickup-filters" data-pickup-filters hidden>
+        <div class="seller-pickup-search"><label for="pickup-search">Search requests</label><input id="pickup-search" type="search" placeholder="Request ID or material" autocomplete="off"></div>
+        <div class="seller-pickup-status-filter"><label for="pickup-status">Filter by status</label><select id="pickup-status"><option value="">All statuses</option><option value="pending">Pending</option><option value="assigned">Assigned</option><option value="in_progress">In Progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="rejected">Rejected</option></select></div>
+      </div>
+      <p class="seller-pickup-filter-count" data-pickup-count role="status" aria-live="polite"></p>
+      <div class="seller-pickup-list" data-pickup-list>
+        {% for pickup in pickup_requests %}
+          <article class="seller-pickup-list-row" data-pickup-row data-search="{{ pickup.request_id }} {{ pickup.material.material_name|lower }}" data-status="{{ pickup.request_status|lower }}">
+            <div class="seller-pickup-list-id"><span class="seller-pickup-row-label">Request ID</span><strong>Request #{{ pickup.request_id }}</strong></div>
+            <div class="seller-pickup-list-material"><span class="seller-pickup-row-label">Material</span><strong>{{ pickup.material.material_name }}</strong><small>{{ pickup.estimated_weight }} kg estimated</small><small>Workers Required: {{ pickup.workers_required }}</small>{% if pickup.assigned_driver %}<small>Assigned driver: {{ pickup.assigned_driver.name }}</small>{% endif %}</div>
+            <div class="seller-pickup-list-date"><span class="seller-pickup-row-label">Preferred pickup</span><strong>{{ pickup.preferred_date|date:"d M Y" }}</strong><small>{% if pickup.preferred_time %}{{ pickup.preferred_time|time:"H:i" }}{% else %}Time not specified{% endif %}</small></div>
+            <span class="sp-status seller-pickup-status-badge seller-pickup-status-{{ pickup.request_status|lower }}">{% if pickup.request_status == 'PENDING' and pickup.assigned_driver_id %}Assigned{% else %}{{ pickup.get_request_status_display }}{% endif %}</span>
+            <a class="seller-pickup-view" href="{% url 'seller_pickup_detail' pickup.request_id %}">View details <span aria-hidden="true">&rarr;</span></a>
+          </article>
+        {% endfor %}
+      </div>
+      <div class="seller-pickup-no-results" data-pickup-empty hidden><strong>No matching requests</strong><p>Try a different search or status filter.</p></div>
+    {% else %}
+      <div class="sp-empty seller-pickup-empty"><span class="seller-pickup-empty-mark" aria-hidden="true">+</span><h2>No pickup requests yet</h2><p>Once you submit a collection request, its schedule and status will be available here.</p><a class="sp-primary" href="{% url 'seller_pickup_create' %}">Create Pickup Request <span aria-hidden="true">&rarr;</span></a></div>
+    {% endif %}
   </section>
-</div></main></div>
+</div>
 {% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'js/pages/seller-pickups.js' %}" defer></script>{% endblock %}

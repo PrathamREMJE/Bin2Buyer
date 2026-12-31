@@ -135,9 +135,25 @@ class SellerPaymentForm(forms.ModelForm):
         cleaned_data = super().clean()
         method = cleaned_data.get("payment_method")
         reference = cleaned_data.get("transaction_reference", "")
-        if method == "UPI" and not reference:
+        if method == "CASH":
+            cleaned_data["transaction_reference"] = ""
+        elif method == "UPI" and not reference:
             self.add_error("transaction_reference", "Enter the UPI transaction reference.")
         return cleaned_data
+
+
+class SellerPaymentDisputeForm(forms.Form):
+    reason = forms.CharField(
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        error_messages={"required": "Describe the payment problem."},
+    )
+
+    def clean_reason(self):
+        reason = self.cleaned_data["reason"].strip()
+        if not reason:
+            raise forms.ValidationError("Describe the payment problem.")
+        return reason
 
 
 class WarehouseRejectionForm(forms.Form):

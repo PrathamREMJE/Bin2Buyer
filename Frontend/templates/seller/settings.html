@@ -1,0 +1,30 @@
+{% extends 'layouts/authenticated_base.html' %}
+{% load static %}
+{% block title %}Account Settings | Bin2Buyer{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/seller-portal.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-account.css' %}">{% endblock %}
+{% block page_heading %}Account Settings{% endblock %}
+{% block dashboard_content %}
+<div class="seller-portal-page seller-account-page">
+  {% if messages %}<div class="dash-alerts" role="status" aria-live="polite">{% for message in messages %}<div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
+  <section class="dash-hero seller-account-hero"><div><p class="dash-eyebrow">Security</p><h2>Account Settings</h2><p>Manage your sign-in security using Bin2Buyer’s password protection.</p></div></section>
+  <section class="dash-card seller-account-card seller-password-card" aria-labelledby="password-heading">
+    <div class="seller-account-heading"><div><h2 id="password-heading">Change password</h2><p class="dash-card-sub">Your current session remains active after a successful change.</p></div></div>
+    <form method="post" class="seller-account-form">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="seller-account-form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+      {% for field in form %}
+        <div class="seller-account-field seller-account-field-wide">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<div class="seller-account-help">{{ field.help_text|safe }}</div>{% endif %}
+          {% for error in field.errors %}<p class="seller-account-error" role="alert">{{ error }}</p>{% endfor %}
+        </div>
+      {% endfor %}
+      <div class="seller-account-actions"><button class="seller-account-primary" type="submit">Update password</button></div>
+    </form>
+  </section>
+  <section class="dash-card seller-account-session" aria-labelledby="session-heading">
+    <h2 id="session-heading">Session</h2><p>You are signed in as <strong>{{ request.user.email }}</strong>. Sign out from this device using the secure log-out action in the page header.</p>
+  </section>
+</div>
+{% endblock %}

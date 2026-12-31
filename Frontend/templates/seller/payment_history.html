@@ -1,0 +1,68 @@
+{% extends 'layouts/authenticated_base.html' %}
+{% load static %}
+{% block title %}Payment History | Bin2Buyer{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/seller-portal.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-account.css' %}">{% endblock %}
+{% block page_heading %}Payment History{% endblock %}
+{% block dashboard_content %}
+<div class="seller-portal-page seller-account-page">
+  <section class="dash-hero seller-account-hero"><div><p class="dash-eyebrow">Money to receive</p><h2>Payment History</h2><p>Drivers record payments to you after paying for accepted waste material. Confirm receipt only after the money arrives.</p></div></section>
+  <section class="seller-dashboard-summary" aria-label="Seller payment summary">
+    <article class="seller-dashboard-stat"><span class="seller-dashboard-stat-label">Payments awaiting confirmation</span><strong>₹{{ payment_totals.awaiting }}</strong><small>Confirm or report a problem below</small></article>
+    <article class="seller-dashboard-stat"><span class="seller-dashboard-stat-label">Money received</span><strong>₹{{ payment_totals.received }}</strong><small>Seller-confirmed or admin-resolved payments</small></article>
+    <article class="seller-dashboard-stat"><span class="seller-dashboard-stat-label">Disputes under review</span><strong>{{ payment_totals.disputed_count }}</strong><small>Not counted as received</small></article>
+  </section>
+  <section class="dash-card seller-payment-history-card" aria-labelledby="payment-history-heading">
+    <div class="seller-account-heading"><div><h2 id="payment-history-heading">Your payments</h2><p class="dash-card-sub">{% if page_obj.paginator.count %}{{ page_obj.paginator.count }} payment record{{ page_obj.paginator.count|pluralize }}{% else %}Payments recorded for your pickups will appear here.{% endif %}</p></div></div>
+    <form method="get" class="seller-payment-filter">
+      <label for="payment-status-filter">Filter payment status</label>
+      <select id="payment-status-filter" name="status">
+        <option value="" {% if not status_filter %}selected{% endif %}>All statuses</option>
+        <option value="PENDING_SELLER_CONFIRMATION" {% if status_filter == 'PENDING_SELLER_CONFIRMATION' %}selected{% endif %}>Awaiting Your Confirmation</option>
+        <option value="PAID" {% if status_filter == 'PAID' %}selected{% endif %}>Received</option>
+        <option value="FAILED" {% if status_filter == 'FAILED' %}selected{% endif %}>Failed</option>
+        <option value="DISPUTED" {% if status_filter == 'DISPUTED' %}selected{% endif %}>Disputed</option>
+      </select>
+      <button class="seller-account-secondary" type="submit">Apply filter</button>
+      {% if status_filter %}<a class="seller-payment-clear" href="{% url 'seller-payment-history' %}">Clear</a>{% endif %}
+    </form>
+    {% if page_obj.object_list %}
+      <div class="seller-payment-table-wrap">
+        <table class="seller-payment-table">
+          <thead><tr><th scope="col">Pickup</th><th scope="col">Money to receive</th><th scope="col">Method &amp; reference</th><th scope="col">Status</th><th scope="col">Submitted by</th><th scope="col">Payment date</th><th scope="col">Action</th></tr></thead>
+          <tbody>
+            {% for payment in page_obj %}
+              <tr>
+                <td data-label="Pickup"><a href="{% url 'seller_pickup_detail' payment.collection.request.request_id %}">Request #{{ payment.collection.request.request_id }}</a><small>{{ payment.collection.request.material.material_name }}</small></td>
+                <td data-label="Amount"><strong>₹{{ payment.amount }}</strong></td>
+                <td data-label="Method &amp; reference">{{ payment.get_payment_method_display }}{% if payment.transaction_reference %}<small>Ref: {{ payment.transaction_reference }}</small>{% endif %}</td>
+                <td data-label="Status"><span class="seller-payment-status seller-payment-status-{{ payment.payment_status|lower }}">{{ payment.get_payment_status_display }}</span>{% if payment.verified_by %}<small>Admin reviewed by {{ payment.verified_by.name }}</small>{% elif payment.seller_confirmed_at %}<small>You confirmed receipt</small>{% endif %}{% if payment.remarks %}<small>{{ payment.remarks }}</small>{% endif %}</td>
+                <td data-label="Submitted by">{% if payment.submitted_by %}{{ payment.submitted_by.name }}{% else %}Recorded before confirmation workflow{% endif %}{% if payment.submitted_at %}<small>{{ payment.submitted_at|date:"d M Y, H:i" }}</small>{% endif %}</td>
+                <td data-label="Payment date">{% if payment.payment_date %}{{ payment.payment_date|date:"d M Y, H:i" }}{% else %}Awaiting confirmation{% endif %}</td>
+                <td data-label="Action">
+                  {% if payment.payment_status == 'PENDING_SELLER_CONFIRMATION' %}
+                    <div class="seller-payment-actions">
+                      <form method="post" action="{% url 'seller-payment-confirm-received' payment.pk %}">{% csrf_token %}<button class="seller-account-primary" type="submit">Confirm payment received</button></form>
+                      <form method="post" action="{% url 'seller-payment-dispute' payment.pk %}">{% csrf_token %}<label for="dispute-{{ payment.pk }}">Report a payment problem</label><textarea id="dispute-{{ payment.pk }}" name="reason" required maxlength="2000"></textarea><button class="seller-payment-report-button" type="submit">Report payment issue</button></form>
+                    </div>
+                  {% elif payment.payment_status == 'DISPUTED' %}Payment Issue Reported — awaiting admin review
+                  {% elif payment.payment_status == 'PAID' %}<a class="seller-account-secondary" href="{% url 'seller-payment-receipt' payment.pk %}">View receipt</a>
+                  {% else %}No action needed{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if page_obj.paginator.num_pages > 1 %}
+        <nav class="seller-pagination" aria-label="Payment history pages">
+          {% if page_obj.has_previous %}<a href="?{% if status_filter %}status={{ status_filter|urlencode }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+          <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+          {% if page_obj.has_next %}<a href="?{% if status_filter %}status={{ status_filter|urlencode }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+        </nav>
+      {% endif %}
+    {% else %}
+      <div class="seller-account-empty"><span class="seller-account-empty-mark" aria-hidden="true">&#8377;</span><h3>{% if status_filter %}No {{ status_filter|lower }} payments{% else %}No payment records yet{% endif %}</h3><p>{% if status_filter %}Try another status filter or view all payment records.{% else %}When a payment is recorded for one of your pickups, its amount and verification progress will appear here.{% endif %}</p>{% if status_filter %}<a class="seller-account-secondary" href="{% url 'seller-payment-history' %}">View all payments</a>{% endif %}</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

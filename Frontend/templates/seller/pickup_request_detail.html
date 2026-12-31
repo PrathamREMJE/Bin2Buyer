@@ -1,58 +1,93 @@
-{% extends 'base.html' %}
+{% extends 'layouts/authenticated_base.html' %}
 {% load static %}
 {% block title %}Pickup Request #{{ pickup.request_id }} | Bin2Buyer{% endblock %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}">{% endblock %}
-{% block content %}
-<div class="dash-page"><main class="dash-main"><div class="dash-wrap sp-page">
-  <a class="sp-text-link" href="{% url 'seller_pickup_list' %}">&larr; My Pickup Requests</a>
-  {% if messages %}<div class="dash-alerts" role="status">{% for message in messages %}<div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
-  <section class="dash-hero sp-page-hero"><div><p class="dash-eyebrow">Pickup Request</p><h1>Request #{{ pickup.request_id }}</h1><p>{{ pickup.material.material_name }} &middot; Submitted {{ pickup.created_at|date:"d M Y, H:i" }}</p></div><span class="sp-status sp-status-large">{{ pickup.get_request_status_display }}</span></section>
-  <section class="dash-card sp-detail-card"><h2>Pickup Details</h2><dl class="dash-dl">
-    <div class="dash-dl-row"><dt>Estimated weight</dt><dd>{{ pickup.estimated_weight }} kg</dd></div>
-    <div class="dash-dl-row"><dt>Pickup address</dt><dd>{{ pickup.pickup_address }}</dd></div>
-    <div class="dash-dl-row"><dt>Preferred date</dt><dd>{{ pickup.preferred_date|date:"d M Y" }}</dd></div>
-    <div class="dash-dl-row"><dt>Preferred time</dt><dd>{% if pickup.preferred_time %}{{ pickup.preferred_time|time:"H:i" }}{% else %}Not specified{% endif %}</dd></div>
-    <div class="dash-dl-row"><dt>Workers required</dt><dd>{{ pickup.workers_required }}</dd></div>
-    <div class="dash-dl-row"><dt>Instructions</dt><dd>{{ pickup.instructions|default:"None"|linebreaksbr }}</dd></div>
-  {% if pickup.request_status == "PENDING" %}
-<form method="post" action="{% url 'seller_pickup_photo' pickup.request_id %}" enctype="multipart/form-data">
-  {% csrf_token %}
-  <input type="file" name="waste_photo" accept="image/*" aria-label="New waste photo" required>
-  <button class="sp-offer-button sp-offer-accept" type="submit">Change photo</button>
-</form>
-{% endif %}
-  </dl><h2 class="sp-photo-heading">Waste Photo</h2><img class="sp-photo" src="{{ pickup.waste_photo.url }}" alt="Waste photo for pickup request {{ pickup.request_id }}"></section>
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/seller-portal.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickup-detail.css' %}">{% endblock %}
+{% block page_heading %}Pickup Request #{{ pickup.request_id }}{% endblock %}
+{% block dashboard_content %}
+<div class="seller-portal-page seller-pickup-detail">
+  {% if messages %}<div class="dash-alerts" role="status" aria-live="polite">{% for message in messages %}<div class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</div>{% endfor %}</div>{% endif %}
+
+  <section class="dash-hero seller-detail-hero" aria-labelledby="seller-detail-title">
+    <div><p class="dash-eyebrow">Pickup activity</p><h2 id="seller-detail-title">Request #{{ pickup.request_id }}</h2><p>{{ pickup.material.material_name }} <span aria-hidden="true">&middot;</span> Submitted {{ pickup.created_at|date:"d M Y, H:i" }}</p></div>
+    <span class="seller-dashboard-status seller-dashboard-status-{{ pickup.request_status|lower }}">{{ pickup.get_request_status_display }}</span>
+  </section>
+
+  <div class="seller-detail-grid">
+    <section class="dash-card seller-detail-card" aria-labelledby="pickup-info-heading">
+      <div class="seller-detail-card-heading"><div><p class="seller-detail-kicker">Collection plan</p><h2 id="pickup-info-heading">Pickup Details</h2></div><span class="seller-detail-material-mark" aria-hidden="true">{{ pickup.material.material_name|first|upper }}</span></div>
+      <dl class="seller-detail-list">
+        <div><dt>Material</dt><dd>{{ pickup.material.material_name }}</dd></div>
+        <div><dt>Estimated weight</dt><dd>{{ pickup.estimated_weight }} kg</dd></div>
+        <div><dt>Preferred date</dt><dd>{{ pickup.preferred_date|date:"d M Y" }}</dd></div>
+        <div><dt>Preferred time</dt><dd>{% if pickup.preferred_time %}{{ pickup.preferred_time|time:"H:i" }}{% else %}Not specified{% endif %}</dd></div>
+        <div><dt>Workers Required</dt><dd>{{ pickup.workers_required }}</dd></div>
+        <div class="seller-detail-list-wide"><dt>Assigned driver</dt><dd>{% if pickup.assigned_driver %}{{ pickup.assigned_driver.name }}{% else %}Waiting for a driver{% endif %}</dd></div>
+        <div class="seller-detail-list-wide"><dt>Pickup address</dt><dd>{{ pickup.pickup_address }}</dd></div>
+        <div class="seller-detail-list-wide"><dt>Additional instructions</dt><dd>{{ pickup.instructions|default:"No additional instructions"|linebreaksbr }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="dash-card seller-detail-card seller-detail-photo-card" aria-labelledby="waste-photo-heading">
+      <div class="seller-detail-card-heading"><div><p class="seller-detail-kicker">Submitted with your request</p><h2 id="waste-photo-heading">Waste photo</h2></div></div>
+      {% if pickup.waste_photo %}<a class="seller-detail-photo-link" href="{{ pickup.waste_photo.url }}" target="_blank" rel="noopener"><img class="seller-detail-photo" src="{{ pickup.waste_photo.url }}" alt="Waste submitted for pickup request {{ pickup.request_id }}"><span>Open full image <span aria-hidden="true">↗</span></span></a>{% endif %}
+      {% if pickup.request_status == "PENDING" %}
+        <form class="seller-detail-photo-form" method="post" action="{% url 'seller_pickup_photo' pickup.request_id %}" enctype="multipart/form-data">
+          {% csrf_token %}
+          <label for="replacement-waste-photo">Replace photo</label>
+          <input id="replacement-waste-photo" type="file" name="waste_photo" accept="image/*" required>
+          <small>Upload a clear image, up to 5 MB.</small>
+          <button class="seller-detail-secondary-button" type="submit">Update photo</button>
+        </form>
+      {% endif %}
+    </section>
+  </div>
+
   {% if collection %}
-  <section class="dash-card sp-detail-card sp-offer-card" aria-labelledby="offer-heading">
-    <div class="sp-offer-heading">
-      <div><p class="dash-eyebrow">Inspection result</p><h2 id="offer-heading">Seller Offer</h2><p class="dash-card-sub">Request #{{ pickup.request_id }} &middot; {{ pickup.material.material_name }}</p></div>
-      <span class="sp-offer-status sp-offer-status-{{ collection.seller_offer_status|lower }}">{{ collection.get_seller_offer_status_display }}</span>
-    </div>
-    <dl class="dash-dl sp-offer-details">
-      {% if collection.actual_weight != None %}<div class="dash-dl-row"><dt>Actual inspected weight</dt><dd>{{ collection.actual_weight }} kg</dd></div>{% endif %}
-      {% if collection.quality_grade %}<div class="dash-dl-row"><dt>Quality grade</dt><dd>{{ collection.quality_grade }}</dd></div>{% endif %}
-      {% if collection.purchase_rate != None %}<div class="dash-dl-row"><dt>Purchase rate per kg</dt><dd>₹{{ collection.purchase_rate }} / kg</dd></div>{% endif %}
-      {% if collection.total_amount != None %}<div class="dash-dl-row sp-offer-total"><dt>Total offer amount</dt><dd>₹{{ collection.total_amount }}</dd></div>{% endif %}
-      <div class="dash-dl-row"><dt>Collection status</dt><dd>{{ collection.get_collection_status_display }}</dd></div>
+  <section class="dash-card seller-detail-card seller-detail-inspection" aria-labelledby="inspection-heading">
+      <div class="seller-detail-card-heading"><div><p class="seller-detail-kicker">Recorded by the pickup team</p><h2 id="inspection-heading">Seller Offer</h2></div><span class="sp-offer-status sp-offer-status-{{ collection.seller_offer_status|lower }}">{{ collection.get_seller_offer_status_display }}</span></div>
+    <dl class="seller-detail-list seller-detail-inspection-list">
+      {% if collection.actual_weight != None %}<div><dt>Actual inspected weight</dt><dd>{{ collection.actual_weight }} kg</dd></div>{% endif %}
+      {% if collection.quality_grade %}<div><dt>Quality grade</dt><dd>{{ collection.quality_grade }}</dd></div>{% endif %}
+      {% if collection.purchase_rate != None %}<div><dt>Purchase rate per kg</dt><dd>₹{{ collection.purchase_rate }} / kg</dd></div>{% endif %}
+      {% if collection.total_amount != None %}<div class="seller-detail-total"><dt>Total offer amount</dt><dd>₹{{ collection.total_amount }}</dd></div>{% endif %}
+      <div><dt>Collection status</dt><dd>{{ collection.get_collection_status_display }}</dd></div>
+      <div><dt>Warehouse verification</dt><dd>{{ collection.get_warehouse_verification_status_display }}</dd></div>
+      {% if collection.collection_date %}<div><dt>Collection date</dt><dd>{{ collection.collection_date|date:"d M Y, H:i" }}</dd></div>{% endif %}
     </dl>
     {% if can_decide_offer %}
-      <p class="sp-offer-prompt">Review the inspected material and choose whether to accept this offer.</p>
-      <div class="sp-offer-actions">
-        <form method="post" action="{% url 'seller_offer_accept' pickup.request_id %}">{% csrf_token %}<button class="sp-offer-button sp-offer-accept" type="submit">Accept offer</button></form>
-        <form method="post" action="{% url 'seller_offer_decline' pickup.request_id %}">{% csrf_token %}<button class="sp-offer-button sp-offer-decline" type="submit">Decline offer</button></form>
-      </div>
+      <div class="seller-detail-offer-actions"><p>Review the inspection and choose whether to accept the offer.</p><div class="sp-offer-actions"><form method="post" action="{% url 'seller_offer_accept' pickup.request_id %}">{% csrf_token %}<button class="sp-offer-button sp-offer-accept" type="submit" formaction="{% url 'seller_offer_accept' pickup.request_id %}">Accept offer</button><button class="sp-offer-button sp-offer-decline" type="submit" formaction="{% url 'seller_offer_decline' pickup.request_id %}">Decline offer</button></form></div></div>
     {% elif collection.seller_offer_status == "PENDING" %}
-      {% if collection.quality_grade == "REJECTED" or collection.collection_status == "REJECTED" %}
-        <p class="sp-offer-note">This inspection was rejected, so there is no seller offer to decide.</p>
-      {% elif not collection.rate or collection.purchase_rate == None or collection.total_amount == None %}
-        <p class="sp-offer-note">Inspection recorded. The offer is not available yet because pricing information is incomplete.</p>
-      {% else %}
-        <p class="sp-offer-note">This offer is not currently available for a decision.</p>
-      {% endif %}
+      {% if collection.quality_grade == "REJECTED" or collection.collection_status == "REJECTED" %}<p class="seller-detail-note">This inspection was rejected, so there is no seller offer to decide.</p>{% elif offer_rate_issue == "missing" %}<p class="seller-detail-note">Inspection recorded. No active purchase rate is configured for this material and grade, so an offer cannot be generated yet. The pricing setup needs review.</p>{% elif offer_rate_issue == "ambiguous" %}<p class="seller-detail-note">Inspection recorded. Multiple active purchase rates match this material and grade, so an offer cannot be generated until the pricing setup is resolved.</p>{% elif offer_rate_issue == "invalid" %}<p class="seller-detail-note">Inspection recorded. The active purchase rate for this material and grade is invalid, so an offer cannot be generated until the pricing setup is corrected.</p>{% elif not collection.rate or collection.purchase_rate == None or collection.total_amount == None %}<p class="seller-detail-note">Inspection recorded. The offer is not available yet because pricing information is incomplete.</p>{% else %}<p class="seller-detail-note">This offer is not currently available for a decision.</p>{% endif %}
     {% endif %}
-    {% if collection.inspection_photo %}<h3 class="sp-photo-heading">Inspection Photo</h3><img class="sp-photo" src="{{ collection.inspection_photo.url }}" alt="Inspection photo for request {{ pickup.request_id }}">{% endif %}
+    {% if collection.inspection_photo %}<h3 class="seller-detail-subheading">Inspection photo</h3><a class="seller-detail-photo-link seller-inspection-photo-link" href="{{ collection.inspection_photo.url }}" target="_blank" rel="noopener"><img class="seller-detail-photo" src="{{ collection.inspection_photo.url }}" alt="Inspection photo for pickup request {{ pickup.request_id }}"><span>Open full image <span aria-hidden="true">↗</span></span></a>{% endif %}
+  </section>
+
+  {% if seller_payment %}
+  <section class="dash-card seller-detail-card seller-detail-payment" aria-labelledby="seller-payment-heading">
+    <div class="seller-detail-card-heading"><div><p class="seller-detail-kicker">Seller payment</p><h2 id="seller-payment-heading">Payment information</h2></div><span class="seller-payment-status seller-payment-status-{{ seller_payment.payment_status|lower }}">{{ seller_payment.get_payment_status_display }}</span></div>
+    <dl class="seller-detail-list seller-detail-payment-list">
+      <div class="seller-detail-total"><dt>Amount</dt><dd>₹{{ seller_payment.amount }}</dd></div>
+      <div><dt>Payment method</dt><dd>{{ seller_payment.get_payment_method_display }}</dd></div>
+      {% if seller_payment.transaction_reference %}<div><dt>Transaction reference</dt><dd>{{ seller_payment.transaction_reference }}</dd></div>{% endif %}
+      {% if seller_payment.payment_status == 'PAID' and seller_payment.payment_date %}<div><dt>Payment date</dt><dd>{{ seller_payment.payment_date|date:"d M Y, H:i" }}</dd></div>{% endif %}
+      {% if seller_payment.seller_confirmed_at %}<div><dt>Seller confirmation</dt><dd>{{ seller_payment.seller_confirmed_at|date:"d M Y, H:i" }}</dd></div>{% endif %}
+      {% if seller_payment.verified_at %}<div><dt>Admin review</dt><dd>{{ seller_payment.verified_at|date:"d M Y, H:i" }}</dd></div>{% elif seller_payment.payment_status == 'PENDING_SELLER_CONFIRMATION' %}<div><dt>Receipt confirmation</dt><dd>Awaiting Your Confirmation</dd></div>{% endif %}
+      {% if seller_payment.remarks %}<div class="seller-detail-list-wide"><dt>Payment remarks</dt><dd>{{ seller_payment.remarks|linebreaksbr }}</dd></div>{% endif %}
+    </dl>
+    {% if seller_payment.payment_status == 'PENDING_SELLER_CONFIRMATION' %}
+      <p>Money to receive: the driver has submitted payment details. Confirm only after you have received the amount.</p>
+      <div class="sp-seller-payment-actions">
+        <form method="post" action="{% url 'seller-payment-confirm-received' seller_payment.pk %}">{% csrf_token %}<button class="sp-offer-button sp-offer-accept" type="submit">Confirm payment received</button></form>
+        <form method="post" action="{% url 'seller-payment-dispute' seller_payment.pk %}">{% csrf_token %}<label for="payment-dispute-{{ seller_payment.pk }}">Report a payment problem</label><textarea id="payment-dispute-{{ seller_payment.pk }}" name="reason" required maxlength="2000"></textarea><button class="sp-offer-button sp-offer-decline" type="submit">Report payment issue</button></form>
+      </div>
+    {% elif seller_payment.payment_status == 'PAID' and seller_payment.seller_confirmed_at %}<p>Payment received and confirmed by you.</p>
+    {% elif seller_payment.payment_status == 'PAID' and seller_payment.verified_by %}<p>Payment marked received after admin review.</p>
+    {% elif seller_payment.payment_status == 'PAID' %}<p>Payment marked received; the confirmation source was not recorded.</p>
+    {% elif seller_payment.payment_status == 'DISPUTED' %}<p>Payment dispute submitted. Admin review is required; this payment is not marked received.</p>
+    {% elif seller_payment.payment_status == 'FAILED' %}<p>Payment was reviewed and marked failed. Contact support to resolve it.</p>{% endif %}
   </section>
   {% endif %}
-  <a class="sp-text-link" href="{% url 'seller-dashboard' %}">Return to Seller Dashboard</a>
-</div></main></div>
+  {% endif %}
+  <a class="seller-detail-return" href="{% url 'seller_pickup_list' %}"><span aria-hidden="true">&larr;</span> Back to pickup requests</a>
+</div>
 {% endblock %}
