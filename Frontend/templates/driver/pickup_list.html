@@ -4,16 +4,15 @@
 {% block page_heading %}{{ list_title }}{% endblock %}
 {% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/driver-pickups.css' %}">{% endblock %}
 {% block dashboard_content %}
-<div class="dash-page">
-  <main class="dash-main">
+<main class="dash-main">
     <div class="dash-wrap driver-page driver-pickup-list">
-      <a class="sp-text-link driver-back-link" href="{% url 'driver-dashboard' %}"><span aria-hidden="true">←</span> Driver dashboard</a>
+      <a class="sp-text-link driver-back-link" href="{% url 'driver-dashboard' %}"><span aria-hidden="true">â†</span> Driver dashboard</a>
 
       <section class="dash-hero driver-list-hero">
         <div>
           <p class="dash-eyebrow">{% if available %}Available work{% else %}Your assignments{% endif %}</p>
           <h1>{{ list_title }}</h1>
-          <p>{% if available %}Browse pickups that are awaiting a driver assignment. Open a request to review details and proceed.{% else %}Manage pickup requests assigned to your account and open each request for the next step.{% endif %}</p>
+          <p>{% if available %}Browse pickup requests that have not yet been accepted by a driver.{% else %}Manage pickup requests assigned to your account and open each request for the next step.{% endif %}</p>
         </div>
         <span class="dash-badge">{% if available %}Available{% else %}Assigned{% endif %}</span>
       </section>
@@ -39,10 +38,12 @@
             {% for pickup in pickups %}
               <a class="sp-request-row driver-pickup-row{% if not available %} is-assigned{% endif %}" href="{% if available %}{% url 'driver-pickup-available-detail' pickup.request_id %}{% else %}{% url 'driver-pickup-assigned-detail' pickup.request_id %}{% endif %}">
                 <span class="driver-row-main">
-                  <strong>Request #{{ pickup.request_id }} · {{ pickup.material.material_name }}</strong>
-                  <small>{{ pickup.estimated_weight }} kg · {{ pickup.preferred_date|date:"d M Y" }} · {{ pickup.pickup_address }}</small>
+                  <strong>Request #{{ pickup.request_id }} Â· {{ pickup.material.material_name }}</strong>
+                  <small>{{ pickup.estimated_weight }} kg Â· {{ pickup.preferred_date|date:"d M Y" }} Â· {{ pickup.pickup_address }}</small>
+                  <small>Workers Required by Seller: {{ pickup.workers_required }}</small>
+                  {% if available %}<small>You are responsible for arranging the required workers.</small>{% endif %}
                 </span>
-                <span class="sp-status">{{ pickup.get_request_status_display }}</span>
+                <span class="sp-status">{% if pickup.request_status == 'PENDING' and pickup.assigned_driver_id %}Assigned{% else %}{{ pickup.get_request_status_display }}{% endif %}</span>
               </a>
             {% endfor %}
           </div>
@@ -53,6 +54,5 @@
         {% endif %}
       </section>
     </div>
-  </main>
-</div>
+</main>
 {% endblock %}

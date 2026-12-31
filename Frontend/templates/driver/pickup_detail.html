@@ -1,11 +1,10 @@
-{% extends 'layouts/authenticated_base.html' %}
+﻿{% extends 'layouts/authenticated_base.html' %}
 {% load static %}
 {% block title %}Pickup Request #{{ pickup.request_id }} | Bin2Buyer{% endblock %}
 {% block page_heading %}Pickup #{{ pickup.request_id }}{% endblock %}
-{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}"><link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}"><link rel="stylesheet" href="{% static 'css/pages/driver-pickups.css' %}">{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/seller-pickups.css' %}"><link rel="stylesheet" href="{% static 'css/pages/driver-pickups.css' %}">{% endblock %}
 {% block dashboard_content %}
-<div class="dash-page">
-  <main class="dash-main">
+<main class="dash-main">
     <div class="dash-wrap driver-page">
       <a class="sp-text-link" href="{% if available %}{% url 'driver-pickup-available-list' %}{% else %}{% url 'driver-pickup-assigned-list' %}{% endif %}">&larr; Back to pickups</a>
       {% if messages %}
@@ -18,7 +17,7 @@
         <div>
           <p class="dash-eyebrow">Pickup Request</p>
           <h1>Request #{{ pickup.request_id }}</h1>
-          <p>{{ pickup.material.material_name }} &middot; {{ pickup.get_request_status_display }}</p>
+          <p>{{ pickup.material.material_name }} &middot; {% if pickup.request_status == 'PENDING' and pickup.assigned_driver_id %}Assigned{% else %}{{ pickup.get_request_status_display }}{% endif %}</p>
         </div>
       </section>
 
@@ -30,7 +29,8 @@
           <div class="dash-dl-row"><dt>Pickup address</dt><dd>{{ pickup.pickup_address }}</dd></div>
           <div class="dash-dl-row"><dt>Preferred date</dt><dd>{{ pickup.preferred_date|date:"d M Y" }}</dd></div>
           <div class="dash-dl-row"><dt>Preferred time</dt><dd>{% if pickup.preferred_time %}{{ pickup.preferred_time|time:"H:i" }}{% else %}Not specified{% endif %}</dd></div>
-          <div class="dash-dl-row"><dt>Workers required</dt><dd>{{ pickup.workers_required }}</dd></div>
+          <div class="dash-dl-row"><dt>Workers Required by Seller</dt><dd>{{ pickup.workers_required }}</dd></div>
+          <div class="dash-dl-row"><dt>Worker arrangements</dt><dd>You are responsible for arranging the required workers.</dd></div>
           <div class="dash-dl-row"><dt>Seller instructions</dt><dd>{{ pickup.instructions|default:"None"|linebreaksbr }}</dd></div>
         </dl>
         <h2 class="sp-photo-heading">Waste Photo</h2>
@@ -40,7 +40,7 @@
       {% if available %}
         <form method="post" action="{% url 'driver-pickup-accept' pickup.request_id %}">{% csrf_token %}<button class="sp-primary" type="submit">Accept pickup</button></form>
       {% else %}
-        {% if pickup.request_status == 'ASSIGNED' %}
+        {% if pickup.request_status == 'ASSIGNED' or pickup.request_status == 'PENDING' and pickup.assigned_driver_id %}
           <form method="post" action="{% url 'driver-pickup-start' pickup.request_id %}">{% csrf_token %}<button class="sp-primary" type="submit">Start pickup</button></form>
         {% endif %}
         {% if pickup.request_status == 'IN_PROGRESS' and not collection %}
@@ -101,19 +101,23 @@
                   {% if seller_payment.transaction_reference %}<div class="dash-dl-row"><dt>Transaction reference</dt><dd>{{ seller_payment.transaction_reference }}</dd></div>{% endif %}
                   {% if seller_payment.payment_status == 'PAID' and seller_payment.payment_date %}<div class="dash-dl-row"><dt>Payment date</dt><dd>{{ seller_payment.payment_date|date:"d M Y, H:i" }}</dd></div>{% endif %}
                 </dl>
-                {% if seller_payment.payment_status == 'PENDING' %}
-                  <p class="driver-payment-message">Payment details are awaiting admin verification.</p>
+                {% if seller_payment.payment_status == 'PENDING_SELLER_CONFIRMATION' %}
+                  <p class="driver-payment-message">Payment details are awaiting seller confirmation.</p>
                 {% elif seller_payment.payment_status == 'FAILED' %}
                   <p class="driver-payment-message">This payment record requires admin follow-up. No further submission is available here.</p>
+                {% elif seller_payment.payment_status == 'PAID' and seller_payment.seller_confirmed_at %}
+                  <p class="driver-payment-message">The seller confirmed receipt of this payment.</p>
+                {% elif seller_payment.payment_status == 'PAID' and seller_payment.verified_by %}
+                  <p class="driver-payment-message">An admin reviewed this payment and marked it received.</p>
                 {% elif seller_payment.payment_status == 'PAID' %}
-                  <p class="driver-payment-message">Payment verified and marked as paid.</p>
+                  <p class="driver-payment-message">Payment marked received; the confirmation source was not recorded.</p>
                 {% endif %}
               </section>
             {% elif can_record_seller_payment %}
               <section class="driver-payment-panel" aria-labelledby="driver-payment-heading">
-                <h3 id="driver-payment-heading">Record seller payment</h3>
-                <p class="driver-payment-message">Accepted offer amount: <strong>&#8377;{{ collection.total_amount }}</strong>. This amount comes from the accepted offer and cannot be changed here.</p>
-                <p class="driver-payment-help">Cash does not require a transaction reference. UPI requires a transaction reference. Payment remains pending until an admin verifies the details.</p>
+                <h3 id="driver-payment-heading">Record payment to seller</h3>
+                <p class="driver-payment-message">Accepted offer amount: <strong>&#8377;{{ collection.total_amount }}</strong>. This amount is payable to the seller from the accepted offer and cannot be changed here.</p>
+                <p class="driver-payment-help">Cash does not require a transaction reference. UPI requires a transaction reference. The seller will confirm receipt after you submit these details.</p>
                 <form method="post" action="{% url 'driver-pickup-record-payment' pickup.request_id %}" class="driver-payment-form">
                   {% csrf_token %}
                   <div class="driver-payment-field">
@@ -121,12 +125,12 @@
                     {{ seller_payment_form.payment_method }}
                     {{ seller_payment_form.payment_method.errors }}
                   </div>
-                  <div class="driver-payment-field">
+                  <div class="driver-payment-field" data-payment-reference-field>
                     <label for="{{ seller_payment_form.transaction_reference.id_for_label }}">Transaction reference <span>(required for UPI)</span></label>
                     {{ seller_payment_form.transaction_reference }}
                     {{ seller_payment_form.transaction_reference.errors }}
                   </div>
-                  <button class="sp-primary" type="submit">Record payment details</button>
+                  <button class="sp-primary" type="submit">Submit payment details to seller</button>
                 </form>
               </section>
             {% endif %}
@@ -139,6 +143,7 @@
         {% endif %}
       {% endif %}
     </div>
-  </main>
-</div>
+</main>
 {% endblock %}
+
+{% block extra_js %}{{ block.super }}<script src="{% static 'js/pages/driver-seller-payment.js' %}" defer></script>{% endblock %}

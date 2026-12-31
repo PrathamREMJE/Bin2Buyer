@@ -32,9 +32,9 @@
     </section>
 
     <nav class="driver-actions" aria-label="Driver actions">
-      <a class="sp-primary driver-action-primary" href="{% url 'driver-pickup-available-list' %}"><span>Browse available pickups</span><span aria-hidden="true">→</span></a>
-      <a class="sp-primary driver-action-secondary" href="{% url 'driver-pickup-assigned-list' %}"><span>My assigned pickups</span><span aria-hidden="true">→</span></a>
-      <a class="sp-primary driver-action-secondary" href="{% url 'driver-delivery-list' %}"><span>My buyer deliveries</span><span aria-hidden="true">→</span></a>
+      <a class="sp-primary driver-action-primary" href="{% url 'driver-pickup-available-list' %}"><span>Browse available pickups</span><span aria-hidden="true">â†’</span></a>
+      <a class="sp-primary driver-action-secondary" href="{% url 'driver-pickup-assigned-list' %}"><span>My assigned pickups</span><span aria-hidden="true">â†’</span></a>
+      <a class="sp-primary driver-action-secondary" href="{% url 'driver-delivery-list' %}"><span>My buyer deliveries</span><span aria-hidden="true">â†’</span></a>
     </nav>
 
     <section class="dash-card sp-recent">
@@ -44,24 +44,25 @@
           <h2>Recent assigned pickups</h2>
           <p class="dash-card-sub">Only work assigned to your account is shown.</p>
         </div>
-        <a class="sp-text-link" href="{% url 'driver-pickup-assigned-list' %}">View all →</a>
+        <a class="sp-text-link" href="{% url 'driver-pickup-assigned-list' %}">View all â†’</a>
       </div>
       {% if recent_pickups %}
         <div class="sp-request-list">
           {% for pickup in recent_pickups %}
             <a class="sp-request-row" href="{% url 'driver-pickup-assigned-detail' pickup.request_id %}">
               <span class="driver-row-main">
-                <strong>Request #{{ pickup.request_id }} · {{ pickup.material.material_name }}</strong>
-                <small>{{ pickup.preferred_date|date:"d M Y" }} · {{ pickup.pickup_address }}</small>
+                <strong>Request #{{ pickup.request_id }} Â· {{ pickup.material.material_name }}</strong>
+                <small>{{ pickup.preferred_date|date:"d M Y" }} Â· {{ pickup.pickup_address }}</small>
+                <small>Workers Required by Seller: {{ pickup.workers_required }}</small>
               </span>
-              <span class="sp-status sp-status-{{ pickup.request_status|lower }}">{{ pickup.get_request_status_display }}</span>
+              <span class="sp-status sp-status-{{ pickup.request_status|lower }}">{% if pickup.request_status == 'PENDING' and pickup.assigned_driver_id %}Assigned{% else %}{{ pickup.get_request_status_display }}{% endif %}</span>
             </a>
           {% endfor %}
         </div>
       {% else %}
         <div class="sp-empty">
           No pickups are assigned to you yet.<br>
-          <a class="sp-text-link" href="{% url 'driver-pickup-available-list' %}">Browse available pickups →</a>
+          <a class="sp-text-link" href="{% url 'driver-pickup-available-list' %}">Browse available pickups â†’</a>
         </div>
       {% endif %}
     </section>
@@ -78,19 +79,19 @@
           <span class="driver-workflow-step">1</span>
           <strong>Find available work</strong>
           <small>Browse seller requests and accept a suitable pickup.</small>
-          <span class="driver-workflow-arrow" aria-hidden="true">→</span>
+          <span class="driver-workflow-arrow" aria-hidden="true">â†’</span>
         </a>
         <a href="{% url 'driver-pickup-assigned-list' %}">
           <span class="driver-workflow-step">2</span>
           <strong>Complete the collection</strong>
           <small>Open assigned work and update it through collection and inspection.</small>
-          <span class="driver-workflow-arrow" aria-hidden="true">→</span>
+          <span class="driver-workflow-arrow" aria-hidden="true">â†’</span>
         </a>
         <a href="{% url 'driver-delivery-list' %}">
           <span class="driver-workflow-step">3</span>
           <strong>Review buyer deliveries</strong>
           <small>Track completed collections that have reached buyer delivery status.</small>
-          <span class="driver-workflow-arrow" aria-hidden="true">→</span>
+          <span class="driver-workflow-arrow" aria-hidden="true">â†’</span>
         </a>
       </div>
     </section>

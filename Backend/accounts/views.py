@@ -8,6 +8,7 @@ from django.contrib.auth import (
 from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
+from django.db.models import Q, Sum
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -18,8 +19,7 @@ from accounts.models import User
 from accounts.permissions import buyer_required, seller_required
 from organizations.models import BuyerOrganization
 from orders.models import BuyerOrder, Delivery
-from orders.services import eligible_catalogue
-from waste_collection.models import PickupRequest
+from waste_collection.models import PickupRequest, SellerPayment
 
 
 def _get_dashboard_route_for_user(user):
@@ -205,15 +205,34 @@ def logout_view(request):
 
 @seller_required
 def seller_dashboard_view(request):
-    seller_requests = PickupRequest.objects.filter(seller=request.user)
+    seller_requests = PickupRequest.objects.filter(seller=request.user).select_related(
+        "material", "assigned_driver"
+    )
+    seller_payments = SellerPayment.objects.filter(
+        seller=request.user, collection__request__seller=request.user
+    )
     context = {
         "total_requests": seller_requests.count(),
-        "pending_requests": seller_requests.filter(request_status="PENDING").count(),
+        "pending_requests": seller_requests.filter(
+            request_status="PENDING", assigned_driver__isnull=True
+        ).count(),
         "active_requests": seller_requests.filter(
             request_status__in=("ASSIGNED", "IN_PROGRESS")
+        ).count() + seller_requests.filter(
+            request_status="PENDING", assigned_driver__isnull=False
         ).count(),
         "completed_requests": seller_requests.filter(request_status="COMPLETED").count(),
         "recent_requests": seller_requests.select_related("material").order_by("-created_at")[:5],
+        "received_earnings": seller_payments.filter(payment_status="PAID").aggregate(
+            total=Sum("amount")
+        )["total"] or 0,
+        "awaiting_payment_amount": seller_payments.filter(payment_status="PENDING_SELLER_CONFIRMATION").aggregate(
+            total=Sum("amount")
+        )["total"] or 0,
+        "payments_awaiting_confirmation": seller_payments.filter(
+            payment_status="PENDING_SELLER_CONFIRMATION"
+        ).count(),
+        "disputed_payment_count": seller_payments.filter(payment_status="DISPUTED").count(),
     }
     return render(request, "seller/dashboard.html", context)
 
@@ -267,7 +286,6 @@ def buyer_dashboard_view(request):
         if request.user.role == "BUYER_ADMIN"
         else User.objects.none()
     )
-    catalogue = eligible_catalogue()
     recent_orders = (
         organization_orders.select_related("rate", "rate__material", "requested_by")
         .order_by("-order_date")[:5]
@@ -284,11 +302,6 @@ def buyer_dashboard_view(request):
         {
             "organization": request.buyer_organization,
             "managers": active_managers,
-            "available_inventory_count": len(catalogue),
-            "available_inventory_quantity": sum(
-                (item["available_quantity"] for item in catalogue),
-                start=0,
-            ),
             "active_orders_count": organization_orders.filter(
                 order_status__in=("APPROVED", "ASSIGNED", "OUT_FOR_DELIVERY")
             ).count(),

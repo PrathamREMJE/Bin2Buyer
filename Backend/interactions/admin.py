@@ -69,6 +69,7 @@ class NotificationAdmin(admin.ModelAdmin):
     list_display = (
         'notification_id',
         'user',
+        'title',
         'notification_type',
         'is_read',
         'created_at',
@@ -82,6 +83,7 @@ class NotificationAdmin(admin.ModelAdmin):
 
     search_fields = (
         'user__email',
+        'title',
         'message',
     )
 

@@ -5,6 +5,7 @@ from django.contrib import messages
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from accounts.permissions import get_active_buyer_context, seller_required
@@ -36,6 +37,7 @@ def notifications_required(view_func):
 
 
 @notifications_required
+@require_GET
 def notification_list(request):
     notifications = Notification.objects.filter(user=request.user).order_by("-created_at", "-notification_id")
     context = {
@@ -53,6 +55,31 @@ def notification_mark_read(request, notification_id):
     if not notification.is_read:
         notification.is_read = True
         notification.save(update_fields=("is_read",))
+    route_name = "admin-notification-list" if request.path.startswith("/admin/") else "notification-list"
+    return redirect(route_name)
+
+
+@notifications_required
+@require_POST
+def notification_open(request, notification_id):
+    notification = get_object_or_404(Notification, pk=notification_id, user=request.user)
+    if not notification.is_read:
+        notification.is_read = True
+        notification.save(update_fields=("is_read",))
+    route_name = "admin-notification-list" if request.path.startswith("/admin/") else "notification-list"
+    if notification.target_url and url_has_allowed_host_and_scheme(
+        notification.target_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(notification.target_url)
+    return redirect(route_name)
+
+
+@notifications_required
+@require_POST
+def notification_mark_all_read(request):
+    Notification.objects.filter(user=request.user, is_read=False).update(is_read=True)
     route_name = "admin-notification-list" if request.path.startswith("/admin/") else "notification-list"
     return redirect(route_name)
 

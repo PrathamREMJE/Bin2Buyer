@@ -4,7 +4,7 @@
 {% block extra_css %}
 {{ block.super }}
 <link rel="stylesheet" href="{% static 'css/pages/dashboard.css' %}">
-<link rel="stylesheet" href="{% static 'css/pages/authenticated-layout.css' %}">
+<link rel="stylesheet" href="{% static 'css/pages/authenticated-layout.css' %}?v=notification-bell-2">
 {% endblock %}
 
 {% block content %}
@@ -17,7 +17,36 @@
         <span class="b2b-app-menu-glyph" aria-hidden="true"></span>
       </button>
       <div class="b2b-app-page-heading"><span class="b2b-app-role">{{ request.user.get_role_display }}</span><h1>{% block page_heading %}Dashboard{% endblock %}</h1></div>
-      <div class="b2b-app-user"><a class="b2b-app-notifications" href="{{ notification_list_url }}" aria-label="Notifications{% if unread_notification_count %}, {{ unread_notification_count }} unread{% endif %}">Notifications <span>{{ unread_notification_count }}</span></a><span class="b2b-app-user-name">{{ request.user.name }}</span><button class="b2b-app-logout" type="submit" form="b2b-logout-form">Log out</button></div>
+      <div class="b2b-app-user">
+        <details class="b2b-app-notification-dropdown">
+          <summary aria-label="Notifications{% if unread_notification_count %}, {{ unread_notification_count }} unread{% endif %}" title="Notifications">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+            {% if unread_notification_count %}<span class="b2b-app-notification-count">{{ unread_notification_count }}</span>{% endif %}
+          </summary>
+          <section class="b2b-app-notification-panel" aria-label="Recent notifications">
+            <header><div><strong>Notifications</strong><small>{{ unread_notification_count }} unread</small></div><a href="{{ notification_list_url }}">View all</a></header>
+            {% if recent_notifications %}
+              <div class="b2b-app-notification-list">
+                {% for notification in recent_notifications %}
+                  <form method="post" action="{% url 'notification-open' notification.notification_id %}">
+                    {% csrf_token %}
+                    <button class="b2b-app-notification-item{% if not notification.is_read %} is-unread{% endif %}" type="submit">
+                      <span class="b2b-app-notification-item-title">{{ notification.title|default:notification.get_notification_type_display }}</span>
+                      <span class="b2b-app-notification-item-message">{{ notification.message|truncatechars:115 }}</span>
+                      <time datetime="{{ notification.created_at|date:'c' }}">{{ notification.created_at|date:"d M Y, H:i" }}</time>
+                    </button>
+                  </form>
+                {% endfor %}
+              </div>
+              {% if unread_notification_count %}<form class="b2b-app-notification-mark-all" method="post" action="{% url 'notification-mark-all-read' %}">{% csrf_token %}<button type="submit">Mark all as read</button></form>{% endif %}
+            {% else %}
+              <p class="b2b-app-notification-empty">You&rsquo;re all caught up. New account updates will appear here.</p>
+            {% endif %}
+          </section>
+        </details>
+        <span class="b2b-app-user-name">{{ request.user.name }}</span>
+        <button class="b2b-app-logout" type="submit" form="b2b-logout-form">Log out</button>
+      </div>
     </header>
     <div class="b2b-app-content">{% block dashboard_content %}{% endblock %}</div>
     <footer class="b2b-app-footer"><span>&copy; {% now "Y" %} Bin2Buyer. Waste collected. Value connected.</span><a href="{% url 'home' %}">Return to homepage</a></footer>
