@@ -61,6 +61,11 @@
 .sp-offer-accept:hover { background: #00513e; border-color: #00513e; }
 .sp-offer-decline { color: #9e2d24; background: #fff; border-color: #e4b7b1; }
 .sp-offer-decline:hover { background: #fff5f4; border-color: #c8675d; }
+.sp-seller-payment-actions { display: grid; max-width: 420px; gap: 12px; margin-top: 14px; }
+.sp-seller-payment-actions form { display: grid; gap: 7px; margin: 0; }
+.sp-seller-payment-actions label { color: #4d617e; font-size: 13px; font-weight: 700; }
+.sp-seller-payment-actions textarea { min-height: 72px; padding: 9px 11px; border: 1px solid #cbd6e2; border-radius: 8px; font: inherit; resize: vertical; }
+.sp-seller-payment-actions button { width: 100%; }
 .sp-photo-heading { margin: 24px 0 12px; font-size: 16px; }
 .sp-photo { display: block; width: min(100%, 520px); max-height: 420px; object-fit: contain; object-position: left center; border: 1px solid #dde6ef; border-radius: 12px; background: #f4f8f5; }
 @media (max-width: 760px) { .sp-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sp-summary .sp-primary { grid-column: 1 / -1; min-height: 54px; } }

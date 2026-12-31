@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
@@ -37,6 +38,22 @@ class MaterialRateConstraintTests(TestCase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 self.make_rate(age_band="Band Two")
+
+    def test_purchase_rate_must_be_positive_at_model_and_database_boundaries(self):
+        for invalid_rate in ("0.00", "-0.01"):
+            with self.subTest(purchase_rate=invalid_rate):
+                rate = MaterialRate(
+                    material=self.material,
+                    quality_grade="A",
+                    quality_criteria="Test criteria",
+                    purchase_rate=invalid_rate,
+                    selling_rate="15.00",
+                )
+                with self.assertRaises(ValidationError):
+                    rate.full_clean()
+                with self.assertRaises(IntegrityError):
+                    with transaction.atomic():
+                        rate.save(force_insert=True)
 
     def test_deactivation_allows_replacement_and_preserves_collection_snapshots(self):
         old_rate = self.make_rate(age_band="Old band")
@@ -200,6 +217,23 @@ class MaterialRateAdminTests(TestCase):
             "Deactivate that rate before creating or activating a replacement.",
             " ".join(form.non_field_errors()),
         )
+
+    def test_admin_rejects_zero_or_negative_purchase_rate(self):
+        for invalid_rate in ("0.00", "-0.01"):
+            with self.subTest(purchase_rate=invalid_rate):
+                form = MaterialRateAdminForm(
+                    data={
+                        "material": self.material.pk,
+                        "quality_grade": "A",
+                        "age_band": "Band B",
+                        "quality_criteria": "Another criteria",
+                        "purchase_rate": invalid_rate,
+                        "selling_rate": "16.00",
+                        "status": "ACTIVE",
+                    }
+                )
+                self.assertFalse(form.is_valid())
+                self.assertIn("purchase_rate", form.errors)
 
     def test_admin_can_create_replacement_after_deactivating_old_rate(self):
         old_rate = self.make_rate()

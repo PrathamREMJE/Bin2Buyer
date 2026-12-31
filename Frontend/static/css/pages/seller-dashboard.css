@@ -67,6 +67,10 @@
 .seller-dashboard-stat span { color: #53645b; font-size: 14px; font-weight: 700; }
 .seller-dashboard-stat strong { color: #075c46; font-size: 31px; font-variant-numeric: tabular-nums; letter-spacing: -.04em; line-height: 1; }
 .seller-dashboard-stat small { color: #64746a; font-size: 13px; }
+.seller-dashboard-payment-action { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; align-self: start; margin-top: 5px; padding: 0 12px; border: 1px solid #075c46; border-radius: 8px; background: #075c46; color: #fff; font-size: 12px; font-weight: 750; text-decoration: none; }
+.seller-dashboard-payment-action:hover { background: #064a39; }
+.seller-dashboard-payment-action-secondary { border-color: #e4b7b1; background: #fff5f4; color: #9e2d24; }
+.seller-dashboard-payment-action-secondary:hover { background: #fff0ee; }
 .seller-dashboard-recent { margin-top: 0; }
 .seller-dashboard-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 13px; }
 .seller-dashboard-section-heading h2 { margin: 0 0 5px; color: #17212b; font-size: 17px; }

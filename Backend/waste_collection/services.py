@@ -1,19 +1,26 @@
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.db import IntegrityError
+from django.urls import reverse
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from inventory.models import Inventory
 
 from materials.models import MaterialRate
 from .models import Collection, PickupRequest, SellerPayment
+from interactions.services import (
+    notify_admins_after_commit,
+    notify_driver_after_commit,
+    notify_user_after_commit,
+)
 
 
 OFFER_GENERATED = "generated"
 OFFER_MISSING_RATE = "missing_rate"
 OFFER_AMBIGUOUS_RATE = "ambiguous_rate"
+OFFER_INVALID_RATE = "invalid_rate"
 OFFER_REJECTED_GRADE = "rejected_grade"
 OFFER_INELIGIBLE = "ineligible"
 OFFER_AMOUNT_OVERFLOW = "amount_overflow"
@@ -36,6 +43,12 @@ SELLER_PAYMENT_VERIFY_NOT_FOUND = "not_found"
 SELLER_PAYMENT_VERIFY_UNAUTHORIZED = "unauthorized"
 SELLER_PAYMENT_VERIFY_STALE = "stale"
 SELLER_PAYMENT_VERIFY_INVALID = "invalid"
+SELLER_PAYMENT_VERIFY_INVENTORY_FAILED = "inventory_failed"
+SELLER_PAYMENT_CONFIRMED = "confirmed"
+SELLER_PAYMENT_DISPUTED = "disputed"
+SELLER_PAYMENT_CONFIRM_NOT_FOUND = "not_found"
+SELLER_PAYMENT_CONFIRM_UNAUTHORIZED = "unauthorized"
+SELLER_PAYMENT_CONFIRM_STALE = "stale"
 WAREHOUSE_APPROVED = "approved"
 WAREHOUSE_REJECTED = "rejected"
 WAREHOUSE_NOT_FOUND = "not_found"
@@ -81,6 +94,52 @@ class SellerPaymentVerificationResult:
 class WarehouseDecisionResult:
     outcome: str
     collection_id: int | None = None
+
+
+@dataclass(frozen=True)
+class PickupAssignmentResult:
+    outcome: str
+    pickup_id: int | None = None
+
+
+PICKUP_ASSIGNMENT_OK = "assigned"
+PICKUP_ASSIGNMENT_DUPLICATE = "duplicate"
+PICKUP_ASSIGNMENT_UNAVAILABLE = "unavailable"
+PICKUP_ASSIGNMENT_UNAUTHORIZED = "unauthorized"
+
+
+@transaction.atomic
+def accept_pickup_request(request_id, driver_id):
+    """Atomically assign an available pickup to its one responsible driver."""
+    User = get_user_model()
+    driver = User.objects.select_for_update().filter(
+        pk=driver_id, role="DRIVER", status="ACTIVE", is_staff=False
+    ).first()
+    if not driver:
+        return PickupAssignmentResult(PICKUP_ASSIGNMENT_UNAUTHORIZED)
+    try:
+        pickup = PickupRequest.objects.select_for_update().get(pk=request_id)
+    except (PickupRequest.DoesNotExist, ValueError, TypeError):
+        return PickupAssignmentResult(PICKUP_ASSIGNMENT_UNAVAILABLE)
+
+    if pickup.request_status != "PENDING" or pickup.assigned_driver_id is not None:
+        if pickup.assigned_driver_id == driver.pk:
+            return PickupAssignmentResult(PICKUP_ASSIGNMENT_DUPLICATE, pickup.pk)
+        return PickupAssignmentResult(PICKUP_ASSIGNMENT_UNAVAILABLE, pickup.pk)
+
+    pickup.assigned_driver = driver
+    pickup.request_status = "ASSIGNED"
+    pickup.save(update_fields=("assigned_driver", "request_status"))
+
+    notify_driver_after_commit(
+        driver.pk, f"You were assigned to seller pickup request #{pickup.pk}.", "PICKUP"
+    )
+    notify_user_after_commit(
+        pickup.seller_id,
+        f"Driver {driver.name} accepted pickup request #{pickup.pk}.",
+        "PICKUP",
+    )
+    return PickupAssignmentResult(PICKUP_ASSIGNMENT_OK, pickup.pk)
 
 
 def approve_warehouse_collection(collection_id, admin_id):
@@ -198,17 +257,23 @@ def record_seller_payment(collection_id, driver_id, payment_method, transaction_
     if payment_method not in dict(SellerPayment.PAYMENT_METHOD_CHOICES):
         return SellerPaymentResult(SELLER_PAYMENT_INELIGIBLE)
     transaction_reference = (transaction_reference or "").strip()
-    if payment_method == "UPI" and not transaction_reference:
+    if payment_method == "CASH":
+        transaction_reference = ""
+    elif payment_method == "UPI" and (
+        not transaction_reference
+        or len(transaction_reference) > SellerPayment._meta.get_field("transaction_reference").max_length
+    ):
         return SellerPaymentResult(SELLER_PAYMENT_INELIGIBLE)
 
     try:
         pickup = PickupRequest.objects.select_for_update().get(
             collection__collection_id=collection_id,
-            assigned_driver_id=driver_id,
         )
     except (PickupRequest.DoesNotExist, ValueError, TypeError):
         return SellerPaymentResult(SELLER_PAYMENT_NOT_FOUND)
 
+    if pickup.assigned_driver_id != driver_id:
+        return SellerPaymentResult(SELLER_PAYMENT_NOT_FOUND)
     if not driver or driver.role != "DRIVER" or driver.status != "ACTIVE" or driver.is_staff:
         return SellerPaymentResult(SELLER_PAYMENT_INELIGIBLE)
 
@@ -218,9 +283,9 @@ def record_seller_payment(collection_id, driver_id, payment_method, transaction_
         )
     except Collection.DoesNotExist:
         return SellerPaymentResult(SELLER_PAYMENT_NOT_FOUND)
-
     if collection.driver_id != driver_id:
         return SellerPaymentResult(SELLER_PAYMENT_INELIGIBLE, collection.pk)
+
     if pickup.request_status != "COMPLETED" or collection.collection_status != "WAREHOUSE_PENDING":
         return SellerPaymentResult(SELLER_PAYMENT_STALE, collection.pk)
     if (
@@ -245,7 +310,9 @@ def record_seller_payment(collection_id, driver_id, payment_method, transaction_
                 amount=collection.total_amount,
                 payment_method=payment_method,
                 transaction_reference=transaction_reference,
-                payment_status="PENDING",
+                payment_status="PENDING_SELLER_CONFIRMATION",
+                submitted_by=driver,
+                submitted_at=timezone.now(),
             )
     except IntegrityError:
         existing = SellerPayment.objects.filter(collection=collection).first()
@@ -253,7 +320,84 @@ def record_seller_payment(collection_id, driver_id, payment_method, transaction_
             SELLER_PAYMENT_DUPLICATE if existing else SELLER_PAYMENT_STALE,
             existing.pk if existing else None,
         )
+    notify_user_after_commit(
+        payment.seller_id,
+        f"Money to receive: driver {driver.name} recorded ₹{payment.amount} "
+        f"for pickup request #{pickup.pk}. Please confirm receipt or report a problem.",
+        "PAYMENT",
+    )
     return SellerPaymentResult(SELLER_PAYMENT_RECORDED, payment.pk)
+
+
+@transaction.atomic
+def confirm_seller_payment_received(payment_id, seller_id):
+    """Record the seller's own confirmation that the submitted amount arrived."""
+    User = get_user_model()
+    seller = User.objects.filter(
+        pk=seller_id, role="SELLER", status="ACTIVE", is_staff=False
+    ).first()
+    if seller is None:
+        return SellerPaymentVerificationResult(SELLER_PAYMENT_CONFIRM_UNAUTHORIZED)
+    locked = _lock_seller_payment_context(payment_id, seller_id=seller_id)
+    if locked is None:
+        return SellerPaymentVerificationResult(SELLER_PAYMENT_CONFIRM_NOT_FOUND)
+    pickup, collection, payment = locked
+    if payment.payment_status != "PENDING_SELLER_CONFIRMATION":
+        return SellerPaymentVerificationResult(SELLER_PAYMENT_CONFIRM_STALE, payment.pk)
+    if not _add_collection_to_inventory(collection, pickup):
+        return SellerPaymentVerificationResult(SELLER_PAYMENT_VERIFY_INVENTORY_FAILED, payment.pk)
+    now = timezone.now()
+    payment.payment_status = "PAID"
+    payment.payment_date = now
+    payment.seller_confirmed_at = now
+    payment.save(update_fields=("payment_status", "payment_date", "seller_confirmed_at"))
+    notify_driver_after_commit(
+        payment.collection.driver_id,
+        f"The seller confirmed receipt of payment for pickup request #{payment.collection.request_id}.",
+        "PAYMENT",
+    )
+    notify_admins_after_commit(
+        "waste_collection.change_sellerpayment",
+        f"Seller confirmed payment #{payment.pk} for pickup request #{payment.collection.request_id}.",
+        "PAYMENT",
+    )
+    return SellerPaymentVerificationResult(SELLER_PAYMENT_CONFIRMED, payment.pk)
+
+
+@transaction.atomic
+def dispute_seller_payment(payment_id, seller_id, reason):
+    """Flag an unconfirmed payment for admin review without treating it as paid."""
+    reason = reason.strip() if isinstance(reason, str) else ""
+    if not reason:
+        return SellerPaymentVerificationResult(SELLER_PAYMENT_VERIFY_INVALID)
+    User = get_user_model()
+    seller = User.objects.filter(
+        pk=seller_id, role="SELLER", status="ACTIVE", is_staff=False
+    ).first()
+    if seller is None:
+        return SellerPaymentVerificationResult(SELLER_PAYMENT_CONFIRM_UNAUTHORIZED)
+    try:
+        payment = SellerPayment.objects.select_for_update().select_related(
+            "collection__driver", "collection__request"
+        ).get(pk=payment_id, seller_id=seller_id, collection__request__seller_id=seller_id)
+    except (SellerPayment.DoesNotExist, ValueError, TypeError):
+        return SellerPaymentVerificationResult(SELLER_PAYMENT_CONFIRM_NOT_FOUND)
+    if payment.payment_status != "PENDING_SELLER_CONFIRMATION":
+        return SellerPaymentVerificationResult(SELLER_PAYMENT_CONFIRM_STALE, payment.pk)
+    payment.payment_status = "DISPUTED"
+    payment.remarks = reason
+    payment.save(update_fields=("payment_status", "remarks"))
+    notify_admins_after_commit(
+        "waste_collection.change_sellerpayment",
+        f"Seller disputed payment #{payment.pk} for pickup request #{payment.collection.request_id}.",
+        "PAYMENT",
+    )
+    notify_driver_after_commit(
+        payment.collection.driver_id,
+        f"The seller reported a problem with payment for pickup request #{payment.collection.request_id}. Admin review is required.",
+        "PAYMENT",
+    )
+    return SellerPaymentVerificationResult(SELLER_PAYMENT_DISPUTED, payment.pk)
 
 
 @transaction.atomic
@@ -271,22 +415,80 @@ def verify_seller_payment(payment_id, admin_id, outcome):
         or not admin_user.has_perm("waste_collection.change_sellerpayment")
     ):
         return SellerPaymentVerificationResult(SELLER_PAYMENT_VERIFY_UNAUTHORIZED)
-    try:
-        payment = SellerPayment.objects.select_for_update().get(pk=payment_id)
-    except (SellerPayment.DoesNotExist, ValueError, TypeError):
+    locked = _lock_seller_payment_context(payment_id)
+    if locked is None:
         return SellerPaymentVerificationResult(SELLER_PAYMENT_VERIFY_NOT_FOUND)
-    if payment.payment_status != "PENDING":
+    pickup, collection, payment = locked
+    if payment.payment_status not in ("PENDING_SELLER_CONFIRMATION", "DISPUTED"):
         return SellerPaymentVerificationResult(SELLER_PAYMENT_VERIFY_STALE, payment.pk)
 
+    if outcome == "PAID" and not _add_collection_to_inventory(collection, pickup):
+        return SellerPaymentVerificationResult(SELLER_PAYMENT_VERIFY_INVENTORY_FAILED, payment.pk)
+
+    now = timezone.now()
     payment.payment_status = outcome
-    payment.payment_date = timezone.now() if outcome == "PAID" else None
+    payment.payment_date = now if outcome == "PAID" else None
     payment.verified_by = admin_user
-    payment.verified_at = timezone.now()
+    payment.verified_at = now
     payment.save(update_fields=("payment_status", "payment_date", "verified_by", "verified_at"))
     return SellerPaymentVerificationResult(
         SELLER_PAYMENT_VERIFIED_PAID if outcome == "PAID" else SELLER_PAYMENT_VERIFIED_FAILED,
         payment.pk,
     )
+
+
+def _lock_seller_payment_context(payment_id, seller_id=None):
+    """Lock pickup, collection, then payment in the same order as warehouse review."""
+    payments = SellerPayment.objects.filter(pk=payment_id)
+    if seller_id is not None:
+        payments = payments.filter(
+            seller_id=seller_id,
+            collection__request__seller_id=seller_id,
+        )
+    try:
+        references = payments.values("collection_id", "collection__request_id").first()
+        if references is None:
+            return None
+        pickup = PickupRequest.objects.select_for_update().get(
+            pk=references["collection__request_id"]
+        )
+        collection = Collection.objects.select_for_update().get(
+            pk=references["collection_id"], request_id=pickup.pk
+        )
+        payment = payments.select_for_update().get(pk=payment_id)
+    except (PickupRequest.DoesNotExist, Collection.DoesNotExist, SellerPayment.DoesNotExist,
+            ValueError, TypeError):
+        return None
+    return pickup, collection, payment
+
+
+def _add_collection_to_inventory(collection, pickup):
+    """Create one inventory batch and expose it to catalogue queries atomically."""
+    if (
+        pickup.request_status != "COMPLETED"
+        or collection.seller_offer_status != "ACCEPTED"
+        or not _has_valid_offer_snapshots(collection, pickup)
+    ):
+        return False
+
+    try:
+        with transaction.atomic():
+            Inventory.objects.get_or_create(
+                collection_id=collection.pk,
+                defaults={
+                    "rate_id": collection.rate_id,
+                    "available_quantity": collection.actual_weight,
+                },
+            )
+            collection.warehouse_verification_status = "VERIFIED"
+            collection.collection_status = "COMPLETED"
+            collection.save(update_fields=(
+                "warehouse_verification_status",
+                "collection_status",
+            ))
+    except DatabaseError:
+        return False
+    return True
 
 
 def _has_valid_offer_snapshots(collection, pickup):
@@ -367,10 +569,10 @@ def decide_seller_offer(request_id, seller_id, decision):
 def confirm_physical_collection(request_id, driver_id):
     """Confirm an accepted offer's physical collection, locking pickup then collection."""
     try:
-        pickup = PickupRequest.objects.select_for_update().get(
-            request_id=request_id, assigned_driver_id=driver_id
-        )
+        pickup = PickupRequest.objects.select_for_update().get(request_id=request_id)
     except (PickupRequest.DoesNotExist, ValueError, TypeError):
+        return CollectionConfirmationResult(COLLECTION_CONFIRMATION_NOT_FOUND)
+    if pickup.assigned_driver_id != driver_id:
         return CollectionConfirmationResult(COLLECTION_CONFIRMATION_NOT_FOUND)
 
     if pickup.request_status != "IN_PROGRESS":
@@ -380,6 +582,8 @@ def confirm_physical_collection(request_id, driver_id):
         collection = Collection.objects.select_for_update().get(request_id=pickup.pk)
     except Collection.DoesNotExist:
         return CollectionConfirmationResult(COLLECTION_CONFIRMATION_STALE)
+    if collection.driver_id != driver_id:
+        return CollectionConfirmationResult(COLLECTION_CONFIRMATION_STALE, collection.pk)
 
     if (
         collection.seller_offer_status != "ACCEPTED"
@@ -463,6 +667,17 @@ def generate_seller_offer(collection_or_id):
         )
 
     rate = matching_rates[0]
+    if (
+        rate.purchase_rate is None
+        or not rate.purchase_rate.is_finite()
+        or rate.purchase_rate <= 0
+    ):
+        return OfferGenerationResult(
+            OFFER_INVALID_RATE,
+            collection_id=collection.pk,
+            rate_id=rate.pk,
+            matching_rate_count=1,
+        )
     total_amount = (collection.actual_weight * rate.purchase_rate).quantize(
         Decimal("0.01"), rounding=ROUND_HALF_UP
     )
@@ -492,6 +707,16 @@ def generate_seller_offer(collection_or_id):
             "seller_offer_status",
             "collection_status",
         )
+    )
+    notify_user_after_commit(
+        collection.request.seller_id,
+        "Your waste inspection is complete. "
+        f"{collection.request.material.material_name}, Grade {collection.quality_grade}: "
+        f"Rs. {collection.purchase_rate}/kg for {collection.actual_weight} kg, "
+        f"total Rs. {collection.total_amount}. Review pickup request #{collection.request_id}.",
+        "PICKUP",
+        target_url=reverse("seller_pickup_detail", args=(collection.request_id,)),
+        title=f"New offer: {collection.request.material.material_name}",
     )
     return OfferGenerationResult(
         OFFER_GENERATED,

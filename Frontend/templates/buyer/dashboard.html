@@ -24,8 +24,6 @@
       </section>
 
       <section class="buyer-summary{% if request.user.role == 'BUYER_ADMIN' %} is-admin{% endif %}" aria-label="Buyer overview">
-        <article><span>Available catalogue lines</span><strong>{{ available_inventory_count|default:0 }}</strong></article>
-        <article><span>Eligible quantity</span><strong>{{ available_inventory_quantity|default:0 }} kg</strong></article>
         <article><span>Pending approvals</span><strong>{{ pending_approvals_count|default:0 }}</strong></article>
         <article><span>Active orders</span><strong>{{ active_orders_count|default:0 }}</strong></article>
         <article><span>Upcoming deliveries</span><strong>{{ upcoming_deliveries_count|default:0 }}</strong></article>

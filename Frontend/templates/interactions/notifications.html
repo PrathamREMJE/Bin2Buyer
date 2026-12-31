@@ -7,14 +7,20 @@
 <div class="notification-page{% if request.user.role == 'SELLER' %} seller-portal-page{% endif %}">
   <section class="dash-hero notification-hero" aria-labelledby="notification-heading">
     <div><p class="dash-eyebrow">Account updates</p><h2 id="notification-heading">Notifications</h2><p>{{ unread_count }} unread notification{{ unread_count|pluralize }}.</p></div>
-    <span class="notification-unread-count"><strong>{{ unread_count }}</strong> unread</span>
+    <div class="notification-hero-actions">
+      <span class="notification-unread-count"><strong>{{ unread_count }}</strong> unread</span>
+      {% if unread_count %}<form method="post" action="{% url 'notification-mark-all-read' %}">{% csrf_token %}<button class="notification-read-button" type="submit">Mark All as Read</button></form>{% endif %}
+    </div>
   </section>
   <section class="dash-card notification-card" aria-label="Your notifications">
     {% for notification in notifications %}
       <article class="notification-item{% if not notification.is_read %} is-unread{% endif %}">
         <span class="notification-indicator" aria-hidden="true"></span>
-        <div class="notification-copy"><div class="notification-meta"><span class="notification-type">{{ notification.get_notification_type_display }}</span><time datetime="{{ notification.created_at|date:'c' }}">{{ notification.created_at|date:"d M Y, H:i" }}</time>{% if not notification.is_read %}<span class="notification-new">New</span>{% endif %}</div><p>{{ notification.message }}</p></div>
-        {% if not notification.is_read %}<form method="post" action="{% url 'notification-mark-read' notification.notification_id %}">{% csrf_token %}<button class="notification-read-button" type="submit">Mark as read</button></form>{% else %}<span class="notification-read-label">Read</span>{% endif %}
+        <div class="notification-copy"><div class="notification-meta"><span class="notification-type">{{ notification.get_notification_type_display }}</span><time datetime="{{ notification.created_at|date:'c' }}">{{ notification.created_at|date:"d M Y, H:i" }}</time>{% if not notification.is_read %}<span class="notification-new">New</span>{% endif %}</div><h3>{{ notification.title|default:notification.get_notification_type_display }}</h3><p>{{ notification.message }}</p></div>
+        <div class="notification-actions">
+          <form method="post" action="{% url 'notification-open' notification.notification_id %}">{% csrf_token %}<button class="notification-read-button" type="submit" aria-label="Open notification: {{ notification.message|truncatechars:100 }}">Open notification</button></form>
+          {% if not notification.is_read %}<form method="post" action="{% url 'notification-mark-read' notification.notification_id %}">{% csrf_token %}<button class="notification-read-button" type="submit">Mark as Read</button></form>{% else %}<span class="notification-read-label">Read</span>{% endif %}
+        </div>
       </article>
     {% empty %}
       <div class="notification-empty"><span class="notification-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></span><h2>You&rsquo;re all caught up</h2><p>New account and pickup updates will appear here.</p></div>

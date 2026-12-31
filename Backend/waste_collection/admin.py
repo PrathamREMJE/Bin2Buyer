@@ -27,6 +27,7 @@ from .services import (
     verify_seller_payment,
     SELLER_PAYMENT_VERIFIED_PAID,
     SELLER_PAYMENT_VERIFIED_FAILED,
+    SELLER_PAYMENT_VERIFY_INVENTORY_FAILED,
 )
 
 
@@ -328,6 +329,9 @@ class SellerPaymentAdmin(admin.ModelAdmin):
         "payment_method",
         "transaction_reference",
         "payment_status",
+        "submitted_by",
+        "submitted_at",
+        "seller_confirmed_at",
         "payment_date",
         "verified_by",
         "verified_at",
@@ -347,10 +351,10 @@ class SellerPaymentAdmin(admin.ModelAdmin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related(
-            "collection__request", "seller", "verified_by"
+            "collection__request", "seller", "submitted_by", "verified_by"
         ).annotate(
             _review_order=Case(
-                When(payment_status="PENDING", then=Value(0)),
+            When(payment_status__in=("PENDING_SELLER_CONFIRMATION", "DISPUTED"), then=Value(0)),
                 default=Value(1),
                 output_field=IntegerField(),
             )
@@ -388,23 +392,33 @@ class SellerPaymentAdmin(admin.ModelAdmin):
             return
         changed = 0
         rejected = 0
+        inventory_failed = 0
         for payment_id in queryset.order_by().values_list("pk", flat=True):
             result = verify_seller_payment(payment_id, request.user.pk, outcome)
             if result.outcome in (SELLER_PAYMENT_VERIFIED_PAID, SELLER_PAYMENT_VERIFIED_FAILED):
                 changed += 1
+            elif result.outcome == SELLER_PAYMENT_VERIFY_INVENTORY_FAILED:
+                inventory_failed += 1
             else:
                 rejected += 1
         label = "verified as paid" if outcome == "PAID" else "marked as failed"
+        if inventory_failed:
+            self.message_user(
+                request,
+                f"{inventory_failed} payment(s) were not changed because inventory creation failed; "
+                "retry after resolving the inventory issue.",
+                messages.ERROR,
+            )
         self.message_user(
             request,
-            f"{changed} payment(s) {label}; {rejected} unchanged (unauthorized, missing, or no longer pending).",
+            f"{changed} payment(s) {label}; {rejected} unchanged (unauthorized, missing, or not awaiting review).",
             messages.WARNING if rejected else messages.SUCCESS,
         )
 
-    @admin.action(description="Verify selected pending payments as PAID")
+    @admin.action(description="Resolve selected pending or disputed payments as received")
     def verify_selected_as_paid(self, request, queryset):
         self._run_verification_action(request, queryset, "PAID")
 
-    @admin.action(description="Mark selected pending payments as FAILED")
+    @admin.action(description="Resolve selected pending or disputed payments as failed")
     def mark_selected_as_failed(self, request, queryset):
         self._run_verification_action(request, queryset, "FAILED")

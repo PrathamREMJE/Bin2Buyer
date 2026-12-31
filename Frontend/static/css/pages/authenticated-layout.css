@@ -19,6 +19,35 @@
 @keyframes dash-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.b2b-app-shell:not(.seller-portal-shell) .b2b-app-content .dash-main{animation:none}.b2b-app-shell:not(.seller-portal-shell) .b2b-app-content *{scroll-behavior:auto!important;transition:none!important}}
 
+.b2b-app-notification-dropdown{position:relative;flex:0 0 auto;white-space:normal}
+.b2b-app-notification-dropdown>summary{position:relative;display:flex;width:42px;height:42px;align-items:center;justify-content:center;place-items:center;border:1px solid #dce7df;border-radius:10px;background:#fff;color:var(--b2b-green);cursor:pointer;list-style:none;transition:background-color .18s,border-color .18s}
+.b2b-app-notification-dropdown>summary::marker{content:"";font-size:0}
+.b2b-app-notification-dropdown>summary::-webkit-details-marker{display:none}
+.b2b-app-notification-dropdown>summary:hover,.b2b-app-notification-dropdown[open]>summary{border-color:#bcdcc9;background:#f2f8f4}
+.b2b-app-notification-dropdown>summary:focus-visible{outline:3px solid rgb(249 115 22 / 38%);outline-offset:2px}
+.b2b-app-notification-dropdown>summary svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7}
+.b2b-app-notification-count{position:absolute;top:-6px;right:-7px;display:grid;min-width:19px;height:19px;place-items:center;padding:0 4px;border:2px solid #fff;border-radius:999px;background:#e55353;color:#fff;font-size:10px;font-weight:800;line-height:1}
+.b2b-app-notification-panel{position:absolute;z-index:100;top:calc(100% + 10px);right:0;width:min(370px,calc(100vw - 24px));overflow:hidden;border:1px solid #dce7df;border-radius:13px;background:#fff;box-shadow:0 16px 38px rgb(23 43 31 / 18%);white-space:normal}
+.b2b-app-notification-panel>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 16px;border-bottom:1px solid #e9efeb}
+.b2b-app-notification-panel>header div{display:grid;gap:3px}
+.b2b-app-notification-panel>header strong{color:#17212b;font-size:15px}
+.b2b-app-notification-panel>header small{color:#68786e;font-size:11px}
+.b2b-app-notification-panel>header a{color:#075c46;font-size:12px;font-weight:750;text-decoration:none}
+.b2b-app-notification-panel>header a:hover{text-decoration:underline;text-underline-offset:3px}
+.b2b-app-notification-list{max-height:min(420px,60vh);overflow-y:auto}
+.b2b-app-notification-list form{margin:0!important}
+.b2b-app-notification-item{display:grid;width:100%;gap:5px;padding:12px 16px;border:0;border-bottom:1px solid #edf1ee;background:#fff;color:#26372e;text-align:left;cursor:pointer}
+.b2b-app-notification-item:hover{background:#f6faf7}
+.b2b-app-notification-item.is-unread{border-left:3px solid #12b886;background:#f1f9f4}
+.b2b-app-notification-item-title{color:#17212b;font-size:13px;font-weight:800}
+.b2b-app-notification-item-message{color:#52645a;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.b2b-app-notification-item time{color:#78867e;font-size:10px}
+.b2b-app-notification-mark-all{display:flex;justify-content:flex-end;margin:0!important;padding:10px 14px}
+.b2b-app-notification-mark-all button{padding:7px 9px;border:0;border-radius:6px;background:transparent;color:#075c46;font:inherit;font-size:12px;font-weight:750;cursor:pointer}
+.b2b-app-notification-mark-all button:hover{background:#edf6ef}
+.b2b-app-notification-empty{margin:0;padding:22px 16px;color:#617168;font-size:13px;line-height:1.5}
+@media(max-width:600px){.b2b-app-notification-dropdown>summary{width:38px;height:38px}.b2b-app-notification-panel{right:-42px;width:min(360px,calc(100vw - 20px))}}
+
 .b2b-app-shell:not(.seller-portal-shell) .b2b-app-content .dash-page{min-height:0}
 @media(max-width:420px){
   .b2b-app-header{gap:8px;padding-inline:10px}
