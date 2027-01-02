@@ -17,7 +17,7 @@
       <div class="seller-detail-card-heading"><div><p class="seller-detail-kicker">Collection plan</p><h2 id="pickup-info-heading">Pickup Details</h2></div><span class="seller-detail-material-mark" aria-hidden="true">{{ pickup.material.material_name|first|upper }}</span></div>
       <dl class="seller-detail-list">
         <div><dt>Material</dt><dd>{{ pickup.material.material_name }}</dd></div>
-        <div><dt>Estimated weight</dt><dd>{{ pickup.estimated_weight }} kg</dd></div>
+        <div><dt>Estimated weight</dt><dd>{{pickup.estimated_weight|quantity}} kg</dd></div>
         <div><dt>Preferred date</dt><dd>{{ pickup.preferred_date|date:"d M Y" }}</dd></div>
         <div><dt>Preferred time</dt><dd>{% if pickup.preferred_time %}{{ pickup.preferred_time|time:"H:i" }}{% else %}Not specified{% endif %}</dd></div>
         <div><dt>Workers Required</dt><dd>{{ pickup.workers_required }}</dd></div>
@@ -46,16 +46,19 @@
   <section class="dash-card seller-detail-card seller-detail-inspection" aria-labelledby="inspection-heading">
       <div class="seller-detail-card-heading"><div><p class="seller-detail-kicker">Recorded by the pickup team</p><h2 id="inspection-heading">Seller Offer</h2></div><span class="sp-offer-status sp-offer-status-{{ collection.seller_offer_status|lower }}">{{ collection.get_seller_offer_status_display }}</span></div>
     <dl class="seller-detail-list seller-detail-inspection-list">
-      {% if collection.actual_weight != None %}<div><dt>Actual inspected weight</dt><dd>{{ collection.actual_weight }} kg</dd></div>{% endif %}
+      {% if collection.actual_weight != None %}<div><dt>Actual inspected weight</dt><dd>{{collection.actual_weight|quantity}} kg</dd></div>{% endif %}
       {% if collection.quality_grade %}<div><dt>Quality grade</dt><dd>{{ collection.quality_grade }}</dd></div>{% endif %}
-      {% if collection.purchase_rate != None %}<div><dt>Purchase rate per kg</dt><dd>₹{{ collection.purchase_rate }} / kg</dd></div>{% endif %}
-      {% if collection.total_amount != None %}<div class="seller-detail-total"><dt>Total offer amount</dt><dd>₹{{ collection.total_amount }}</dd></div>{% endif %}
+      {% if collection.purchase_rate != None %}<div><dt>Purchase rate per kg</dt><dd>{{collection.purchase_rate|inr}} / kg</dd></div>{% endif %}
+      {% if collection.total_amount != None %}<div class="seller-detail-total"><dt>Total offer amount</dt><dd>{{collection.total_amount|inr}}</dd></div>{% endif %}
       <div><dt>Collection status</dt><dd>{{ collection.get_collection_status_display }}</dd></div>
       <div><dt>Warehouse verification</dt><dd>{{ collection.get_warehouse_verification_status_display }}</dd></div>
       {% if collection.collection_date %}<div><dt>Collection date</dt><dd>{{ collection.collection_date|date:"d M Y, H:i" }}</dd></div>{% endif %}
     </dl>
     {% if can_decide_offer %}
-      <div class="seller-detail-offer-actions"><p>Review the inspection and choose whether to accept the offer.</p><div class="sp-offer-actions"><form method="post" action="{% url 'seller_offer_accept' pickup.request_id %}">{% csrf_token %}<button class="sp-offer-button sp-offer-accept" type="submit" formaction="{% url 'seller_offer_accept' pickup.request_id %}">Accept offer</button><button class="sp-offer-button sp-offer-decline" type="submit" formaction="{% url 'seller_offer_decline' pickup.request_id %}">Decline offer</button></form></div></div>
+      <div class="seller-detail-offer-actions"><p>Review the driver&rsquo;s inspection, quantity, grade, and proposed amount before deciding.</p><div class="sp-offer-actions">
+        <form method="post" action="{% url 'seller_offer_accept' pickup.request_id %}" onsubmit="return window.confirm('Accept this seller offer?');">{% csrf_token %}<button class="sp-offer-button sp-offer-accept" type="submit">Accept offer</button></form>
+        <form method="post" action="{% url 'seller_offer_decline' pickup.request_id %}" onsubmit="return window.confirm('Decline this seller offer?');">{% csrf_token %}<button class="sp-offer-button sp-offer-decline" type="submit">Reject offer</button></form>
+      </div></div>
     {% elif collection.seller_offer_status == "PENDING" %}
       {% if collection.quality_grade == "REJECTED" or collection.collection_status == "REJECTED" %}<p class="seller-detail-note">This inspection was rejected, so there is no seller offer to decide.</p>{% elif offer_rate_issue == "missing" %}<p class="seller-detail-note">Inspection recorded. No active purchase rate is configured for this material and grade, so an offer cannot be generated yet. The pricing setup needs review.</p>{% elif offer_rate_issue == "ambiguous" %}<p class="seller-detail-note">Inspection recorded. Multiple active purchase rates match this material and grade, so an offer cannot be generated until the pricing setup is resolved.</p>{% elif offer_rate_issue == "invalid" %}<p class="seller-detail-note">Inspection recorded. The active purchase rate for this material and grade is invalid, so an offer cannot be generated until the pricing setup is corrected.</p>{% elif not collection.rate or collection.purchase_rate == None or collection.total_amount == None %}<p class="seller-detail-note">Inspection recorded. The offer is not available yet because pricing information is incomplete.</p>{% else %}<p class="seller-detail-note">This offer is not currently available for a decision.</p>{% endif %}
     {% endif %}
@@ -66,7 +69,7 @@
   <section class="dash-card seller-detail-card seller-detail-payment" aria-labelledby="seller-payment-heading">
     <div class="seller-detail-card-heading"><div><p class="seller-detail-kicker">Seller payment</p><h2 id="seller-payment-heading">Payment information</h2></div><span class="seller-payment-status seller-payment-status-{{ seller_payment.payment_status|lower }}">{{ seller_payment.get_payment_status_display }}</span></div>
     <dl class="seller-detail-list seller-detail-payment-list">
-      <div class="seller-detail-total"><dt>Amount</dt><dd>₹{{ seller_payment.amount }}</dd></div>
+      <div class="seller-detail-total"><dt>Amount</dt><dd>{{seller_payment.amount|inr}}</dd></div>
       <div><dt>Payment method</dt><dd>{{ seller_payment.get_payment_method_display }}</dd></div>
       {% if seller_payment.transaction_reference %}<div><dt>Transaction reference</dt><dd>{{ seller_payment.transaction_reference }}</dd></div>{% endif %}
       {% if seller_payment.payment_status == 'PAID' and seller_payment.payment_date %}<div><dt>Payment date</dt><dd>{{ seller_payment.payment_date|date:"d M Y, H:i" }}</dd></div>{% endif %}

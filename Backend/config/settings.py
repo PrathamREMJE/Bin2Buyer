@@ -25,6 +25,13 @@ load_dotenv(BASE_DIR.parent / '.env')
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.getenv('DJANGO_SECRET_KEY')
 
+# Optional server-side Razorpay credentials. An unset value remains None so
+# deployments without gateway credentials can continue using manual payments.
+RAZORPAY_KEY_ID = os.getenv('RAZORPAY_KEY_ID')
+RAZORPAY_KEY_SECRET = os.getenv('RAZORPAY_KEY_SECRET')
+RAZORPAY_WEBHOOK_SECRET = os.getenv('RAZORPAY_WEBHOOK_SECRET')
+RAZORPAY_TEST_MODE = True
+
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.getenv('DJANGO_DEBUG', 'False') == 'True'
@@ -69,6 +76,7 @@ TEMPLATES = [
         'DIRS': [BASE_DIR.parent / 'Frontend' / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
+            'builtins': ['orders.templatetags.number_formatting'],
             'context_processors': [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
@@ -153,6 +161,11 @@ MAILERS = {
 }
 
 AUTH_USER_MODEL = 'accounts.User'
+
+# The legacy pickup assignment archive is intentionally retained by migration
+# 0006 outside the current model state. The test runner includes it in test-only
+# flushes so PostgreSQL can preserve its FK while clearing the referenced table.
+TEST_RUNNER = 'config.test_runner.ArchiveAwareDiscoverRunner'
 
 LOGIN_URL = 'login'
 

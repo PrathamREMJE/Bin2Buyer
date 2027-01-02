@@ -171,6 +171,30 @@
 .driver-pickup-list .driver-list-hero { margin-bottom: 20px; }
 .driver-pickup-list .driver-list-card { margin-top: 0; }
 .driver-pickup-list .driver-list-card .sp-section-heading { align-items: center; margin-bottom: 8px; }
+.driver-pickup-filters {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 920px;
+  min-width: 0;
+  display: grid;
+  align-items: end;
+  gap: 9px;
+  margin: 0 0 12px;
+  padding: 11px 12px;
+  border: 1px solid #dfe8e2;
+  border-radius: 12px;
+  background: #fff;
+}
+.driver-pickup-filters.is-available { max-width: 650px; grid-template-columns: minmax(170px, 1fr) minmax(170px, 1fr) auto; }
+.driver-pickup-filters.is-assigned { grid-template-columns: repeat(3, minmax(145px, 1fr)) auto; }
+.driver-pickup-filters label { display: grid; min-width: 0; gap: 4px; color: #43574b; font-size: 11px; font-weight: 750; }
+.driver-pickup-filters select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 38px; padding: 7px 10px; border: 1px solid #cbd8d0; border-radius: 8px; background: #fff; color: #17212b; font: inherit; font-size: 12px; }
+.driver-pickup-filters select:focus-visible { outline: 3px solid rgb(249 115 22 / 35%); outline-offset: 2px; border-color: #075c46; }
+.driver-pickup-filter-actions { display: flex; min-width: 0; align-items: center; justify-content: flex-end; gap: 8px; }
+.driver-pickup-filter-actions .sp-primary { min-height: 38px; padding: 0 12px; border-radius: 8px; white-space: nowrap; }
+.driver-pickup-filter-actions .sp-text-link { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; padding: 0 8px; white-space: nowrap; }
+.driver-pickup-filter-note { margin: -8px 0 14px; color: #617168; font-size: 11px; }
+.driver-pickup-list .dash-alert p { margin: 0; }
 .driver-pickup-list .driver-pickup-row.is-assigned { border-left: 3px solid #00664f; }
 .driver-pickup-list .driver-pickup-row.is-assigned strong { color: #04382c; }
 
@@ -188,6 +212,20 @@
   .driver-pickup-list .sp-request-row { align-items: flex-start; flex-direction: column; gap: 10px; }
   .driver-dashboard-page .sp-status,
   .driver-pickup-list .sp-status { max-width: 100%; align-self: flex-start; }
+}
+
+@media (max-width: 760px) {
+  .driver-pickup-filters.is-available,
+  .driver-pickup-filters.is-assigned { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .driver-pickup-filter-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
+@media (max-width: 520px) {
+  .driver-pickup-filters.is-available,
+  .driver-pickup-filters.is-assigned { grid-template-columns: minmax(0, 1fr); }
+  .driver-pickup-filter-actions { grid-column: 1; align-items: stretch; flex-direction: column; }
+  .driver-pickup-filter-actions .sp-primary,
+  .driver-pickup-filter-actions .sp-text-link { width: 100%; }
 }
 
 .driver-dashboard-page .driver-dashboard-hero {
@@ -284,4 +322,250 @@
   .driver-dashboard-page .driver-summary article:last-child { grid-column: 1 / -1; }
   .driver-workflow-card { padding: 18px; }
   .driver-workflow-grid a { min-height: 104px; padding: 15px 12px; }
+}
+
+/* Buyer delivery cards are shared by the driver dashboard's Available now page
+   and its dedicated available-deliveries page. Keep these rules scoped so
+   pickup cards and assigned deliveries retain their current presentation. */
+.driver-available-delivery-list { display: grid; gap: 12px; }
+.driver-available-delivery-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #dce7df;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 3px 12px rgb(28 60 42 / .045);
+}
+.driver-available-delivery-content { min-width: 0; }
+.driver-available-delivery-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.driver-available-delivery-heading p { margin: 0 0 4px; color: #617168; font-size: 11px; font-weight: 750; }
+.driver-available-delivery-heading h3 { margin: 0; color: #17212b; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.driver-available-delivery-heading h3 span { color: #52645a; font-size: 13px; font-weight: 650; }
+.driver-available-delivery-status { flex: 0 0 auto; padding: 5px 10px; border-radius: 999px; background: #e5f6ec; color: #0b6b45; font-size: 11px; font-weight: 750; }
+.driver-available-delivery-details { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 14px; }
+.driver-available-delivery-details > div { min-width: 0; padding: 10px 11px; border: 1px solid #e7eee9; border-radius: 9px; background: #f8fbf9; }
+.driver-available-delivery-details > div > span { display: block; margin-bottom: 4px; color: #617168; font-size: 10px; font-weight: 750; letter-spacing: .035em; text-transform: uppercase; }
+.driver-available-delivery-details strong,
+.driver-available-delivery-details small { display: block; overflow-wrap: anywhere; }
+.driver-available-delivery-details strong { color: #17212b; font-size: 12px; line-height: 1.4; }
+.driver-available-delivery-details small { margin-top: 3px; color: #52645a; font-size: 11px; line-height: 1.4; }
+.driver-available-delivery-action { margin: 0; }
+.b2b-app-shell .b2b-app-content .driver-page .driver-accept-delivery {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  min-width: 128px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border: 1px solid #075c46;
+  border-radius: 9px;
+  background: #075c46;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.b2b-app-shell .b2b-app-content .driver-page .driver-accept-delivery:hover {
+  border-color: #064635;
+  background: #064635;
+  color: #fff;
+  box-shadow: 0 4px 10px rgb(7 92 70 / .2);
+  transform: translateY(-1px);
+}
+.b2b-app-shell .b2b-app-content .driver-page .driver-accept-delivery:focus-visible {
+  border-color: #075c46;
+  background: #075c46;
+  color: #fff;
+  outline: 3px solid #f97316;
+  outline-offset: 3px;
+}
+.b2b-app-shell .b2b-app-content .driver-page .driver-accept-delivery:active {
+  border-color: #04392f;
+  background: #04392f;
+  color: #fff;
+  box-shadow: none;
+  transform: translateY(0);
+}
+@media (max-width: 900px) {
+  .driver-available-delivery-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .driver-available-delivery-card { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px; }
+  .driver-available-delivery-details { grid-template-columns: minmax(0, 1fr); }
+  .driver-available-delivery-action { width: 100%; }
+  .b2b-app-shell .b2b-app-content .driver-page .driver-accept-delivery { width: 100%; }
+}
+
+/* Delivery actions are scoped to the assigned buyer-delivery detail page. */
+.driver-delivery-actions-card { margin-top: 16px; }
+.driver-delivery-actions-card > h2 { margin: 0 0 8px; }
+.driver-delivery-actions-lead { max-width: 760px; margin: 0 0 16px; color: #52645a; line-height: 1.55; }
+.driver-delivery-action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.driver-delivery-action-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 18px;
+  border: 1px solid #dce7df;
+  border-radius: 11px;
+  background: #f8fbf9;
+}
+.driver-delivery-action-card--primary { border-color: #c8e4d8; background: #f3fbf6; }
+.driver-delivery-action-card--danger { border-color: #f0d0cb; background: #fff9f8; }
+.driver-delivery-action-card--wide { width: 100%; box-sizing: border-box; }
+.driver-delivery-action-kicker { margin: 0 0 5px; color: #52645a; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.driver-delivery-action-card--danger .driver-delivery-action-kicker { color: #912018; }
+.driver-delivery-action-card h3 { margin: 0; color: #17212b; font-size: 16px; line-height: 1.35; }
+.driver-delivery-action-card > p:not(.driver-delivery-action-kicker) { margin: 7px 0 14px; color: #52645a; font-size: 12px; line-height: 1.5; }
+.driver-delivery-action-form { display: flex; width: 100%; justify-content: flex-end; margin-top: auto; }
+.driver-delivery-actions-card .driver-delivery-reject-form,
+.driver-delivery-actions-card .driver-delivery-submit-form { width: 100%; max-width: none; gap: 10px; margin-top: auto; }
+.driver-delivery-actions-card .driver-delivery-reject-form label,
+.driver-delivery-actions-card .driver-delivery-submit-form label { color: #24364b; font-size: 12px; font-weight: 750; }
+.driver-delivery-actions-card .driver-delivery-reject-form textarea,
+.driver-delivery-actions-card .driver-delivery-submit-form input,
+.driver-delivery-actions-card .driver-delivery-submit-form select,
+.driver-delivery-actions-card .driver-delivery-submit-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #cbd6e2;
+  border-radius: 8px;
+  background: #fff;
+  color: #172b42;
+  font: inherit;
+}
+.driver-delivery-actions-card .driver-delivery-reject-form textarea { min-height: 76px; resize: vertical; }
+.driver-delivery-actions-card .driver-delivery-submit-form .buyer-field { min-width: 0; }
+.driver-delivery-actions-card .driver-delivery-reject-form .buyer-error,
+.driver-delivery-actions-card .driver-delivery-submit-form .buyer-error { margin: 0; color: #912018; font-size: 12px; }
+.b2b-app-shell .b2b-app-content .driver-page .driver-delivery-actions-card .driver-delivery-action-button {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  min-width: 188px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border: 1px solid #075c46;
+  border-radius: 9px;
+  background: #075c46;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.b2b-app-shell .b2b-app-content .driver-page .driver-delivery-actions-card .driver-delivery-action-button:hover {
+  border-color: #064635;
+  background: #064635;
+  color: #fff;
+  box-shadow: 0 4px 10px rgb(7 92 70 / .18);
+  transform: translateY(-1px);
+}
+.b2b-app-shell .b2b-app-content .driver-page .driver-delivery-actions-card .driver-delivery-action-button:focus-visible {
+  outline: 3px solid #f97316;
+  outline-offset: 3px;
+}
+.b2b-app-shell .b2b-app-content .driver-page .driver-delivery-actions-card .driver-delivery-action-button:active {
+  border-color: #04392f;
+  background: #04392f;
+  color: #fff;
+  box-shadow: none;
+  transform: translateY(0);
+}
+.b2b-app-shell .b2b-app-content .driver-page .driver-delivery-actions-card .driver-delivery-action-button--danger {
+  border-color: #b42318;
+  background: #b42318;
+  color: #fff;
+}
+.b2b-app-shell .b2b-app-content .driver-page .driver-delivery-actions-card .driver-delivery-action-button--danger:hover { border-color: #912018; background: #912018; color: #fff; }
+.b2b-app-shell .b2b-app-content .driver-page .driver-delivery-actions-card .driver-delivery-action-button--danger:active { border-color: #7a271a; background: #7a271a; color: #fff; }
+.driver-delivery-status-panel { padding: 14px 16px; border: 1px solid #d7e4dc; border-radius: 10px; background: #f8fbf9; }
+.driver-delivery-status-panel > span { display: block; margin-bottom: 5px; color: #075c46; font-size: 12px; font-weight: 800; }
+.driver-delivery-status-panel p { margin: 0; color: #52645a; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.driver-delivery-status-panel p + p { margin-top: 7px; }
+.driver-delivery-status-panel--warning { border-color: #f0d0cb; background: #fff9f8; }
+.driver-delivery-status-panel--warning > span { color: #912018; }
+.driver-delivery-status-panel--complete { border-color: #c8e4d8; background: #f3fbf6; }
+@media (max-width: 760px) {
+  .driver-delivery-action-grid { grid-template-columns: minmax(0, 1fr); }
+  .driver-delivery-action-card { padding: 15px; }
+}
+@media (max-width: 560px) {
+  .driver-delivery-actions-card { padding: 16px; }
+  .driver-delivery-actions-card .driver-delivery-action-form,
+  .driver-delivery-actions-card .driver-delivery-reject-form .driver-delivery-action-button,
+  .driver-delivery-actions-card .driver-delivery-submit-form .driver-delivery-action-button { width: 100%; }
+  .b2b-app-shell .b2b-app-content .driver-page .driver-delivery-actions-card .driver-delivery-action-button { min-width: 0; }
+}
+
+.driver-payment-summary-card { margin-top: 16px; }
+.driver-payment-summary-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+.driver-payment-summary-heading h2 { margin: 0; color: #17212b; font-size: 18px; }
+.driver-payment-summary-heading .driver-delivery-action-kicker { margin-bottom: 4px; }
+.driver-payment-status { display: inline-flex; max-width: 100%; align-items: center; padding: 6px 11px; border: 1px solid transparent; border-radius: 999px; font-size: 11px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+.driver-payment-status--paid { border-color: #b8dfc8; background: #e5f6ec; color: #075c46; }
+.driver-payment-status--pending,
+.driver-payment-status--pending_buyer_confirmation { border-color: #f0dca6; background: #fff7df; color: #765400; }
+.driver-payment-status--failed,
+.driver-payment-status--disputed { border-color: #efc5bf; background: #fff1ef; color: #912018; }
+.driver-payment-status--not-submitted { border-color: #d7e0da; background: #f1f4f2; color: #52645a; }
+.driver-payment-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.driver-payment-summary-grid > div { display: flex; min-width: 0; flex-direction: column; justify-content: center; gap: 5px; padding: 11px 13px; border: 1px solid #e4ece6; border-radius: 9px; background: #f8fbf9; }
+.driver-payment-summary-grid > div > span { color: #617168; font-size: 10px; font-weight: 750; letter-spacing: .035em; text-transform: uppercase; }
+.driver-payment-summary-grid > div > strong { color: #17212b; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.driver-payment-summary-grid .driver-payment-summary-amount { border-color: #c8e4d8; background: #f3fbf6; }
+.driver-payment-summary-grid .driver-payment-summary-amount strong { color: #075c46; font-size: 18px; }
+.driver-payment-guidance { margin: 12px 0 0; color: #52645a; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.driver-payment-guidance--success { color: #075c46; }
+.driver-payment-guidance--danger { color: #912018; }
+.driver-payment-review-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 12px; }
+.driver-payment-review-row .driver-payment-guidance { margin: 0; }
+.driver-payment-review-link {
+  display: inline-flex;
+  min-height: 40px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0 13px;
+  border: 1px solid #1e3a8a;
+  border-radius: 8px;
+  background: #1e3a8a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.driver-payment-review-link:hover { border-color: #172554; background: #172554; color: #fff; box-shadow: 0 4px 10px rgb(30 58 138 / .18); transform: translateY(-1px); }
+.driver-payment-review-link:focus-visible { outline: 3px solid #f97316; outline-offset: 3px; }
+.driver-payment-review-link:active { border-color: #0f172a; background: #0f172a; color: #fff; box-shadow: none; transform: translateY(0); }
+@media (max-width: 760px) {
+  .driver-payment-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .driver-payment-review-row { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 560px) {
+  .driver-payment-summary-card { padding: 16px; }
+  .driver-payment-summary-heading { align-items: flex-start; flex-direction: column; }
+  .driver-payment-summary-grid { grid-template-columns: minmax(0, 1fr); }
+  .driver-payment-review-link { width: 100%; }
 }

@@ -46,6 +46,8 @@ from .services import (
     verify_seller_payment,
     accept_pickup_request,
     confirm_seller_payment_received,
+    approve_warehouse_collection,
+    reconcile_paid_collection_inventory,
     dispute_seller_payment,
     PICKUP_ASSIGNMENT_OK,
     PICKUP_ASSIGNMENT_DUPLICATE,
@@ -405,6 +407,33 @@ class SellerPickupWorkflowTests(TestCase):
         self.assertContains(response, "Create Pickup Request")
         self.assertContains(response, "My Pickup Requests")
 
+    def test_dashboard_formats_received_and_pending_rupee_amounts_as_utf8(self):
+        driver = User.objects.create_user(
+            email="seller-dashboard-payment-driver@example.com", name="Payment Driver",
+            password="StrongPassword!123", phone="9876543218", role="DRIVER",
+        )
+        for suffix, amount, payment_status in (
+            ("paid", "1500.00", "PAID"),
+            ("pending", "500.00", "PENDING_SELLER_CONFIRMATION"),
+        ):
+            pickup = PickupRequest.objects.create(
+                seller=self.seller, material=self.material, estimated_weight="1.000",
+                waste_photo=f"pickup_photos/dashboard-{suffix}.jpg",
+                pickup_address="Seller dashboard test address", preferred_date=date.today(),
+                request_status="COMPLETED",
+            )
+            collection = Collection.objects.create(request=pickup, driver=driver)
+            SellerPayment.objects.create(
+                collection=collection, seller=self.seller, amount=amount,
+                payment_method="CASH", payment_status=payment_status,
+            )
+
+        response = self.client.get(reverse("seller-dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.charset.lower(), "utf-8")
+        self.assertContains(response, "₹1,500.00")
+        self.assertContains(response, "₹500.00")
+
     def test_inspection_details_appear_only_for_real_related_collection(self):
         pickup = PickupRequest.objects.create(
             seller=self.seller, material=self.material, estimated_weight=1,
@@ -482,6 +511,16 @@ class SellerOfferDecisionTests(TestCase):
         self.assertEqual(self.collection.seller_offer_status, "ACCEPTED")
         self.assertEqual(self.collection.collection_status, "ACCEPTED")
         self.assertEqual(self.pickup.request_status, "IN_PROGRESS")
+
+    def test_offer_actions_are_themed_aligned_and_confirm_before_submit(self):
+        response = self.client.get(reverse("seller_pickup_detail", args=[self.pickup.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "sp-offer-button sp-offer-accept")
+        self.assertContains(response, "sp-offer-button sp-offer-decline")
+        self.assertContains(response, "Accept offer")
+        self.assertContains(response, "Reject offer")
+        self.assertContains(response, "window.confirm('Accept this seller offer?')")
+        self.assertContains(response, "window.confirm('Decline this seller offer?')")
 
     def test_seller_declines_own_offer_and_pickup_becomes_rejected(self):
         response = self.client.post(self.decision_url("decline"))
@@ -651,7 +690,7 @@ class SellerOfferDecisionTests(TestCase):
         self.assertTrue(response.context["can_decide_offer"])
         for expected in (
             f"Request #{self.pickup.pk}", "Offer Material", "Actual inspected weight",
-            "2.500 kg", "A", "Purchase rate per kg", "₹24.50 / kg",
+            "2.5 kg", "A", "Purchase rate per kg", "₹24.50 / kg",
             "Total offer amount", "₹61.25", "Pending", "Offer Pending",
             "Pickup Details", "Offer address", "Estimated weight",
         ):
@@ -659,7 +698,7 @@ class SellerOfferDecisionTests(TestCase):
                 self.assertContains(response, expected)
         self.assertContains(response, f'action="{self.decision_url("accept")}"')
         self.assertContains(response, f'action="{self.decision_url("decline")}"')
-        self.assertContains(response, 'name="csrfmiddlewaretoken"', count=2)
+        self.assertContains(response, 'name="csrfmiddlewaretoken"', count=3)
         self.assertNotContains(response, 'name="purchase_rate"')
         self.assertNotContains(response, 'name="actual_weight"')
 
@@ -821,7 +860,7 @@ class DriverPickupWorkflowTests(TestCase):
         response = self.client.get(reverse("driver-pickup-assigned-detail", args=[self.pickup.pk]))
         self.assertEqual(response.status_code, 200)
         for detail in (
-            "Driver Flow Paper", "2.500 kg", "A", "24.50", "61.25",
+            "Driver Flow Paper", "2.5 kg", "A", "24.50", "61.25",
             "Accepted offer details", "Accepted", "Offer Accepted",
         ):
             with self.subTest(detail=detail):
@@ -1094,7 +1133,9 @@ class DriverPickupWorkflowTests(TestCase):
         self.assertNotContains(response, "Assigned address")
         self.assertNotContains(response, "Cancelled address")
         detail = self.client.get(reverse("driver-pickup-available-detail", args=[self.pickup.request_id]))
-        self.assertContains(detail, "Private pickup address")
+        # A pending pickup has no inspected offer amount yet.
+        self.assertNotContains(detail, "Total offer amount")
+        self.assertNotContains(detail, "₹")
         self.assertContains(detail, "Use side entrance.")
         self.assertEqual(self.client.get(reverse("driver-pickup-available-detail", args=[assigned.request_id])).status_code, 404)
         self.assertEqual(self.client.get(reverse("driver-pickup-available-detail", args=[not_pending.request_id])).status_code, 404)
@@ -1213,9 +1254,9 @@ class DriverPickupWorkflowTests(TestCase):
         self.assertEqual(notifications.count(), 1)
         notification = notifications.get()
         self.assertEqual(notification.title, "New offer: Driver Flow Paper")
-        self.assertIn("Rs. 24.50/kg", notification.message)
-        self.assertIn("2.500 kg", notification.message)
-        self.assertIn("total Rs. 61.25", notification.message)
+        self.assertIn("₹24.50/kg", notification.message)
+        self.assertIn("2.5 kg", notification.message)
+        self.assertIn("total ₹61.25", notification.message)
         self.assertEqual(notification.notification_type, "PICKUP")
         self.assertEqual(notification.target_url, reverse("seller_pickup_detail", args=[self.pickup.pk]))
         other_seller = User.objects.create_user(
@@ -1244,7 +1285,7 @@ class DriverPickupWorkflowTests(TestCase):
         self.assertRedirects(opened, notification.target_url)
         offer_page = self.client.get(notification.target_url)
         self.assertContains(offer_page, "Accept offer")
-        self.assertContains(offer_page, "Decline offer")
+        self.assertContains(offer_page, "Reject offer")
 
     def test_inactive_rate_is_ignored_and_inspection_is_preserved(self):
         self.make_rate(status="INACTIVE")
@@ -2105,7 +2146,7 @@ class SellerPaymentWorkflowTests(TestCase):
         self.collection.save(update_fields=("driver",))
         self.assertEqual(record_seller_payment(self.collection.pk, self.driver.pk, "CASH", "").outcome, SELLER_PAYMENT_INELIGIBLE)
         self.collection.driver = self.driver
-        self.collection.warehouse_verification_status = "VERIFIED"
+        self.collection.warehouse_verification_status = "REJECTED"
         self.collection.save(update_fields=("driver", "warehouse_verification_status"))
         self.assertEqual(record_seller_payment(self.collection.pk, self.driver.pk, "CASH", "").outcome, SELLER_PAYMENT_INELIGIBLE)
         self.collection.warehouse_verification_status = "PENDING"
@@ -2493,6 +2534,8 @@ class SingleDriverPickupAssignmentTests(TestCase):
         self.client.force_login(self.driver)
         assigned = self.client.get(reverse("driver-pickup-assigned-list"))
         self.assertContains(assigned, "Workers Required by Seller: 3")
+        self.assertContains(assigned, f"Request #{self.pickup.pk} · {self.pickup.material.material_name}")
+        self.assertNotContains(assigned, "\u00c2\u00b7")
         detail = self.client.get(reverse("driver-pickup-assigned-detail", args=[self.pickup.pk]))
         self.assertContains(detail, "Workers Required by Seller")
         self.assertContains(detail, "You are responsible for arranging the required workers.")
@@ -2501,6 +2544,118 @@ class SingleDriverPickupAssignmentTests(TestCase):
         self.assertEqual(started.status_code, 302)
         response = self.client.get(reverse("driver-pickup-inspect", args=[self.pickup.pk]))
         self.assertEqual(response.status_code, 200)
+
+    def make_pickup(self, *, weight, preferred_date, address, material=None, driver=None, status="PENDING"):
+        return PickupRequest.objects.create(
+            seller=self.seller,
+            material=material or self.material,
+            estimated_weight=weight,
+            waste_photo="pickup_photos/filter-test.jpg",
+            pickup_address=address,
+            preferred_date=preferred_date,
+            assigned_driver=driver,
+            request_status=status,
+            workers_required=1,
+        )
+
+    def test_available_pickup_filters_combine_and_reset(self):
+        target_date = date.today() + timedelta(days=4)
+        other_material = Material.objects.create(material_name="Filter Plastic")
+        matching = self.make_pickup(
+            weight="12.500", preferred_date=target_date,
+            address="Warehouse 411001 Pune", material=other_material,
+        )
+        self.make_pickup(
+            weight="12.500", preferred_date=target_date,
+            address="Warehouse 411002 Pune", material=other_material,
+        )
+        self.client.force_login(self.driver)
+        url = reverse("driver-pickup-available-list")
+        response = self.client.get(url, {
+            "sort": "quantity_desc", "material": other_material.pk,
+            "pickup_date": target_date.isoformat(), "min_quantity": "10",
+            "max_quantity": "15", "location": "411001",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row.pk for row in response.context["pickups"]], [matching.pk])
+        self.assertContains(response, f'value="{other_material.pk}" selected')
+        self.assertContains(response, 'name="sort"')
+        self.assertNotContains(response, 'name="pickup_date"')
+        self.assertNotContains(response, 'name="location"')
+        reset = self.client.get(url)
+        self.assertEqual(reset.status_code, 200)
+        self.assertEqual(reset.context["pickups"].count(), 3)
+
+    def test_pickup_filter_forms_only_render_supported_controls(self):
+        self.client.force_login(self.driver)
+        available = self.client.get(reverse("driver-pickup-available-list"))
+        assigned = self.client.get(reverse("driver-pickup-assigned-list"))
+
+        def filter_form(response):
+            rendered = response.content.decode()
+            return rendered.split('<form class="driver-pickup-filters', 1)[1].split("</form>", 1)[0]
+
+        available_form = filter_form(available)
+        self.assertEqual(available_form.count("<select"), 2)
+        self.assertIn('name="sort"', available_form)
+        self.assertIn('name="material"', available_form)
+        for unused_name in ("status", "pickup_date", "min_quantity", "max_quantity", "location"):
+            self.assertNotIn(f'name="{unused_name}"', available_form)
+
+        assigned_form = filter_form(assigned)
+        self.assertEqual(assigned_form.count("<select"), 3)
+        for supported_name in ("sort", "status", "material"):
+            self.assertIn(f'name="{supported_name}"', assigned_form)
+        for unused_name in ("pickup_date", "min_quantity", "max_quantity", "location"):
+            self.assertNotIn(f'name="{unused_name}"', assigned_form)
+
+    def test_available_pickup_sorting_is_validated_and_uses_expected_fields(self):
+        oldest = self.make_pickup(
+            weight="2.000", preferred_date=date.today() + timedelta(days=5),
+            address="Oldest",
+        )
+        newest = self.make_pickup(
+            weight="20.000", preferred_date=date.today() + timedelta(days=2),
+            address="Newest",
+        )
+        self.client.force_login(self.driver)
+        url = reverse("driver-pickup-available-list")
+        orders = {
+            "id_asc": [self.pickup.pk, oldest.pk, newest.pk],
+            "id_desc": [newest.pk, oldest.pk, self.pickup.pk],
+            "newest": [newest.pk, oldest.pk, self.pickup.pk],
+            "oldest": [self.pickup.pk, oldest.pk, newest.pk],
+            "quantity_asc": [oldest.pk, self.pickup.pk, newest.pk],
+            "quantity_desc": [newest.pk, self.pickup.pk, oldest.pk],
+            "pickup_earliest": [self.pickup.pk, newest.pk, oldest.pk],
+            "pickup_latest": [oldest.pk, newest.pk, self.pickup.pk],
+        }
+        for sort, expected in orders.items():
+            with self.subTest(sort=sort):
+                response = self.client.get(url, {"sort": sort})
+                self.assertEqual([row.pk for row in response.context["pickups"]], expected)
+        invalid = self.client.get(url, {"sort": "request__seller__email"})
+        self.assertEqual(invalid.context["sort"], "pickup_earliest")
+
+    def test_assigned_pickup_status_and_location_filters_are_scoped_to_driver(self):
+        in_progress = self.make_pickup(
+            weight="25.000", preferred_date=date.today() + timedelta(days=3),
+            address="Main road 400001", driver=self.driver, status="IN_PROGRESS",
+        )
+        self.make_pickup(
+            weight="30.000", preferred_date=date.today() + timedelta(days=2),
+            address="Main road 400002", driver=self.driver, status="COMPLETED",
+        )
+        self.make_pickup(
+            weight="40.000", preferred_date=date.today() + timedelta(days=1),
+            address="Main road 400001", driver=self.other_driver, status="IN_PROGRESS",
+        )
+        self.client.force_login(self.driver)
+        response = self.client.get(reverse("driver-pickup-assigned-list"), {
+            "status": "IN_PROGRESS", "location": "400001", "min_quantity": "20",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([row.pk for row in response.context["pickups"]], [in_progress.pk])
 
     def test_seller_sees_worker_count_and_assigned_driver(self):
         accept_pickup_request(self.pickup.pk, self.driver.pk)
@@ -2573,6 +2728,27 @@ class SellerPaymentReceiptConfirmationTests(TestCase):
         )
         values.update(overrides)
         return SellerPayment.objects.create(**values)
+
+    def test_warehouse_review_defers_inventory_until_seller_confirms_payment(self):
+        admin_user = User.objects.create_user(
+            email="receipt-warehouse-admin@example.com", name="Warehouse Admin",
+            password="StrongPassword!123", phone="9876500413", role="ADMIN", is_staff=True,
+        )
+        admin_user.user_permissions.add(Permission.objects.get(
+            content_type__app_label="waste_collection", codename="verify_warehouse_collection",
+        ))
+        self.assertEqual(approve_warehouse_collection(self.collection.pk, admin_user.pk).outcome, "approved")
+        self.assertFalse(Inventory.objects.filter(collection=self.collection).exists())
+        self.assertEqual(record_seller_payment(self.collection.pk, self.driver.pk, "CASH", "").outcome,
+                         SELLER_PAYMENT_RECORDED)
+        payment = SellerPayment.objects.get(collection=self.collection)
+        self.assertEqual(confirm_seller_payment_received(payment.pk, self.seller.pk).outcome,
+                         SELLER_PAYMENT_CONFIRMED)
+        self.assertEqual(Inventory.objects.filter(collection=self.collection).count(), 1)
+        payment.refresh_from_db()
+        self.collection.refresh_from_db()
+        self.assertEqual(payment.payment_status, "PAID")
+        self.assertEqual(self.collection.collection_status, "COMPLETED")
 
     def test_driver_submission_uses_offer_amount_and_is_waiting_for_seller(self):
         from .services import record_seller_payment
@@ -2649,10 +2825,35 @@ class SellerPaymentReceiptConfirmationTests(TestCase):
         self.client.force_login(buyer)
         catalogue_response = self.client.get(reverse("buyer-catalogue"))
         self.assertContains(catalogue_response, "Receipt Material")
-        self.assertContains(catalogue_response, "100.000 kg")
+        self.assertContains(catalogue_response, "100 kg")
         dashboard_response = self.client.get(reverse("buyer-dashboard"))
         self.assertNotContains(dashboard_response, "Available catalogue lines")
         self.assertNotContains(dashboard_response, "Eligible quantity")
+
+    def test_reconciliation_restores_missing_paid_batch_once_from_actual_weight(self):
+        payment = self.make_payment(
+            payment_status="PAID",
+            seller_confirmed_at=timezone.now(),
+            payment_date=timezone.now(),
+        )
+        # Represents a historical paid record where inventory creation/status
+        # synchronization did not complete. Warehouse approval is not required.
+        self.assertEqual(self.collection.warehouse_verification_status, "PENDING")
+        self.assertEqual(self.collection.collection_status, "WAREHOUSE_PENDING")
+
+        self.assertTrue(reconcile_paid_collection_inventory(payment.pk))
+        self.collection.refresh_from_db()
+        batch = Inventory.objects.get(collection=self.collection)
+        self.assertEqual(batch.available_quantity, Decimal("100.000"))
+        self.assertEqual(batch.rate_id, self.rate.pk)
+        self.assertEqual(
+            (self.collection.warehouse_verification_status, self.collection.collection_status),
+            ("VERIFIED", "COMPLETED"),
+        )
+        self.assertTrue(reconcile_paid_collection_inventory(payment.pk))
+        self.assertEqual(Inventory.objects.filter(collection=self.collection).count(), 1)
+        batch.refresh_from_db()
+        self.assertEqual(batch.available_quantity, Decimal("100.000"))
 
     def test_inventory_failure_keeps_payment_pending_and_retry_succeeds(self):
         payment = self.make_payment()
@@ -2745,7 +2946,7 @@ class SellerPaymentReceiptConfirmationTests(TestCase):
         detail = self.client.get(reverse("seller_pickup_detail", args=[self.pickup.pk]))
         self.assertContains(detail, "Confirm payment received")
         self.assertContains(detail, "Report a payment problem")
-        self.assertContains(detail, "₹2000.00")
+        self.assertContains(detail, "₹2,000.00")
         self.assertEqual(SellerPayment.objects.filter(pk=payment.pk).count(), 1)
 
     def test_receipt_is_available_after_confirmation_and_keeps_offer_rate_snapshot(self):
@@ -2768,9 +2969,9 @@ class SellerPaymentReceiptConfirmationTests(TestCase):
             "receipt-seller@example.com",
             f"Request #{self.pickup.pk}",
             "Receipt Material",
-            "100.000 kg",
+            "100 kg",
             "20.00 / kg",
-            "2000.00",
+            "₹2,000.00",
             "UPI",
             "upi-ref-2000",
             "Receipt Driver",

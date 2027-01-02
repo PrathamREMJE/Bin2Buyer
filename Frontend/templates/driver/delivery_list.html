@@ -1,3 +1,43 @@
-{% extends 'layouts/authenticated_base.html' %}{% load static %}{% block title %}Assigned Deliveries | Bin2Buyer{% endblock %}{% block extra_css %}{{ block.super }}{% endblock %}
-{% block page_heading %}Assigned deliveries{% endblock %}
-{% block dashboard_content %}<div class="dash-wrap driver-page"><section class="dash-hero"><div><p class="dash-eyebrow">Driver deliveries</p><h1>Assigned deliveries</h1></div></section>{% if messages %}<div class="dash-alerts">{% for message in messages %}<p class="dash-alert">{{ message }}</p>{% endfor %}</div>{% endif %}<section class="dash-card"><div class="buyer-delivery-list">{% for delivery in deliveries %}<a class="buyer-delivery-row" href="{% url 'driver-delivery-detail' delivery.order_id %}"><span><strong>Order #{{ delivery.order_id }}</strong><small>{{ delivery.order.rate.material.material_name }} &middot; {{ delivery.order.approved_quantity }} kg</small></span><span class="dash-status-pill">{{ delivery.get_delivery_status_display }}</span></a>{% empty %}<div class="buyer-empty"><h2>No assigned deliveries</h2><p>New assigned deliveries will appear here.</p></div>{% endfor %}</div></section></div>{% endblock %}
+{% extends 'layouts/authenticated_base.html' %}
+{% load static %}
+{% block title %}Buyer Deliveries | Bin2Buyer{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/driver-pickups.css' %}?v=buyer-delivery-cards-2">{% endblock %}
+{% block page_heading %}Buyer deliveries{% endblock %}
+{% block dashboard_content %}
+<div class="dash-wrap driver-page">
+  <section class="dash-hero"><div><p class="dash-eyebrow">Driver deliveries</p><h1>Buyer deliveries</h1><p>Claim an available buyer order or continue an assignment already linked to you.</p></div></section>
+  {% if messages %}<div class="dash-alerts" role="status">{% for message in messages %}<p class="dash-alert{% if 'error' in message.tags %} is-error{% endif %}">{{ message }}</p>{% endfor %}</div>{% endif %}
+
+  <section class="dash-card driver-available-deliveries" aria-labelledby="available-buyer-orders-heading">
+    <div class="sp-section-heading"><div><p class="dash-eyebrow driver-card-eyebrow">Available now</p><h2 id="available-buyer-orders-heading">Delivery requests</h2></div></div>
+    <div class="sp-request-list driver-available-delivery-list">
+      {% for order in available_orders %}
+        <article class="driver-available-delivery-card">
+          <div class="driver-available-delivery-content">
+            <header class="driver-available-delivery-heading">
+              <div><p>Order #{{ order.order_id }}</p><h3>{{ order.rate.material.material_name }} <span>· Grade {{ order.rate.quality_grade }}</span></h3></div>
+              <span class="driver-available-delivery-status">Available</span>
+            </header>
+            <div class="driver-available-delivery-details">
+              <div><span>Buyer</span><strong>{{ order.organization.company_name }}</strong><small>Requested by {{ order.requested_by.name }}</small></div>
+              <div><span>Order value</span><strong>{{ order.approved_quantity|quantity }} kg</strong><small>{{ order.selling_rate|inr }}/kg · Total {{ order.total_amount|inr }}</small></div>
+              <div class="driver-available-delivery-address"><span>Delivery address</span><strong>{{ order.delivery_address }}</strong></div>
+              <div><span>Contact</span><strong>{{ order.requested_by.email }}</strong><small>{% if order.requested_by.phone %}Mobile: {{ order.requested_by.phone }}{% endif %}{% if order.organization.company_phone and order.organization.company_phone != order.requested_by.phone %}{% if order.requested_by.phone %} · {% endif %}Organisation: {{ order.organization.company_phone }}{% endif %}</small></div>
+              {% if order.instructions %}<div><span>Delivery instructions</span><strong>{{ order.instructions }}</strong></div>{% endif %}
+            </div>
+          </div>
+          <form class="driver-available-delivery-action" method="post" action="{% url 'driver-claim-buyer-delivery' order.order_id %}">{% csrf_token %}<button class="sp-primary driver-accept-delivery" type="submit">Accept Now</button></form>
+        </article>
+      {% empty %}<div class="sp-empty">No buyer requests are currently waiting for a driver.</div>{% endfor %}
+    </div>
+  </section>
+
+  <section class="dash-card" aria-labelledby="assigned-buyer-orders-heading" style="margin-top:18px">
+    <div class="sp-section-heading"><div><p class="dash-eyebrow driver-card-eyebrow">Your assignments</p><h2 id="assigned-buyer-orders-heading">Assigned deliveries</h2></div></div>
+    <div class="buyer-delivery-list">
+      {% for delivery in deliveries %}<a class="buyer-delivery-row" href="{% url 'driver-delivery-detail' delivery.order_id %}"><span><strong>Order #{{ delivery.order_id }} · {{ delivery.order.rate.material.material_name }}</strong><small>{{delivery.order.approved_quantity|quantity}} kg · {{ delivery.order.delivery_address }}</small></span><span class="dash-status-pill">{{ delivery.get_delivery_status_display }}</span></a>
+      {% empty %}<div class="buyer-empty"><h2>No assigned deliveries</h2><p>Claim an available request above to begin a delivery.</p></div>{% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

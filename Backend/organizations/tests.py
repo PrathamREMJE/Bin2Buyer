@@ -2,6 +2,8 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
+from materials.models import Material, MaterialRate
+from orders.models import BuyerOrder, BuyerPayment, Delivery
 from .models import BuyerOrganization
 
 
@@ -35,6 +37,11 @@ class BuyerOrganizationManagerTests(TestCase):
             email="org-manager@example.com", name="Organisation Manager",
             password="StrongPassword!123", phone="9876500004",
             role="BUYER_MANAGER", organization=self.organization,
+        )
+        self.other_manager = User.objects.create_user(
+            email="other-org-manager@example.com", name="Other Organisation Manager",
+            password="StrongPassword!123", phone="9876500009",
+            role="BUYER_MANAGER", organization=self.other_organization,
         )
         self.seller = User.objects.create_user(
             email="org-seller@example.com", name="Seller",
@@ -109,3 +116,80 @@ class BuyerOrganizationManagerTests(TestCase):
         self.assertContains(response, "This field is required.")
         self.assertContains(response, "already exists")
         self.assertContains(response, "valid 10-digit")
+
+    def test_buyer_admin_can_deactivate_own_manager_and_manager_access_is_revoked(self):
+        material = Material.objects.create(material_name="Manager History Material", status="ACTIVE")
+        rate = MaterialRate.objects.create(
+            material=material, quality_grade="A", quality_criteria="Clean",
+            purchase_rate="10.00", selling_rate="12.00", status="ACTIVE",
+        )
+        historical_order = BuyerOrder.objects.create(
+            organization=self.organization, requested_by=self.manager, rate=rate,
+            requested_quantity="1.000", delivery_address="History-preserving test address",
+        )
+        driver = User.objects.create_user(
+            email="history-driver@example.com", name="History Driver",
+            password="StrongPassword!123", phone="9876500011", role="DRIVER",
+        )
+        historical_delivery = Delivery.objects.create(order=historical_order, driver=driver)
+        historical_payment = BuyerPayment.objects.create(
+            order=historical_order, organization=self.organization, paid_by=self.manager,
+            amount="12.00", payment_method="UPI", payment_status="PAID",
+        )
+        client = Client()
+        client.force_login(self.admin)
+        dashboard = client.get(reverse("buyer-dashboard"))
+        remove_url = reverse("buyer-manager-remove", args=[self.manager.pk])
+        self.assertContains(dashboard, self.manager.name)
+        self.assertContains(dashboard, "Remove Manager")
+        self.assertContains(dashboard, f"Remove manager access for {self.manager.name}?")
+        self.assertContains(dashboard, remove_url)
+
+        manager_client = Client()
+        manager_client.force_login(self.manager)
+        self.assertEqual(manager_client.get(reverse("buyer-dashboard")).status_code, 200)
+
+        response = client.post(remove_url, follow=True)
+
+        self.assertEqual(response.redirect_chain, [(reverse("buyer-dashboard"), 302)])
+        self.assertContains(response, "manager access was removed")
+        self.manager.refresh_from_db()
+        self.assertEqual(self.manager.status, "INACTIVE")
+        self.assertEqual(self.manager.role, "BUYER_MANAGER")
+        self.assertEqual(self.manager.organization, self.organization)
+        self.assertTrue(User.objects.filter(pk=self.manager.pk).exists())
+        self.assertEqual(BuyerOrder.objects.get(pk=historical_order.pk).requested_by_id, self.manager.pk)
+        self.assertEqual(Delivery.objects.get(pk=historical_delivery.pk).order_id, historical_order.pk)
+        self.assertEqual(BuyerPayment.objects.get(pk=historical_payment.pk).paid_by_id, self.manager.pk)
+        self.assertTrue(User.objects.filter(pk=self.other_manager.pk, status="ACTIVE").exists())
+        revoked_response = manager_client.get(reverse("buyer-dashboard"))
+        self.assertIn(revoked_response.status_code, (302, 403))
+        self.assertNotEqual(revoked_response.status_code, 200)
+
+        manager_client.logout()
+        login_response = manager_client.post(reverse("login"), {
+            "email": self.manager.email,
+            "password": "StrongPassword!123",
+        })
+        self.assertEqual(login_response.status_code, 200)
+        self.assertContains(login_response, "Your account is inactive")
+
+    def test_manager_removal_is_post_only_and_scoped_to_admin_organization(self):
+        client = Client()
+        client.force_login(self.admin)
+        own_url = reverse("buyer-manager-remove", args=[self.manager.pk])
+        other_url = reverse("buyer-manager-remove", args=[self.other_manager.pk])
+
+        self.assertEqual(client.get(own_url).status_code, 405)
+        self.assertEqual(client.post(other_url).status_code, 404)
+        self.manager.refresh_from_db()
+        self.other_manager.refresh_from_db()
+        self.assertEqual(self.manager.status, "ACTIVE")
+        self.assertEqual(self.other_manager.status, "ACTIVE")
+
+        for user in (self.manager, self.seller, self.inactive_admin, self.inactive_org_admin):
+            client.force_login(user)
+            with self.subTest(user=user.email):
+                self.assertIn(client.post(own_url).status_code, (302, 403))
+        self.manager.refresh_from_db()
+        self.assertEqual(self.manager.status, "ACTIVE")

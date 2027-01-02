@@ -16,6 +16,17 @@ class Material(models.Model):
         blank=True
     )
 
+    category = models.CharField(
+        max_length=100,
+        blank=True,
+    )
+
+    image = models.ImageField(
+        upload_to="material_images/",
+        null=True,
+        blank=True,
+    )
+
     status = models.CharField(
         max_length=20,
         choices=[

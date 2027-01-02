@@ -30,7 +30,7 @@
         <dt>Material</dt><dd>{{ collection.request.material.material_name }}</dd>
         <dt>Pickup address</dt><dd>{{ collection.request.pickup_address }}</dd>
         <dt>Pickup status</dt><dd>{{ collection.request.get_request_status_display }}</dd>
-        <dt>Estimated weight</dt><dd>{{ collection.request.estimated_weight }} kg</dd>
+        <dt>Estimated weight</dt><dd>{{collection.request.estimated_weight|quantity}} kg</dd>
         {% if collection.request.waste_photo %}
           <dt>Pickup photo</dt><dd><a href="{{ collection.request.waste_photo.url }}" target="_blank" rel="noopener">Open original photo</a><img class="warehouse-evidence" src="{{ collection.request.waste_photo.url }}" alt="Pickup photo for request {{ collection.request_id }}"></dd>
         {% endif %}
@@ -41,7 +41,7 @@
       <h2>Collection evidence</h2>
       <dl>
         <dt>Driver</dt><dd>{{ collection.driver }}</dd>
-        <dt>Actual weight</dt><dd>{{ collection.actual_weight|default_if_none:"—" }} kg</dd>
+        <dt>Actual weight</dt><dd>{{collection.actual_weight|default_if_none:"—"|quantity}} kg</dd>
         <dt>Quality grade</dt><dd>{{ collection.quality_grade|default:"—" }}</dd>
         <dt>Collection date</dt><dd>{{ collection.collection_date|date:"d M Y, H:i"|default:"—" }}</dd>
         <dt>Receipt number</dt><dd>{{ collection.receipt_number|default:"—" }}</dd>
@@ -78,10 +78,10 @@
 
   {% if collection.collection_status == "WAREHOUSE_PENDING" and collection.warehouse_verification_status == "PENDING" and collection.seller_offer_status == "ACCEPTED" and collection.request.request_status == "COMPLETED" %}
     <div class="warehouse-review-actions">
-      <form method="post" onsubmit="return confirm('Approve this collection and add its persisted weight to inventory?');">
+      <form method="post" onsubmit="return confirm('Verify the collected material? Inventory becomes available after seller payment is confirmed.');">
         {% csrf_token %}
         <input type="hidden" name="action" value="approve">
-        <button type="submit" class="default">Approve and add to inventory</button>
+        <button type="submit" class="default">Verify collection</button>
       </form>
       <form method="post" class="warehouse-reject-form" onsubmit="return confirm('Reject this warehouse collection?');">
         {% csrf_token %}
@@ -90,6 +90,8 @@
         <button type="submit">Reject collection</button>
       </form>
     </div>
+  {% elif collection.warehouse_verification_status == "VERIFIED" and collection.collection_status == "WAREHOUSE_PENDING" %}
+    <p>Warehouse verification is complete. The collected quantity will enter inventory after the seller confirms payment.</p>
   {% else %}
     <p>This collection is not currently eligible for a warehouse decision.</p>
   {% endif %}

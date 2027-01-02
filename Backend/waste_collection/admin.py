@@ -218,7 +218,10 @@ class CollectionAdmin(admin.ModelAdmin):
                 return self._warehouse_forbidden()
 
             if result.outcome == WAREHOUSE_APPROVED:
-                messages.success(request, f"Collection #{collection.pk} approved and added to inventory.")
+                messages.success(
+                    request,
+                    f"Collection #{collection.pk} verified. Inventory will be added after seller payment is confirmed.",
+                )
                 return redirect("admin:waste_collection_collection_warehouse_queue")
             if result.outcome == WAREHOUSE_REJECTED:
                 messages.success(request, f"Collection #{collection.pk} rejected.")

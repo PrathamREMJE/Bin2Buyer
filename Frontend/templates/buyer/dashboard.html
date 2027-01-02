@@ -1,10 +1,12 @@
 {% extends 'layouts/authenticated_base.html' %}
+{% load static %}
 
 {% block title %}Buyer Dashboard | Bin2Buyer{% endblock %}
 
 {% block page_heading %}Buyer dashboard{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/buyer-portal.css' %}?v=buyer-primary-secondary-4">{% if request.user.role == 'BUYER_MANAGER' %}<link rel="stylesheet" href="{% static 'css/pages/seller-dashboard.css' %}">{% endif %}{% endblock %}
 {% block dashboard_content %}
-<main class="dash-main">
+<main class="dash-main buyer-workspace">
     <div class="dash-wrap buyer-dashboard-page">
       {% if messages %}
         <div class="dash-alerts" role="status" aria-live="polite">
@@ -14,7 +16,7 @@
         </div>
       {% endif %}
 
-      <section class="dash-hero buyer-dashboard-hero">
+      <section class="dash-hero buyer-dashboard-hero{% if request.user.role == 'BUYER_MANAGER' %} seller-dashboard-hero{% endif %}">
         <div>
           <p class="dash-eyebrow">Buyer workspace</p>
           <h1>Welcome, {{ request.user.name }}</h1>
@@ -23,16 +25,16 @@
         <span class="dash-badge">{{ request.user.get_role_display }}</span>
       </section>
 
-      <section class="buyer-summary{% if request.user.role == 'BUYER_ADMIN' %} is-admin{% endif %}" aria-label="Buyer overview">
-        <article><span>Pending approvals</span><strong>{{ pending_approvals_count|default:0 }}</strong></article>
-        <article><span>Active orders</span><strong>{{ active_orders_count|default:0 }}</strong></article>
-        <article><span>Upcoming deliveries</span><strong>{{ upcoming_deliveries_count|default:0 }}</strong></article>
-        <article><span>Awaiting confirmation</span><strong>{{ deliveries_awaiting_confirmation_count|default:0 }}</strong></article>
+      <section class="buyer-summary{% if request.user.role == 'BUYER_ADMIN' %} is-admin{% endif %}{% if request.user.role == 'BUYER_MANAGER' %} seller-dashboard-summary{% endif %}" aria-label="Buyer overview">
+        <article{% if request.user.role == 'BUYER_MANAGER' %} class="seller-dashboard-stat"{% endif %}><span>Awaiting driver</span><strong>{{ awaiting_driver_count|default:0 }}</strong></article>
+        <article{% if request.user.role == 'BUYER_MANAGER' %} class="seller-dashboard-stat"{% endif %}><span>Active orders</span><strong>{{ active_orders_count|default:0 }}</strong></article>
+        <article{% if request.user.role == 'BUYER_MANAGER' %} class="seller-dashboard-stat"{% endif %}><span>Upcoming deliveries</span><strong>{{ upcoming_deliveries_count|default:0 }}</strong></article>
+        <article{% if request.user.role == 'BUYER_MANAGER' %} class="seller-dashboard-stat"{% endif %}><span>Awaiting confirmation</span><strong>{{ deliveries_awaiting_confirmation_count|default:0 }}</strong></article>
         {% if request.user.role == 'BUYER_ADMIN' %}<article><span>Active managers</span><strong>{{ active_managers_count|default:0 }}</strong></article>{% endif %}
       </section>
 
       <div class="buyer-dashboard-actions">
-        <a class="buyer-primary-btn" href="{% url 'buyer-catalogue' %}">Browse catalogue</a>
+        <a class="{% if request.user.role == 'BUYER_MANAGER' %}buyer-secondary-btn{% else %}buyer-primary-btn{% endif %}" href="{% url 'buyer-catalogue' %}">Browse catalogue</a>
         <a class="buyer-secondary-btn" href="{% url 'buyer-order-list' %}">View orders</a>
         <a class="buyer-secondary-btn" href="{% url 'buyer-delivery-list' %}">View deliveries</a>
       </div>
@@ -116,6 +118,10 @@
               <div class="buyer-manager-row">
                 <div><strong>{{ manager.name }}</strong><span>{{ manager.email }}</span></div>
                 <span class="dash-status-pill buyer-status-{{ manager.status|lower }}">{{ manager.get_status_display }}</span>
+                <form class="buyer-manager-removal-form" method="post" action="{% url 'buyer-manager-remove' manager.user_id %}" onsubmit="return confirm('Remove manager access for {{ manager.name|escapejs }}?');">
+                  {% csrf_token %}
+                  <button class="buyer-manager-remove-btn" type="submit">Remove Manager</button>
+                </form>
               </div>
             {% endfor %}
           </div>
@@ -133,8 +139,9 @@
           <div class="buyer-recent-list">
             {% for order in recent_orders %}
             <a class="buyer-recent-row" href="{% url 'buyer-order-detail' order.order_id %}">
-              <span><strong>Order #{{ order.order_id }} · {{ order.rate.material.material_name }}</strong><small>{{ order.requested_quantity }} kg · {{ order.order_date|date:"d M Y" }}</small></span>
+              <span><strong>Order #{{ order.order_id }} · {{ order.rate.material.material_name }}</strong><small>{{order.requested_quantity|quantity}} kg · {{ order.order_date|date:"d M Y" }}</small></span>
               <span class="dash-status-pill buyer-status-{{ order.order_status|lower }}">{{ order.get_order_status_display }}</span>
+              {% with payment=order.payments.all|first %}<span class="dash-status-pill">Payment: {% if payment %}{{ payment.get_payment_status_display }}{% else %}Not submitted{% endif %}</span>{% endwith %}
             </a>
             {% endfor %}
           </div>
@@ -146,7 +153,7 @@
           <div class="buyer-recent-list">
             {% for delivery in recent_deliveries %}
             <a class="buyer-recent-row" href="{% url 'buyer-delivery-detail' delivery.order_id %}">
-              <span><strong>Order #{{ delivery.order_id }} · {{ delivery.order.rate.material.material_name }}</strong><small>{% if delivery.delivered_quantity %}{{ delivery.delivered_quantity }} kg{% else %}Quantity pending{% endif %}</small></span>
+              <span><strong>Order #{{ delivery.order_id }} · {{ delivery.order.rate.material.material_name }}</strong><small>{% if delivery.delivered_quantity %}{{delivery.delivered_quantity|quantity}} kg{% else %}Quantity pending{% endif %}</small></span>
               <span class="dash-status-pill buyer-status-{{ delivery.delivery_status|lower }}">{{ delivery.get_delivery_status_display }}</span>
             </a>
             {% endfor %}

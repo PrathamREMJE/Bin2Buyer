@@ -41,12 +41,13 @@ class MaterialAdmin(admin.ModelAdmin):
     list_display = (
         "material_id",
         "material_name",
+        "category",
         "status",
         "created_at",
     )
 
-    list_filter = ("status",)
-    search_fields = ("material_name",)
+    list_filter = ("category", "status")
+    search_fields = ("material_name", "category", "description")
     readonly_fields = ("created_at",)
 
 

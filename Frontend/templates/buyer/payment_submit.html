@@ -1,6 +1,87 @@
-{% extends 'layouts/authenticated_base.html' %}{% load static %}{% block title %}Buyer Payment | Bin2Buyer{% endblock %}{% block extra_css %}{{ block.super }}{% endblock %}
-{% block page_heading %}Buyer payment{% endblock %}
-{% block dashboard_content %}<main class="dash-main"><div class="dash-wrap"><p><a href="{% url 'buyer-order-detail' order.order_id %}">Back to order #{{ order.order_id }}</a></p>{% if messages %}<div class="dash-alerts">{% for message in messages %}<p class="dash-alert {% if 'error' in message.tags %}is-error{% endif %}">{{ message }}</p>{% endfor %}</div>{% endif %}
-<section class="dash-card"><h1>Payment for order #{{ order.order_id }}</h1><p>{{ order.rate.material.material_name }} · {{ order.approved_quantity }} kg</p><p>Amount due: <strong>&#8377;{{ order.total_amount }}</strong></p>
-{% if payments %}<h2>Payment history</h2>{% for payment in payments %}<article><p>Payment #{{ payment.payment_id }} · {{ payment.get_payment_status_display }} · {{ payment.get_payment_method_display }} · &#8377;{{ payment.amount }}</p>{% if payment.transaction_reference %}<p>Reference: {{ payment.transaction_reference }}</p>{% endif %}{% if payment.payment_proof %}<p><a href="{{ payment.payment_proof.url }}">View submitted proof</a></p>{% endif %}{% if payment.verified_at %}<p>Verified {{ payment.verified_at|date:"d M Y, H:i" }}{% if payment.verified_by %} by {{ payment.verified_by.name }}{% endif %}</p>{% endif %}</article>{% endfor %}{% endif %}
-{% if order.order_status != 'DELIVERED' %}<p>Payment submission is available after delivery acceptance.</p>{% elif active_payment %}<p>A pending or successful payment already exists for this order.</p>{% else %}<form method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_p }}<p>Amount is taken from the approved order total. UPI requires a transaction reference. Payment proof image is optional (up to 5 MB).</p><button class="buyer-primary-btn" type="submit">Submit payment details</button></form>{% endif %}</section></div></main>{% endblock %}
+{% extends 'layouts/authenticated_base.html' %}
+{% load static %}
+{% block title %}Payment · Order #{{ order.order_id }} | Bin2Buyer{% endblock %}
+{% block page_heading %}Payment for order #{{ order.order_id }}{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/buyer-portal.css' %}">{% endblock %}
+{% block dashboard_content %}
+<main class="dash-main buyer-workspace"><div class="dash-wrap">
+  <nav class="buyer-page-actions buyer-print-hide" aria-label="Payment navigation">
+    <a class="buyer-quiet-cta" href="{% url 'buyer-order-detail' order.order_id %}">&larr; Back to order</a>
+    <a class="buyer-quiet-cta" href="{% url 'buyer-order-list' %}">Order history</a>
+  </nav>
+
+  <header class="buyer-page-top">
+    <div><p class="buyer-page-kicker">Secure order workflow</p><h1>Payment for order #{{ order.order_id }}</h1><p>The final amount is calculated after you confirm the quantity delivered.</p></div>
+    <span class="buyer-status buyer-status--{{ order.order_status|lower }}">{{ order.get_order_status_display }}</span>
+  </header>
+
+  {% if messages %}<div class="dash-alerts" role="status" aria-live="polite">{% for message in messages %}<p class="dash-alert{% if 'error' in message.tags %} is-error{% endif %}">{{ message }}</p>{% endfor %}</div>{% endif %}
+
+  <section class="buyer-payment-overview" aria-label="Final payment amount and status">
+    <div>
+      <p class="buyer-page-kicker">Order #{{ order.order_id }} · final amount</p>
+      <strong class="buyer-payment-overview-amount">{{ order.total_amount|inr }}</strong>
+      <p>{{ order.rate.material.material_name }} · {% if order.delivery and order.delivery.delivered_quantity != None %}{{ order.delivery.delivered_quantity }}{% else %}{{ order.approved_quantity }}{% endif %} kg · {{ order.selling_rate|inr }}/kg</p>
+    </div>
+    <div class="buyer-payment-overview-state"><span>Payment status</span><strong>{% if latest_payment %}{{ latest_payment.get_payment_status_display }}{% else %}Not paid{% endif %}</strong></div>
+  </section>
+
+  {% if active_payment and active_payment.payment_status == 'PAID' and order.invoice_number %}
+    <div class="buyer-action-row buyer-payment-invoice-actions"><a class="buyer-cta" href="{% url 'buyer-order-invoice' order.order_id %}">View paid invoice</a><a class="buyer-quiet-cta" href="{% url 'buyer-order-invoice-pdf' order.order_id %}">Download PDF invoice</a></div>
+  {% elif can_pay_online %}
+    <section class="buyer-panel buyer-razorpay-panel" aria-labelledby="razorpay-payment-heading">
+      <div><p class="buyer-page-kicker">Razorpay secure checkout</p><h2 id="razorpay-payment-heading">Pay after delivery confirmation</h2><p class="buyer-panel-lead">Pay the confirmed final amount of <strong>{{ order.total_amount|inr }}</strong>. Razorpay Checkout opens securely when you continue.</p></div>
+      <form data-razorpay-order-form data-order-url="{% url 'buyer-razorpay-order' order.order_id %}">
+        {% csrf_token %}
+        <button class="buyer-cta buyer-razorpay-pay-button" type="button" data-razorpay-pay-button>Pay Now</button>
+        <p class="buyer-form-error" data-razorpay-feedback role="status" aria-live="polite" hidden></p>
+      </form>
+    </section>
+  {% elif order.order_status == 'DELIVERED' and not active_payment %}
+    <section class="buyer-callout buyer-callout--warning buyer-payment-unavailable" role="status">Razorpay Checkout is currently unavailable. Please try again later or contact support.</section>
+  {% elif latest_payment and latest_payment.payment_method == 'RAZORPAY' and latest_payment.payment_status == 'PENDING' %}
+    <section class="buyer-callout buyer-callout--warning buyer-payment-unavailable" role="status">Razorpay is confirming the payment. Refresh this page shortly to check its status.</section>
+  {% endif %}
+
+  <section class="buyer-payment-summary-grid" aria-label="Order and payment details">
+    <article class="buyer-panel">
+      <p class="buyer-page-kicker">Order summary</p><h2>Confirmed delivery</h2>
+      <dl class="buyer-summary-list">
+        <div class="buyer-summary-row"><dt>Material</dt><dd>{{ order.rate.material.material_name }} · Grade {{ order.rate.quality_grade }}</dd></div>
+        <div class="buyer-summary-row"><dt>Delivered quantity</dt><dd>{% if order.delivery and order.delivery.delivered_quantity != None %}{{ order.delivery.delivered_quantity }} kg{% else %}Not confirmed{% endif %}</dd></div>
+        <div class="buyer-summary-row"><dt>Rate per kg</dt><dd>{{ order.selling_rate|inr }}</dd></div>
+        <div class="buyer-summary-row"><dt>Delivery address</dt><dd>{{ order.delivery_address }}</dd></div>
+      </dl>
+    </article>
+    <article class="buyer-panel">
+      <p class="buyer-page-kicker">Payment details</p><h2>Current status</h2>
+      {% if latest_payment %}
+        <dl class="buyer-summary-list">
+          <div class="buyer-summary-row"><dt>Method</dt><dd>{{ latest_payment.get_payment_method_display }}{% if latest_payment.razorpay_method %} · {{ latest_payment.razorpay_method|title }}{% endif %}</dd></div>
+          <div class="buyer-summary-row"><dt>Status</dt><dd><span class="buyer-status buyer-status--{{ latest_payment.payment_status|lower }}">{{ latest_payment.get_payment_status_display }}</span></dd></div>
+          {% if latest_payment.transaction_reference %}<div class="buyer-summary-row"><dt>Transaction ID</dt><dd>{{ latest_payment.transaction_reference }}</dd></div>{% endif %}
+          {% if latest_payment.payment_date %}<div class="buyer-summary-row"><dt>Payment date</dt><dd>{{ latest_payment.payment_date|date:"d M Y, H:i" }}</dd></div>{% endif %}
+        </dl>
+      {% else %}<p class="buyer-panel-lead">No payment has been recorded for this order.</p>{% endif %}
+    </article>
+  </section>
+
+  <section class="buyer-panel buyer-payment-history-panel" aria-labelledby="buyer-payment-history-heading">
+    <div class="buyer-page-top"><div><p class="buyer-page-kicker">Records</p><h2 id="buyer-payment-history-heading">Payment history</h2><p>Payment attempts and confirmation status for this order.</p></div></div>
+    {% if payments %}
+      <div class="buyer-payment-history">{% for payment in payments %}
+        <article class="buyer-payment-record">
+          <header><div><strong>Payment #{{ payment.payment_id }}</strong><p>{{ payment.submitted_at|default:payment.payment_date|date:"d M Y, H:i"|default:"Date not recorded" }} · {{ payment.get_payment_method_display }} · {{ payment.amount|inr }}</p></div><span class="buyer-status buyer-status--{{ payment.payment_status|lower }}">{{ payment.get_payment_status_display }}</span></header>
+          {% if payment.transaction_reference %}<p>Reference: {{ payment.transaction_reference }}</p>{% endif %}
+          {% if payment.razorpay_method %}<p>Razorpay method: {{ payment.razorpay_method|title }}</p>{% endif %}
+          {% if payment.payment_date %}<p>Payment date: {{ payment.payment_date|date:"d M Y, H:i" }}</p>{% endif %}
+          {% if payment.payment_proof %}<p><a href="{{ payment.payment_proof.url }}">View submitted proof</a></p>{% endif %}
+          {% if payment.verified_at and payment.payment_method != 'RAZORPAY' %}<p>Reviewed {{ payment.verified_at|date:"d M Y, H:i" }}{% if payment.verified_by %} by {{ payment.verified_by.name }}{% endif %}</p>{% endif %}
+          {% if payment.remarks %}<p>Note: {{ payment.remarks }}</p>{% endif %}
+        </article>
+      {% endfor %}</div>
+    {% else %}<div class="buyer-empty-state"><h3>No payment attempts yet</h3><p>After confirming delivery, use Razorpay Checkout to pay the final amount.</p></div>{% endif %}
+  </section>
+</div></main>
+{% endblock %}
+{% block extra_js %}{{ block.super }}{% if can_pay_online %}<script src="https://checkout.razorpay.com/v1/checkout.js" defer></script><script src="{% static 'js/pages/buyer-razorpay.js' %}" defer></script>{% endif %}{% endblock %}

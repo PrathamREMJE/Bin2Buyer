@@ -1,16 +1,19 @@
 import logging
+from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.utils.dateparse import parse_date
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts.permissions import seller_required
-from materials.models import MaterialRate
+from materials.models import Material, MaterialRate
+from orders.models import BuyerOrder, BuyerPayment
 
 from .forms import (
     InspectionForm, PickupRequestForm, SellerPaymentDisputeForm,
@@ -349,6 +352,115 @@ def _driver_pickups_for_user(user):
     return PickupRequest.objects.filter(assigned_driver=user)
 
 
+DRIVER_PICKUP_SORTS = {
+    "id_asc": ("request_id",),
+    "id_desc": ("-request_id",),
+    "newest": ("-created_at", "-request_id"),
+    "oldest": ("created_at", "request_id"),
+    "quantity_asc": ("estimated_weight", "request_id"),
+    "quantity_desc": ("-estimated_weight", "request_id"),
+    "pickup_earliest": ("preferred_date", "preferred_time", "request_id"),
+    "pickup_latest": ("-preferred_date", "-preferred_time", "-request_id"),
+}
+
+
+def _driver_pickup_list_context(request, pickups, *, available):
+    """Apply validated list filters while keeping the caller's authorization scope."""
+    params = request.GET
+    material_options = Material.objects.filter(
+        pickup_requests__in=pickups.values("pk")
+    ).distinct().order_by("material_name")
+    sort = params.get("sort", "pickup_earliest").strip()
+    if sort not in DRIVER_PICKUP_SORTS:
+        sort = "pickup_earliest"
+
+    filter_errors = []
+    status = params.get("status", "").strip()
+    if not available:
+        valid_statuses = {value for value, _label in PickupRequest.STATUS_CHOICES}
+        if status not in valid_statuses:
+            status = ""
+        elif status:
+            pickups = pickups.filter(request_status=status)
+    else:
+        status = ""
+
+    material_id = params.get("material", "").strip()
+    if material_id:
+        if material_id.isdigit():
+            pickups = pickups.filter(material_id=int(material_id))
+        else:
+            material_id = ""
+
+    pickup_date = params.get("pickup_date", "").strip()
+    if pickup_date:
+        parsed_date = parse_date(pickup_date)
+        if parsed_date:
+            pickups = pickups.filter(preferred_date=parsed_date)
+        else:
+            filter_errors.append("Enter a valid pickup date.")
+
+    quantity_values = {}
+    for key, lookup, label in (
+        ("min_quantity", "estimated_weight__gte", "Minimum quantity"),
+        ("max_quantity", "estimated_weight__lte", "Maximum quantity"),
+    ):
+        value = params.get(key, "").strip()
+        quantity_values[key] = value
+        if not value:
+            continue
+        try:
+            quantity = Decimal(value)
+        except (InvalidOperation, ValueError):
+            filter_errors.append(f"{label} must be a valid number.")
+            continue
+        if not quantity.is_finite() or quantity < 0:
+            filter_errors.append(f"{label} must be zero or greater.")
+            continue
+        pickups = pickups.filter(**{lookup: quantity})
+
+    min_quantity = quantity_values["min_quantity"]
+    max_quantity = quantity_values["max_quantity"]
+    try:
+        if min_quantity and max_quantity and Decimal(min_quantity) > Decimal(max_quantity):
+            filter_errors.append("Minimum quantity cannot exceed maximum quantity.")
+            pickups = pickups.none()
+    except (InvalidOperation, ValueError):
+        pass
+
+    location = params.get("location", "").strip()[:100]
+    if location:
+        pickups = pickups.filter(pickup_address__icontains=location)
+
+    pickups = pickups.select_related("material").order_by(*DRIVER_PICKUP_SORTS[sort])
+    sort_options = [
+        ("id_asc", "Request ID: Low to High"),
+        ("id_desc", "Request ID: High to Low"),
+        ("newest", "Newest Assigned First" if not available else "Newest First"),
+        ("oldest", "Oldest First"),
+        ("quantity_asc", "Quantity: Low to High"),
+        ("quantity_desc", "Quantity: High to Low"),
+        ("pickup_earliest", "Pickup Date: Earliest First"),
+        ("pickup_latest", "Pickup Date: Latest First"),
+    ]
+    filters_applied = any((status, material_id, pickup_date, min_quantity, max_quantity, location))
+    return {
+        "pickups": pickups,
+        "sort": sort,
+        "sort_options": sort_options,
+        "materials": material_options,
+        "selected_material": material_id,
+        "selected_status": status,
+        "pickup_date_filter": pickup_date,
+        "min_quantity_filter": min_quantity,
+        "max_quantity_filter": max_quantity,
+        "location_filter": location,
+        "status_choices": PickupRequest.STATUS_CHOICES if not available else (),
+        "filters_applied": filters_applied,
+        "filter_errors": filter_errors,
+    }
+
+
 @login_required
 def driver_dashboard(request):
     if not _active_driver_only(request):
@@ -357,13 +469,38 @@ def driver_dashboard(request):
     available = PickupRequest.objects.filter(
         request_status="PENDING", assigned_driver__isnull=True
     )
+    available_buyer_deliveries = BuyerOrder.objects.filter(
+        order_status="READY_FOR_DRIVER", assigned_driver__isnull=True,
+    )
     context = {
         "available_count": available.count(),
+        "available_buyer_deliveries_count": available_buyer_deliveries.count(),
+        "available_buyer_deliveries": available_buyer_deliveries.select_related(
+            "organization", "rate", "rate__material",
+        ).order_by("order_date")[:5],
         "assigned_count": mine.filter(request_status__in=("PENDING", "ASSIGNED")).count(),
         "in_progress_count": mine.filter(request_status="IN_PROGRESS").count(),
         "completed_count": mine.filter(request_status="COMPLETED").count(),
         "inspected_count": Collection.objects.filter(driver=request.user, collection_status="INSPECTED").count(),
         "recent_pickups": mine.select_related("material").order_by("-created_at")[:5],
+        "driver_buyer_payment_requests": BuyerPayment.objects.filter(
+            Q(collected_by=request.user) | Q(collected_by__isnull=True, order__assigned_driver=request.user),
+            order__assigned_driver=request.user,
+            payment_status__in=("PENDING", "PENDING_BUYER_CONFIRMATION", "DISPUTED"),
+        ).exclude(payment_method="RAZORPAY").select_related(
+            "order", "order__rate", "order__rate__material", "organization", "paid_by",
+        ).order_by("submitted_at", "payment_id"),
+        "driver_buyer_payment_history": BuyerPayment.objects.filter(
+            collected_by=request.user,
+            payment_status__in=("PAID", "FAILED"),
+        ).select_related(
+            "order", "order__rate", "order__rate__material", "organization", "paid_by",
+        ).order_by("-verified_at", "-payment_id")[:5],
+        "driver_buyer_payments_pending_count": BuyerPayment.objects.filter(
+            Q(collected_by=request.user) | Q(collected_by__isnull=True, order__assigned_driver=request.user),
+            order__assigned_driver=request.user,
+            payment_status__in=("PENDING", "PENDING_BUYER_CONFIRMATION", "DISPUTED"),
+        ).exclude(payment_method="RAZORPAY").count(),
     }
     return render(request, "driver/dashboard.html", context)
 
@@ -374,8 +511,10 @@ def driver_available_pickups(request):
         return _driver_forbidden(request)
     pickups = PickupRequest.objects.filter(
         request_status="PENDING", assigned_driver__isnull=True
-    ).select_related("material").order_by("preferred_date", "preferred_time", "created_at")
-    return render(request, "driver/pickup_list.html", {"pickups": pickups, "list_title": "Available Pickups", "available": True})
+    )
+    context = _driver_pickup_list_context(request, pickups, available=True)
+    context.update({"list_title": "Available Pickups", "available": True})
+    return render(request, "driver/pickup_list.html", context)
 
 
 @login_required
@@ -412,10 +551,10 @@ def driver_accept_pickup(request, request_id):
 def driver_assigned_pickups(request):
     if not _active_driver_only(request):
         return _driver_forbidden(request)
-    pickups = _driver_pickups_for_user(request.user).select_related(
-        "material"
-    ).order_by("preferred_date", "preferred_time", "-created_at")
-    return render(request, "driver/pickup_list.html", {"pickups": pickups, "list_title": "My Assigned Pickups", "available": False})
+    pickups = _driver_pickups_for_user(request.user)
+    context = _driver_pickup_list_context(request, pickups, available=False)
+    context.update({"list_title": "My Assigned Pickups", "available": False})
+    return render(request, "driver/pickup_list.html", context)
 
 
 @login_required

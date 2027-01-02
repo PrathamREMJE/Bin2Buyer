@@ -1,0 +1,32 @@
+{% extends 'layouts/authenticated_base.html' %}
+{% block title %}Payment Receipt #{{ payment.payment_id }} | Bin2Buyer{% endblock %}
+{% block page_heading %}Payment receipt{% endblock %}
+{% block extra_css %}{{ block.super }}
+<style>
+  .buyer-payment-receipt{max-width:760px;margin:24px auto;padding:28px;border:1px solid #dce7df;border-radius:14px;background:#fff;color:#17212b}
+  .buyer-payment-receipt header{display:flex;justify-content:space-between;gap:20px;padding-bottom:18px;border-bottom:2px solid #075c46}
+  .buyer-payment-receipt h2{margin:0;color:#075c46}.buyer-payment-receipt dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px;margin:24px 0}
+  .buyer-payment-receipt dl div{min-width:0}.buyer-payment-receipt dt{color:#68786e;font-size:12px;font-weight:700}.buyer-payment-receipt dd{margin:4px 0 0;overflow-wrap:anywhere;font-weight:650}
+  .buyer-payment-receipt .receipt-state{padding:12px;border-radius:8px;background:#f0f7f2;color:#075c46;font-weight:750}
+  @media print{.b2b-app-sidebar,.b2b-app-header,.b2b-app-footer,.b2b-app-mobile-nav,.receipt-actions{display:none!important}.b2b-app-workspace,.b2b-app-content{display:block;width:100%;padding:0}.buyer-payment-receipt{max-width:none;margin:0;border:0;padding:0}}
+  @media(max-width:600px){.buyer-payment-receipt{padding:18px}.buyer-payment-receipt header{flex-direction:column}.buyer-payment-receipt dl{grid-template-columns:1fr}}
+</style>{% endblock %}
+{% block dashboard_content %}
+<article class="buyer-payment-receipt">
+  <div class="receipt-actions"><button class="buyer-primary-btn" type="button" onclick="window.print()">Print / Save as PDF</button> <a href="{% url 'driver-delivery-detail' payment.order_id %}">Back to delivery</a></div>
+  <header><div><h2>Bin2Buyer</h2><p>Buyer payment collection receipt</p></div><div><strong>Receipt B2B-PAY-{{ payment.payment_id|stringformat:"06d" }}</strong><br>Recorded {{ payment.submitted_at|date:"d M Y, H:i" }}</div></header>
+  <dl>
+    <div><dt>Buyer organization</dt><dd>{{ payment.organization.company_name }}</dd></div>
+    <div><dt>Buyer contact</dt><dd>{{ payment.paid_by.name }} · {{ payment.paid_by.email }}</dd></div>
+    <div><dt>Order</dt><dd>#{{ payment.order_id }}</dd></div>
+    <div><dt>Material</dt><dd>{{ payment.order.rate.material.material_name }} / Grade {{ payment.order.rate.quality_grade }}</dd></div>
+    <div><dt>Delivered quantity</dt><dd>{{payment.order.delivery.delivered_quantity|quantity}} kg</dd></div>
+    <div><dt>Rate per kg</dt><dd>{{payment.order.selling_rate|inr}}</dd></div>
+    <div><dt>Amount collected</dt><dd>{{payment.amount|inr}}</dd></div>
+    <div><dt>Payment method</dt><dd>{{ payment.get_payment_method_display }}</dd></div>
+    <div><dt>Transaction reference</dt><dd>{{ payment.transaction_reference|default:"Not applicable" }}</dd></div>
+    <div><dt>Collected by</dt><dd>{{ payment.collected_by.name }}</dd></div>
+  </dl>
+  <p class="receipt-state">Status: {{ payment.get_payment_status_display }}.{% if payment.payment_method == 'RAZORPAY' %} Razorpay payment confirmation is handled automatically by server-side verification.{% else %} The assigned driver verifies receipt before manual payment is final.{% endif %}</p>
+</article>
+{% endblock %}

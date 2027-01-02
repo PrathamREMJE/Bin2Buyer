@@ -8,7 +8,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="dash-page b2b-app-shell{% if request.user.role == 'SELLER' %} seller-portal-shell{% endif %}">
+<div class="dash-page b2b-app-shell{% if request.user.role == 'SELLER' %} seller-portal-shell{% elif request.user.role == 'BUYER_MANAGER' %} seller-portal-shell manager-portal-shell{% endif %}">
   {% include 'partials/authenticated_navigation.html' %}
   <div class="b2b-app-workspace">
     <header class="b2b-app-header">

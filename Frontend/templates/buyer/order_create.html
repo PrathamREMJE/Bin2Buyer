@@ -1,22 +1,25 @@
 {% extends 'layouts/authenticated_base.html' %}
 {% load static %}
-
-{% block title %}Create Buyer Order | Bin2Buyer{% endblock %}
-{% block page_heading %}Create buyer order{% endblock %}
-{% block extra_css %}{{ block.super }}{% endblock %}
-
+{% block title %}Create Purchase Order | Bin2Buyer{% endblock %}
+{% block page_heading %}Create purchase order{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/buyer-portal.css' %}">{% endblock %}
 {% block dashboard_content %}
-<main class="dash-main"><div class="dash-wrap">
-    {% if form.non_field_errors %}<div class="dash-alert is-error">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
-    <section class="dash-card">
-      <h1>Create buyer order</h1><p class="dash-card-sub">The request will remain pending until an authorised approval workflow processes it.</p>
-      <form method="post" class="buyer-form">
-        {% csrf_token %}
-        {% for field in form %}
-          <div class="buyer-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<p class="buyer-error">{{ error }}</p>{% endfor %}</div>
-        {% endfor %}
-        <div class="buyer-actions"><button class="buyer-primary-btn" type="submit">Submit order</button><a class="buyer-secondary-btn" href="{% url 'buyer-catalogue' %}">Cancel</a></div>
+<main class="dash-main buyer-workspace"><div class="dash-wrap">
+  <nav class="buyer-page-actions"><a class="buyer-quiet-cta" href="{% url 'buyer-catalogue' %}">&larr; Back to catalogue</a><a class="buyer-quiet-cta" href="{% url 'buyer-order-list' %}">Order history</a></nav>
+  <header class="buyer-page-top"><div><p class="buyer-page-kicker">Purchase request</p><h1>Prepare your order</h1><p>Choose a material grade, enter the quantity, and provide the delivery address. Stock is checked and reserved when submitted.</p></div></header>
+  {% if form.non_field_errors %}<div class="dash-alert is-error" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+  <div class="buyer-main-grid">
+    <section class="buyer-panel"><h2>Order information</h2><p class="buyer-panel-lead">The server rechecks stock at submission time and saves the rate used for this request.</p>
+      <form method="post" class="buyer-form-grid" data-buyer-order-form>{% csrf_token %}
+        {% for field in form %}<div class="buyer-form-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<p class="buyer-form-hint">{{ field.help_text }}</p>{% endif %}{% for error in field.errors %}<p class="buyer-form-error">{{ error }}</p>{% endfor %}{% if field.name == 'rate' %}<p class="buyer-form-hint" data-buyer-stock-hint>{% if selected_available_quantity != None %}Remaining orderable stock: {{selected_available_quantity|quantity}} kg{% else %}Choose a material grade to see remaining orderable stock.{% endif %}</p>{% endif %}</div>{% endfor %}
+        <section class="buyer-panel" data-buyer-order-quote hidden aria-live="polite"><p class="buyer-page-kicker">Order estimate</p><h3 data-quote-material></h3><dl class="buyer-summary-list"><div class="buyer-summary-row"><dt>Selling rate</dt><dd data-quote-rate></dd></div><div class="buyer-summary-row"><dt>Available to order</dt><dd data-quote-available></dd></div><div class="buyer-summary-row"><dt>Requested quantity</dt><dd data-quote-quantity></dd></div></dl><div class="buyer-price-total"><span>Estimated total</span><strong data-quote-total></strong></div><p class="buyer-form-hint">Estimate only. Stock and total are validated and saved by the server when you submit.</p></section>
+        <div class="buyer-callout">Submitting reserves the requested quantity from current inventory. The delivery request then appears for an active driver to claim.</div>
+        <div class="buyer-action-row"><button class="buyer-cta" type="submit">Submit purchase request</button><a class="buyer-quiet-cta" href="{% url 'buyer-catalogue' %}">Cancel</a></div>
       </form>
+      {{ catalogue_options|json_script:"buyer-order-catalogue-data" }}
     </section>
-  </div></main>
+    <aside class="buyer-panel"><p class="buyer-page-kicker">What happens next</p><h2>From request to delivery</h2><div class="buyer-order-progress"><span class="is-current">Request submitted</span><span>Driver claims</span><span>Delivery</span><span>Buyer confirms</span></div><p class="buyer-panel-lead">You can follow the order status from Order History. Payment is collected after you confirm the delivered material.</p><a class="buyer-quiet-cta" href="{% url 'buyer-order-list' %}">Open order history</a></aside>
+  </div>
+</div></main>
 {% endblock %}
+{% block extra_js %}{{ block.super }}<script src="{% static 'js/pages/buyer-order-quote.js' %}" defer></script>{% endblock %}

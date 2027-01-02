@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from inventory.models import Inventory
+from number_formatting import format_inr, format_quantity
 
 from materials.models import MaterialRate
 from .models import Collection, PickupRequest, SellerPayment
@@ -143,7 +144,7 @@ def accept_pickup_request(request_id, driver_id):
 
 
 def approve_warehouse_collection(collection_id, admin_id):
-    """Approve one eligible warehouse collection and create its inventory batch."""
+    """Verify a collection; inventory is created after seller payment becomes paid."""
     return _decide_warehouse_collection(collection_id, admin_id, "APPROVE")
 
 
@@ -208,26 +209,12 @@ def _decide_warehouse_collection(collection_id, admin_id, decision, rejection_re
         if collection.purchase_rate <= 0 or collection.total_amount <= 0:
             return WarehouseDecisionResult(WAREHOUSE_INELIGIBLE, collection.pk)
 
-        try:
-            with transaction.atomic():
-                Inventory.objects.create(
-                    collection=collection,
-                    rate=collection.rate,
-                    available_quantity=collection.actual_weight,
-                )
-        except IntegrityError:
-            if Inventory.objects.filter(collection_id=collection.pk).exists():
-                return WarehouseDecisionResult(WAREHOUSE_STALE, collection.pk)
-            raise
-
         collection.warehouse_verification_status = "VERIFIED"
-        collection.collection_status = "COMPLETED"
         collection.warehouse_reviewed_by = admin_user
         collection.warehouse_reviewed_at = timezone.now()
         collection.warehouse_rejection_reason = ""
         collection.save(update_fields=(
             "warehouse_verification_status",
-            "collection_status",
             "warehouse_reviewed_by",
             "warehouse_reviewed_at",
             "warehouse_rejection_reason",
@@ -289,7 +276,7 @@ def record_seller_payment(collection_id, driver_id, payment_method, transaction_
     if pickup.request_status != "COMPLETED" or collection.collection_status != "WAREHOUSE_PENDING":
         return SellerPaymentResult(SELLER_PAYMENT_STALE, collection.pk)
     if (
-        collection.warehouse_verification_status != "PENDING"
+        collection.warehouse_verification_status not in ("PENDING", "VERIFIED")
         or collection.seller_offer_status != "ACCEPTED"
         or not _has_valid_offer_snapshots(collection, pickup)
         or collection.total_amount is None
@@ -322,7 +309,7 @@ def record_seller_payment(collection_id, driver_id, payment_method, transaction_
         )
     notify_user_after_commit(
         payment.seller_id,
-        f"Money to receive: driver {driver.name} recorded ₹{payment.amount} "
+        f"Money to receive: driver {driver.name} recorded {format_inr(payment.amount)} "
         f"for pickup request #{pickup.pk}. Please confirm receipt or report a problem.",
         "PAYMENT",
     )
@@ -362,6 +349,28 @@ def confirm_seller_payment_received(payment_id, seller_id):
         "PAYMENT",
     )
     return SellerPaymentVerificationResult(SELLER_PAYMENT_CONFIRMED, payment.pk)
+
+
+@transaction.atomic
+def reconcile_paid_collection_inventory(payment_id):
+    """Repair a paid collection whose inventory batch was not created historically.
+
+    This deliberately requires a persisted successful payment and an explicit
+    seller or admin confirmation timestamp. It uses the same locked, idempotent
+    inventory creation path as payment confirmation.
+    """
+    locked = _lock_seller_payment_context(payment_id)
+    if locked is None:
+        return False
+    pickup, collection, payment = locked
+    if (
+        payment.payment_status != "PAID"
+        or not (payment.seller_confirmed_at or payment.verified_at)
+        or payment.seller_id != pickup.seller_id
+        or payment.amount != collection.total_amount
+    ):
+        return False
+    return _add_collection_to_inventory(collection, pickup)
 
 
 @transaction.atomic
@@ -712,8 +721,8 @@ def generate_seller_offer(collection_or_id):
         collection.request.seller_id,
         "Your waste inspection is complete. "
         f"{collection.request.material.material_name}, Grade {collection.quality_grade}: "
-        f"Rs. {collection.purchase_rate}/kg for {collection.actual_weight} kg, "
-        f"total Rs. {collection.total_amount}. Review pickup request #{collection.request_id}.",
+        f"{format_inr(collection.purchase_rate)}/kg for {format_quantity(collection.actual_weight)} kg, "
+        f"total {format_inr(collection.total_amount)}. Review pickup request #{collection.request_id}.",
         "PICKUP",
         target_url=reverse("seller_pickup_detail", args=(collection.request_id,)),
         title=f"New offer: {collection.request.material.material_name}",
