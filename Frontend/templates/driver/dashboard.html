@@ -32,10 +32,16 @@
     </section>
 
     <nav class="driver-actions" aria-label="Driver actions">
-      <a class="sp-primary driver-action-primary" href="{% url 'driver-pickup-available-list' %}"><span>Browse available pickups</span><span aria-hidden="true">â†’</span></a>
-      <a class="sp-primary driver-action-secondary" href="{% url 'driver-pickup-assigned-list' %}"><span>My assigned pickups</span><span aria-hidden="true">â†’</span></a>
-      <a class="sp-primary driver-action-secondary" href="{% url 'driver-delivery-list' %}"><span>My buyer deliveries</span><span aria-hidden="true">â†’</span></a>
+      <a class="sp-primary driver-action-primary" href="{% url 'driver-pickup-available-list' %}"><span>Browse available pickups</span><span aria-hidden="true">→</span></a>
+      <a class="sp-primary driver-action-secondary" href="{% url 'driver-pickup-assigned-list' %}"><span>My assigned pickups</span><span aria-hidden="true">→</span></a>
+      <a class="sp-primary driver-action-secondary" href="{% url 'driver-delivery-list' %}"><span>My buyer deliveries</span><span aria-hidden="true">→</span></a>
+      <a class="sp-primary driver-action-primary" href="{% url 'driver-available-delivery-list' %}"><span>Buyer deliveries ({{ available_buyer_deliveries_count|default:0 }})</span><span aria-hidden="true">&rarr;</span></a>
     </nav>
+
+    <section class="dash-card sp-recent" aria-labelledby="available-buyer-deliveries-heading">
+      <div class="sp-section-heading"><div><p class="dash-eyebrow driver-card-eyebrow">Buyer deliveries</p><h2 id="available-buyer-deliveries-heading">Available delivery requests</h2><p class="dash-card-sub">{{ available_buyer_deliveries_count|default:0 }} requests can be claimed by an active driver.</p></div><a class="sp-text-link" href="{% url 'driver-available-delivery-list' %}">Browse all</a></div>
+      {% if available_buyer_deliveries %}<div class="sp-request-list">{% for order in available_buyer_deliveries %}<a class="sp-request-row" href="{% url 'driver-available-delivery-list' %}"><span class="driver-row-main"><strong>Order #{{ order.order_id }} · {{ order.rate.material.material_name }}</strong><small>{{ order.organization.company_name }} · {{order.approved_quantity|quantity}} kg · {{order.total_amount|inr}}</small><small>{{ order.delivery_address }}</small></span><span class="sp-status">Available</span></a>{% endfor %}</div>{% else %}<div class="sp-empty">No buyer delivery requests are waiting for a driver.</div>{% endif %}
+    </section>
 
     <section class="dash-card sp-recent">
       <div class="sp-section-heading">
@@ -44,15 +50,15 @@
           <h2>Recent assigned pickups</h2>
           <p class="dash-card-sub">Only work assigned to your account is shown.</p>
         </div>
-        <a class="sp-text-link" href="{% url 'driver-pickup-assigned-list' %}">View all â†’</a>
+        <a class="sp-text-link" href="{% url 'driver-pickup-assigned-list' %}">View all →</a>
       </div>
       {% if recent_pickups %}
         <div class="sp-request-list">
           {% for pickup in recent_pickups %}
             <a class="sp-request-row" href="{% url 'driver-pickup-assigned-detail' pickup.request_id %}">
               <span class="driver-row-main">
-                <strong>Request #{{ pickup.request_id }} Â· {{ pickup.material.material_name }}</strong>
-                <small>{{ pickup.preferred_date|date:"d M Y" }} Â· {{ pickup.pickup_address }}</small>
+                <strong>Request #{{ pickup.request_id }} · {{ pickup.material.material_name }}</strong>
+                <small>{{ pickup.preferred_date|date:"d M Y" }} · {{ pickup.pickup_address }}</small>
                 <small>Workers Required by Seller: {{ pickup.workers_required }}</small>
               </span>
               <span class="sp-status sp-status-{{ pickup.request_status|lower }}">{% if pickup.request_status == 'PENDING' and pickup.assigned_driver_id %}Assigned{% else %}{{ pickup.get_request_status_display }}{% endif %}</span>
@@ -62,10 +68,15 @@
       {% else %}
         <div class="sp-empty">
           No pickups are assigned to you yet.<br>
-          <a class="sp-text-link" href="{% url 'driver-pickup-available-list' %}">Browse available pickups â†’</a>
+          <a class="sp-text-link" href="{% url 'driver-pickup-available-list' %}">Browse available pickups →</a>
         </div>
       {% endif %}
     </section>
+
+    <section class="dash-card sp-recent" aria-labelledby="driver-buyer-payment-heading">
+      <div class="sp-section-heading"><div><p class="dash-eyebrow driver-card-eyebrow">Buyer deliveries</p><h2 id="driver-buyer-payment-heading">Buyer payment verification</h2><p class="dash-card-sub">{{ driver_buyer_payments_pending_count|default:0 }} payment(s) awaiting your verification</p></div><a class="sp-text-link" href="{% url 'driver-delivery-list' %}">View deliveries</a></div>
+      {% if driver_buyer_payment_requests %}<div class="sp-request-list">{% for payment in driver_buyer_payment_requests %}<article class="sp-request-row"><span class="driver-row-main"><strong>Order #{{ payment.order_id }} · {{ payment.order.rate.material.material_name }}</strong><small>Buyer: {{ payment.paid_by.name }} · {{ payment.organization.company_name }}</small><small>{{ payment.amount|inr }} · {{ payment.get_payment_method_display }}{% if payment.transaction_reference %} · Ref {{ payment.transaction_reference }}{% endif %}</small><small>Submitted {{ payment.submitted_at|date:"d M Y, H:i" }}</small></span><span class="sp-status">{{ payment.get_payment_status_display }}</span><a class="sp-primary" href="{% url 'driver-buyer-payment-verification' payment.payment_id %}">Review payment</a></article>{% endfor %}</div>{% else %}<div class="sp-empty">Buyer payment requests appear here after a buyer submits payment details for one of your deliveries.</div>{% endif %}
+      {% if driver_buyer_payment_history %}<h3>Recent verified payments</h3><div class="sp-request-list">{% for payment in driver_buyer_payment_history %}<a class="sp-request-row" href="{% url 'driver-buyer-payment-receipt' payment.payment_id %}"><span class="driver-row-main"><strong>Order #{{ payment.order_id }} · {{ payment.paid_by.name }}</strong><small>{{ payment.order.rate.material.material_name }} · {{ payment.amount|inr }} · {{ payment.get_payment_method_display }}</small></span><span class="sp-status">{{ payment.get_payment_status_display }}</span></a>{% endfor %}</div>{% endif %}    </section>
 
     <section class="dash-card driver-workflow-card" aria-labelledby="driver-workflow-heading">
       <div class="sp-section-heading">
@@ -79,19 +90,19 @@
           <span class="driver-workflow-step">1</span>
           <strong>Find available work</strong>
           <small>Browse seller requests and accept a suitable pickup.</small>
-          <span class="driver-workflow-arrow" aria-hidden="true">â†’</span>
+          <span class="driver-workflow-arrow" aria-hidden="true">→</span>
         </a>
         <a href="{% url 'driver-pickup-assigned-list' %}">
           <span class="driver-workflow-step">2</span>
           <strong>Complete the collection</strong>
           <small>Open assigned work and update it through collection and inspection.</small>
-          <span class="driver-workflow-arrow" aria-hidden="true">â†’</span>
+          <span class="driver-workflow-arrow" aria-hidden="true">→</span>
         </a>
         <a href="{% url 'driver-delivery-list' %}">
           <span class="driver-workflow-step">3</span>
           <strong>Review buyer deliveries</strong>
           <small>Track completed collections that have reached buyer delivery status.</small>
-          <span class="driver-workflow-arrow" aria-hidden="true">â†’</span>
+          <span class="driver-workflow-arrow" aria-hidden="true">→</span>
         </a>
       </div>
     </section>

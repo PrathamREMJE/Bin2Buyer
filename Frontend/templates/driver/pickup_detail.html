@@ -25,7 +25,7 @@
         <h2>Pickup Details</h2>
         <dl class="dash-dl">
           <div class="dash-dl-row"><dt>Material</dt><dd>{{ pickup.material.material_name }}</dd></div>
-          <div class="dash-dl-row"><dt>Estimated weight</dt><dd>{{ pickup.estimated_weight }} kg</dd></div>
+          <div class="dash-dl-row"><dt>Estimated weight</dt><dd>{{pickup.estimated_weight|quantity}} kg</dd></div>
           <div class="dash-dl-row"><dt>Pickup address</dt><dd>{{ pickup.pickup_address }}</dd></div>
           <div class="dash-dl-row"><dt>Preferred date</dt><dd>{{ pickup.preferred_date|date:"d M Y" }}</dd></div>
           <div class="dash-dl-row"><dt>Preferred time</dt><dd>{% if pickup.preferred_time %}{{ pickup.preferred_time|time:"H:i" }}{% else %}Not specified{% endif %}</dd></div>
@@ -58,10 +58,10 @@
             </div>
             <dl class="dash-dl">
               <div class="dash-dl-row"><dt>Material</dt><dd>{{ pickup.material.material_name }}</dd></div>
-              {% if collection.actual_weight != None %}<div class="dash-dl-row"><dt>Actual weight</dt><dd>{{ collection.actual_weight }} kg</dd></div>{% endif %}
+              {% if collection.actual_weight != None %}<div class="dash-dl-row"><dt>Actual weight</dt><dd>{{collection.actual_weight|quantity}} kg</dd></div>{% endif %}
               {% if collection.quality_grade %}<div class="dash-dl-row"><dt>Quality grade</dt><dd>{{ collection.quality_grade }}</dd></div>{% endif %}
-              {% if collection.purchase_rate != None %}<div class="dash-dl-row"><dt>Purchase rate</dt><dd>&#8377;{{ collection.purchase_rate }} / kg</dd></div>{% endif %}
-              {% if collection.total_amount != None %}<div class="dash-dl-row driver-offer-total"><dt>Total offer amount</dt><dd>&#8377;{{ collection.total_amount }}</dd></div>{% endif %}
+              {% if collection.purchase_rate != None %}<div class="dash-dl-row"><dt>Purchase rate</dt><dd>{{collection.purchase_rate|inr}} / kg</dd></div>{% endif %}
+              {% if collection.total_amount != None %}<div class="dash-dl-row driver-offer-total"><dt>Total offer amount</dt><dd>{{collection.total_amount|inr}}</dd></div>{% endif %}
               <div class="dash-dl-row"><dt>Seller offer status</dt><dd>{{ collection.get_seller_offer_status_display }}</dd></div>
               <div class="dash-dl-row"><dt>Collection status</dt><dd>{{ collection.get_collection_status_display }}</dd></div>
             </dl>
@@ -96,7 +96,7 @@
                   <span class="driver-payment-status driver-payment-status-{{ seller_payment.payment_status|lower }}">{{ seller_payment.get_payment_status_display }}</span>
                 </div>
                 <dl class="dash-dl">
-                  <div class="dash-dl-row"><dt>Amount</dt><dd>&#8377;{{ seller_payment.amount }}</dd></div>
+                  <div class="dash-dl-row"><dt>Amount</dt><dd>{{seller_payment.amount|inr}}</dd></div>
                   <div class="dash-dl-row"><dt>Payment method</dt><dd>{{ seller_payment.get_payment_method_display }}</dd></div>
                   {% if seller_payment.transaction_reference %}<div class="dash-dl-row"><dt>Transaction reference</dt><dd>{{ seller_payment.transaction_reference }}</dd></div>{% endif %}
                   {% if seller_payment.payment_status == 'PAID' and seller_payment.payment_date %}<div class="dash-dl-row"><dt>Payment date</dt><dd>{{ seller_payment.payment_date|date:"d M Y, H:i" }}</dd></div>{% endif %}
@@ -116,7 +116,7 @@
             {% elif can_record_seller_payment %}
               <section class="driver-payment-panel" aria-labelledby="driver-payment-heading">
                 <h3 id="driver-payment-heading">Record payment to seller</h3>
-                <p class="driver-payment-message">Accepted offer amount: <strong>&#8377;{{ collection.total_amount }}</strong>. This amount is payable to the seller from the accepted offer and cannot be changed here.</p>
+                <p class="driver-payment-message">Accepted offer amount: <strong>{{collection.total_amount|inr}}</strong>. This amount is payable to the seller from the accepted offer and cannot be changed here.</p>
                 <p class="driver-payment-help">Cash does not require a transaction reference. UPI requires a transaction reference. The seller will confirm receipt after you submit these details.</p>
                 <form method="post" action="{% url 'driver-pickup-record-payment' pickup.request_id %}" class="driver-payment-form">
                   {% csrf_token %}

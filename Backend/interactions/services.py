@@ -50,7 +50,7 @@ def _schedule_notifications(user_ids, message, notification_type, target_url="",
     transaction.on_commit(create_notifications)
 
 
-def notify_admins_after_commit(permission, message, notification_type):
+def notify_admins_after_commit(permission, message, notification_type, target_url="", title=""):
     try:
         User = get_user_model()
         permissions = (permission,) if isinstance(permission, str) else tuple(permission)
@@ -67,12 +67,12 @@ def notify_admins_after_commit(permission, message, notification_type):
         recipient_ids = User.objects.filter(
             role="ADMIN", status="ACTIVE", is_staff=True,
         ).filter(permission_filter).values_list("pk", flat=True).distinct()
-        _schedule_notifications(recipient_ids, message, notification_type)
+        _schedule_notifications(recipient_ids, message, notification_type, target_url, title)
     except Exception:
         logger.exception("Could not prepare admin notification recipients")
 
 
-def notify_buyer_organization_after_commit(organization_id, message, notification_type):
+def notify_buyer_organization_after_commit(organization_id, message, notification_type, target_url="", title=""):
     try:
         User = get_user_model()
         recipients = User.objects.filter(
@@ -82,12 +82,12 @@ def notify_buyer_organization_after_commit(organization_id, message, notificatio
             status="ACTIVE",
             is_staff=False,
         ).values_list("pk", flat=True)
-        _schedule_notifications(recipients, message, notification_type)
+        _schedule_notifications(recipients, message, notification_type, target_url, title)
     except Exception:
         logger.exception("Could not prepare buyer notification recipients")
 
 
-def notify_driver_after_commit(driver_id, message, notification_type):
+def notify_driver_after_commit(driver_id, message, notification_type, target_url="", title=""):
     try:
         User = get_user_model()
         recipients = User.objects.filter(
@@ -96,9 +96,21 @@ def notify_driver_after_commit(driver_id, message, notification_type):
             status="ACTIVE",
             is_staff=False,
         ).values_list("pk", flat=True)
-        _schedule_notifications(recipients, message, notification_type)
+        _schedule_notifications(recipients, message, notification_type, target_url, title)
     except Exception:
         logger.exception("Could not prepare driver notification recipient")
+
+
+def notify_drivers_after_commit(message, notification_type, target_url="", title=""):
+    """Notify all active, non-staff drivers about newly available work."""
+    try:
+        User = get_user_model()
+        recipients = User.objects.filter(
+            role="DRIVER", status="ACTIVE", is_staff=False,
+        ).values_list("pk", flat=True)
+        _schedule_notifications(recipients, message, notification_type, target_url, title)
+    except Exception:
+        logger.exception("Could not prepare active driver notification recipients")
 
 
 def notify_user_after_commit(user_id, message, notification_type, target_url="", title=""):

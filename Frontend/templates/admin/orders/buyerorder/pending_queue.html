@@ -39,7 +39,7 @@
               <td>{{ order.requested_by.name }}</td>
               <td>{{ order.rate.material.material_name }}</td>
               <td>{{ order.rate.quality_grade }}</td>
-              <td>{{ order.requested_quantity }} kg</td>
+              <td>{{order.requested_quantity|quantity}} kg</td>
               <td>{{ order.order_date|date:"d M Y, H:i" }}</td>
               <td><a class="button" href="{% url 'admin:orders_buyerorder_review' order.pk %}">Review</a></td>
             </tr>

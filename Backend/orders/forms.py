@@ -1,6 +1,5 @@
 from django import forms
 from django.core.exceptions import ValidationError
-from django.db.models import Sum
 from django.contrib.auth import get_user_model
 from waste_collection.forms import LimitedImageField, MAX_WASTE_PHOTO_SIZE
 
@@ -26,7 +25,11 @@ class BuyerOrderForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         catalogue = eligible_catalogue()
-        self.available_by_rate = {item["rate"].rate_id: item["available_quantity"] for item in catalogue}
+        self.orderable_by_rate = {
+            item["rate"].rate_id: item["orderable_quantity"]
+            for item in catalogue
+        }
+        self.available_by_rate = self.orderable_by_rate
         self.fields["rate"].queryset = BuyerOrder._meta.get_field("rate").remote_field.model.objects.filter(
             rate_id__in=self.available_by_rate
         ).select_related("material").order_by("material__material_name", "quality_grade")
@@ -53,23 +56,14 @@ class BuyerOrderForm(forms.ModelForm):
         rate = cleaned_data.get("rate")
         quantity = cleaned_data.get("requested_quantity")
         if rate and quantity:
-            available = self.available_by_rate.get(rate.rate_id)
+            available = self.orderable_by_rate.get(rate.rate_id)
             if available is None:
                 self.add_error("rate", "This stock is no longer available.")
             else:
-                pending_quantity = (
-                    BuyerOrder.objects
-                    .filter(rate_id=rate.rate_id, order_status="PENDING")
-                    .aggregate(total=Sum("requested_quantity"))["total"]
-                    or 0
-                )
-                remaining = available - pending_quantity
-                if remaining < 0:
-                    remaining = 0
-                if quantity > remaining:
+                if quantity > available:
                     self.add_error(
                         "requested_quantity",
-                        f"Requested quantity exceeds remaining orderable stock ({remaining} kg).",
+                        f"Requested quantity exceeds remaining orderable stock ({available} kg).",
                     )
         return cleaned_data
 
@@ -152,7 +146,10 @@ class BuyerRejectedReturnForm(forms.Form):
 
 
 class DeliveryRejectionForm(forms.Form):
-    rejection_reason = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
+    rejection_reason = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 3}),
+        error_messages={"required": "Enter a reason for rejecting this assignment."},
+    )
 
     def clean_rejection_reason(self):
         reason = self.cleaned_data["rejection_reason"].strip()
@@ -164,13 +161,6 @@ class DeliveryRejectionForm(forms.Form):
 class DeliverySubmissionForm(forms.Form):
     delivered_quantity = forms.DecimalField(max_digits=12, decimal_places=3, min_value=0.001,
                                              widget=forms.NumberInput(attrs={"step": "0.001", "min": "0.001"}))
-    delivery_photo = LimitedImageField(error_messages={"required": "Upload delivery evidence.", "invalid_image": "Upload a valid image file."})
-
-    def clean_delivery_photo(self):
-        photo = self.cleaned_data["delivery_photo"]
-        if photo.size > MAX_WASTE_PHOTO_SIZE:
-            raise forms.ValidationError("Image must be 5 MB or smaller.")
-        return photo
 
 
 class BuyerInspectionRejectionForm(forms.Form):
@@ -184,7 +174,7 @@ class BuyerInspectionRejectionForm(forms.Form):
 
 
 class BuyerPaymentSubmissionForm(forms.Form):
-    payment_method = forms.ChoiceField(choices=BuyerPayment.METHOD_CHOICES)
+    payment_method = forms.ChoiceField(choices=(('CASH', 'Cash to driver'), ('UPI', 'UPI'), ('BANK', 'Bank Transfer')))
     transaction_reference = forms.CharField(max_length=100, required=False)
     payment_proof = LimitedImageField(required=False, error_messages={"invalid_image": "Upload a valid payment proof image."})
 
@@ -202,3 +192,29 @@ class BuyerPaymentSubmissionForm(forms.Form):
         if cleaned_data.get("payment_method") == "UPI" and not cleaned_data.get("transaction_reference"):
             self.add_error("transaction_reference", "Enter the UPI transaction reference.")
         return cleaned_data
+
+
+class DriverBuyerPaymentVerificationForm(forms.Form):
+    outcome = forms.ChoiceField(choices=(('PAID', 'Confirm payment received'), ('FAILED', 'Reject payment')))
+    reason = forms.CharField(max_length=1000, required=False, widget=forms.Textarea(attrs={"rows": 3}))
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get("outcome") == "FAILED" and not cleaned_data.get("reason", "").strip():
+            self.add_error("reason", "Explain why the payment was not received.")
+        cleaned_data["reason"] = cleaned_data.get("reason", "").strip()
+        return cleaned_data
+
+
+class BuyerPaymentIssueForm(forms.Form):
+    reason = forms.CharField(
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        error_messages={"required": "Describe the payment issue."},
+    )
+
+    def clean_reason(self):
+        reason = self.cleaned_data["reason"].strip()
+        if not reason:
+            raise forms.ValidationError("Describe the payment issue.")
+        return reason

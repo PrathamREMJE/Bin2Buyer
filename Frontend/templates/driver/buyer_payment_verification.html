@@ -1,0 +1,39 @@
+{% extends 'layouts/authenticated_base.html' %}
+{% load static %}
+{% block title %}Verify Buyer Payment #{{ payment.payment_id }} | Bin2Buyer{% endblock %}
+{% block page_heading %}Verify buyer payment{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/driver-pickups.css' %}">{% endblock %}
+{% block dashboard_content %}
+<main class="dash-main"><div class="dash-wrap driver-page">
+  <p><a class="sp-text-link" href="{% url 'driver-dashboard' %}">&larr; Back to driver dashboard</a></p>
+  {% if messages %}<div class="dash-alerts" role="status" aria-live="polite">{% for message in messages %}<p class="dash-alert{% if 'error' in message.tags %} is-error{% endif %}">{{ message }}</p>{% endfor %}</div>{% endif %}
+  <section class="dash-hero"><div><p class="dash-eyebrow">Buyer payment</p><h1>Order #{{ payment.order_id }}</h1><p>{{ payment.order.rate.material.material_name }} · {{ payment.order.delivery.delivered_quantity|quantity }} kg delivered</p></div><span class="dash-status-pill">{{ payment.get_payment_status_display }}</span></section>
+  <div class="dash-grid">
+    <section class="dash-card"><h2>Buyer and order</h2><dl class="dash-dl">
+      <div class="dash-dl-row"><dt>Buyer</dt><dd>{{ payment.paid_by.name }}</dd></div>
+      <div class="dash-dl-row"><dt>Organization</dt><dd>{{ payment.organization.company_name }}</dd></div>
+      <div class="dash-dl-row"><dt>Buyer contact</dt><dd>{{ payment.paid_by.email }}{% if payment.paid_by.phone %} · {{ payment.paid_by.phone }}{% endif %}</dd></div>
+      <div class="dash-dl-row"><dt>Delivery address</dt><dd>{{ payment.order.delivery_address }}</dd></div>
+      <div class="dash-dl-row"><dt>Delivered quantity</dt><dd>{{ payment.order.delivery.delivered_quantity|quantity }} kg</dd></div>
+      <div class="dash-dl-row"><dt>Rate</dt><dd>{{ payment.order.selling_rate|inr }} / kg</dd></div>
+      <div class="dash-dl-row"><dt>Final payable</dt><dd><strong>{{ payment.amount|inr }}</strong></dd></div>
+    </dl></section>
+    <section class="dash-card"><h2>Submitted payment details</h2><dl class="dash-dl">
+      <div class="dash-dl-row"><dt>Method</dt><dd>{{ payment.get_payment_method_display }}</dd></div>
+      <div class="dash-dl-row"><dt>Transaction reference</dt><dd>{{ payment.transaction_reference|default:"Not provided" }}</dd></div>
+      <div class="dash-dl-row"><dt>Submitted</dt><dd>{{ payment.submitted_at|date:"d M Y, H:i"|default:"Not recorded" }}</dd></div>
+    </dl>
+    {% if payment.payment_proof %}<p><a class="sp-text-link" href="{{ payment.payment_proof.url }}" target="_blank" rel="noopener">View buyer-submitted payment proof</a></p>{% endif %}
+    <p>Only confirm payment after checking that the funds actually reached your account. A screenshot or transaction reference by itself is not confirmation.</p></section>
+  </div>
+  {% if payment.payment_status == 'PENDING' or payment.payment_status == 'PENDING_BUYER_CONFIRMATION' or payment.payment_status == 'DISPUTED' %}
+    <section class="dash-card"><h2>Update payment status</h2>
+      <form method="post" class="buyer-form">{% csrf_token %}
+        <div class="buyer-field"><label for="{{ form.outcome.id_for_label }}">Verification result</label>{{ form.outcome }}{% for error in form.outcome.errors %}<p class="buyer-error">{{ error }}</p>{% endfor %}</div>
+        <div class="buyer-field"><label for="{{ form.reason.id_for_label }}">Reason (required when rejecting)</label>{{ form.reason }}{% for error in form.reason.errors %}<p class="buyer-error">{{ error }}</p>{% endfor %}</div>
+        <button class="sp-primary" type="submit">Save verification</button>
+      </form>
+    </section>
+  {% else %}<section class="dash-card"><h2>Verification complete</h2><p>{{ payment.get_payment_status_display }}{% if payment.verified_at %} · {{ payment.verified_at|date:"d M Y, H:i" }}{% endif %}{% if payment.remarks %} · {{ payment.remarks }}{% endif %}</p>{% if payment.payment_status == 'PAID' %}<a class="sp-text-link" href="{% url 'driver-buyer-payment-receipt' payment.payment_id %}">View payment record</a>{% endif %}</section>{% endif %}
+</div></main>
+{% endblock %}

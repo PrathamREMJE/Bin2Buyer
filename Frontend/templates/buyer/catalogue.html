@@ -1,41 +1,28 @@
 {% extends 'layouts/authenticated_base.html' %}
 {% load static %}
-
-{% block title %}Available Inventory | Bin2Buyer{% endblock %}
+{% block title %}Material Catalogue | Bin2Buyer{% endblock %}
 {% block page_heading %}Material catalogue{% endblock %}
-{% block extra_css %}{{ block.super }}{% endblock %}
-
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/buyer-portal.css' %}">{% endblock %}
 {% block dashboard_content %}
-<main class="dash-main">
-    <div class="dash-wrap">
-      <section class="dash-hero"><div><p class="dash-eyebrow">Verified stock</p><h1>Available inventory</h1><p>Browse eligible warehouse-verified batches and create a purchase request.</p></div></section>
-      <form method="get" class="buyer-filter-bar">
-        <label>Search <input type="search" name="q" value="{{ search }}" placeholder="Material or grade"></label>
-        <label>Grade
-          <select name="grade">
-            <option value="">All grades</option>
-            {% for available_grade in grades %}<option value="{{ available_grade }}" {% if grade == available_grade %}selected{% endif %}>Grade {{ available_grade }}</option>{% endfor %}
-          </select>
-        </label>
-        <button class="buyer-primary-btn" type="submit">Apply</button>
-      </form>
-      {% if catalogue %}
-        <section class="buyer-card-grid">
-          {% for item in catalogue %}
-            <article class="buyer-stock-card">
-              <p class="dash-eyebrow">{{ item.rate.material.material_name }}</p>
-              <h2>Grade {{ item.rate.quality_grade }}</h2>
-              <dl class="dash-dl">
-                <div class="dash-dl-row"><dt>Available quantity</dt><dd>{{ item.available_quantity }} kg</dd></div>
-                <div class="dash-dl-row"><dt>Selling rate</dt><dd>₹{{ item.rate.selling_rate }} / kg</dd></div>
-              </dl>
-              <a class="buyer-primary-btn" href="{% url 'buyer-order-create' %}?rate={{ item.rate.rate_id }}">Request stock</a>
-            </article>
-          {% endfor %}
-        </section>
-      {% else %}
-        <section class="dash-card buyer-empty"><h2>No eligible stock is available</h2><p>Verified inventory will appear here when it becomes available.</p></section>
-      {% endif %}
-    </div>
-</main>
+<main class="dash-main buyer-workspace"><div class="dash-wrap">
+  <section class="dash-hero"><div><p class="dash-eyebrow">Live inventory</p><h1>Material catalogue</h1><p>Browse current active materials and grades. Quantities come from available warehouse inventory and update when stock is reserved or replenished.</p></div><a class="buyer-quiet-cta" href="{% url 'buyer-order-list' %}">View my orders</a></section>
+  <form method="get" class="buyer-filter-panel" role="search">
+    <label class="buyer-filter-search">Search material or grade<input type="search" name="q" value="{{ search }}" placeholder="For example, paper or Grade A"></label>
+    <label>Category<select name="category"><option value="">All categories</option>{% for available_category in categories %}<option value="{{ available_category }}" {% if category == available_category %}selected{% endif %}>{{ available_category }}</option>{% endfor %}</select></label>
+    <label>Quality grade<select name="grade"><option value="">All grades</option>{% for available_grade in grades %}<option value="{{ available_grade }}" {% if grade == available_grade %}selected{% endif %}>Grade {{ available_grade }}</option>{% endfor %}</select></label>
+    <label>Sort by<select name="sort"><option value="name" {% if request.GET.sort == 'name' or not request.GET.sort %}selected{% endif %}>Material name</option><option value="rate_low" {% if request.GET.sort == 'rate_low' %}selected{% endif %}>Rate: low to high</option><option value="rate_high" {% if request.GET.sort == 'rate_high' %}selected{% endif %}>Rate: high to low</option><option value="stock" {% if request.GET.sort == 'stock' %}selected{% endif %}>Available quantity</option></select></label>
+    <button class="buyer-cta" type="submit">Update results</button>
+  </form>
+  <p class="buyer-panel-lead" aria-live="polite">{{ catalogue|length }} material grade{{ catalogue|length|pluralize }} shown{% if search %} for “{{ search }}”{% endif %}{% if grade %} · Grade {{ grade }}{% endif %}</p>
+  {% if catalogue %}<section class="buyer-catalogue-grid" aria-label="Material results">
+    {% for item in catalogue %}<article class="buyer-material-card">
+      <span class="buyer-status buyer-stock-state {% if item.orderable_quantity > 0 %}buyer-stock-state--available{% else %}buyer-stock-state--unavailable{% endif %}">{% if item.orderable_quantity > 0 %}Available{% else %}Unavailable{% endif %}</span>
+      {% if item.rate.material.image %}<img class="buyer-material-image" src="{{ item.rate.material.image.url }}" alt="{{ item.rate.material.material_name }}">{% endif %}
+      <p class="buyer-page-kicker">{% if item.rate.material.category %}{{ item.rate.material.category }} · {% endif %}Grade {{ item.rate.quality_grade }}</p><h2>{{ item.rate.material.material_name }}</h2>
+      {% if item.rate.material.description %}<p>{{ item.rate.material.description|truncatechars:155 }}</p>{% else %}<p>Active material grade listed in the Bin2Buyer catalogue.</p>{% endif %}
+      <div class="buyer-card-meta"><div><span>Total inventory</span><strong>{{item.total_quantity|quantity}} kg</strong></div><div><span>Reserved</span><strong>{{item.reserved_quantity|quantity}} kg</strong></div><div><span>Available now</span><strong>{{item.orderable_quantity|quantity}} kg</strong></div><div><span>Selling rate</span><strong>{{item.rate.selling_rate|inr}} / kg</strong></div></div>
+      <div class="buyer-action-row"><a class="buyer-quiet-cta" href="{% url 'buyer-material-detail' item.rate.rate_id %}">View details</a>{% if item.orderable_quantity > 0 %}<a class="buyer-cta" href="{% url 'buyer-order-create' %}?rate={{ item.rate.rate_id }}">Place order</a>{% else %}<button class="buyer-quiet-cta" type="button" disabled aria-disabled="true">Out of stock</button>{% endif %}</div>
+    </article>{% endfor %}
+  </section>{% else %}<section class="buyer-empty-state"><p class="buyer-page-kicker">No results</p><h2>No active materials match your search</h2><p>Try a different material name or grade. Stock is always read from current inventory.</p><a class="buyer-quiet-cta" href="{% url 'buyer-catalogue' %}">Clear filters</a></section>{% endif %}
+</div></main>
 {% endblock %}

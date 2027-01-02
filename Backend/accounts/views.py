@@ -8,7 +8,7 @@ from django.contrib.auth import (
 from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
-from django.db.models import Q, Sum
+from django.db.models import Prefetch, Q, Sum
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -18,7 +18,7 @@ from accounts.forms import LoginForm, RegistrationForm, SellerProfileForm
 from accounts.models import User
 from accounts.permissions import buyer_required, seller_required
 from organizations.models import BuyerOrganization
-from orders.models import BuyerOrder, Delivery
+from orders.models import BuyerOrder, BuyerPayment, Delivery
 from waste_collection.models import PickupRequest, SellerPayment
 
 
@@ -288,6 +288,7 @@ def buyer_dashboard_view(request):
     )
     recent_orders = (
         organization_orders.select_related("rate", "rate__material", "requested_by")
+        .prefetch_related(Prefetch("payments", queryset=BuyerPayment.objects.order_by("-payment_id")))
         .order_by("-order_date")[:5]
     )
     recent_deliveries = (
@@ -303,11 +304,12 @@ def buyer_dashboard_view(request):
             "organization": request.buyer_organization,
             "managers": active_managers,
             "active_orders_count": organization_orders.filter(
-                order_status__in=("APPROVED", "ASSIGNED", "OUT_FOR_DELIVERY")
+                order_status__in=("READY_FOR_DRIVER", "APPROVED", "ASSIGNED", "OUT_FOR_DELIVERY")
             ).count(),
-            "pending_approvals_count": organization_orders.filter(
-                order_status="PENDING"
+            "awaiting_driver_count": organization_orders.filter(
+                order_status="READY_FOR_DRIVER"
             ).count(),
+            "pending_approvals_count": organization_orders.filter(order_status="PENDING").count(),
             "upcoming_deliveries_count": Delivery.objects.filter(
                 order__organization=request.buyer_organization,
                 delivery_status__in=("PENDING", "OUT_FOR_DELIVERY"),

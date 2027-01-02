@@ -1,28 +1,35 @@
 {% extends 'layouts/authenticated_base.html' %}
 {% load static %}
-
 {% block title %}Order #{{ order.order_id }} | Bin2Buyer{% endblock %}
 {% block page_heading %}Order #{{ order.order_id }}{% endblock %}
-{% block extra_css %}{{ block.super }}{% endblock %}
-
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/buyer-portal.css' %}">{% endblock %}
 {% block dashboard_content %}
-<main class="dash-main"><div class="dash-wrap">
-    {% if messages %}<div class="dash-alerts">{% for message in messages %}<div class="dash-alert">{{ message }}</div>{% endfor %}</div>{% endif %}
-    <section class="dash-card">
-      <p class="dash-eyebrow">Order #{{ order.order_id }}</p><h1>{{ order.rate.material.material_name }} — Grade {{ order.rate.quality_grade }}</h1>
-      <dl class="dash-dl">
-        <div class="dash-dl-row"><dt>Status</dt><dd><span class="dash-status-pill">{{ order.get_order_status_display }}</span></dd></div>
-        <div class="dash-dl-row"><dt>Requested quantity</dt><dd>{{ order.requested_quantity }} kg</dd></div>
-        <div class="dash-dl-row"><dt>Approved quantity</dt><dd>{% if order.approved_quantity %}{{ order.approved_quantity }} kg{% else %}Not approved yet{% endif %}</dd></div>
-        <div class="dash-dl-row"><dt>Delivery address</dt><dd>{{ order.delivery_address }}</dd></div>
-        <div class="dash-dl-row"><dt>Requested by</dt><dd>{{ order.requested_by.name }}</dd></div>
-        <div class="dash-dl-row"><dt>Requested on</dt><dd>{{ order.order_date|date:"d M Y, H:i" }}</dd></div>
-        {% if order.instructions %}<div class="dash-dl-row"><dt>Instructions</dt><dd>{{ order.instructions }}</dd></div>{% endif %}
-      </dl>
-      <a class="buyer-secondary-btn" href="{% url 'buyer-order-list' %}">Back to orders</a>
-      {% if order.order_status == 'DELIVERED' %}<a class="buyer-primary-btn" href="{% url 'buyer-order-payment' order.order_id %}">Payment details</a>{% endif %}
-      {% if order.order_status == 'DELIVERED' and order.invoice_number %}<a class="buyer-primary-btn" href="{% url 'buyer-order-invoice' order.order_id %}">View / print invoice</a>{% endif %}
-      {% if payments %}<section class="dash-card"><h2>Payment history</h2>{% for payment in payments %}<p>Payment #{{ payment.payment_id }} · {{ payment.get_payment_status_display }} · &#8377;{{ payment.amount }} · {{ payment.get_payment_method_display }}{% if payment.payment_date %} · {{ payment.payment_date|date:"d M Y, H:i" }}{% endif %}</p>{% endfor %}</section>{% endif %}
-    </section>
-  </div></main>
+<main class="dash-main buyer-workspace"><div class="dash-wrap">
+  {% if messages %}<div class="dash-alerts" role="status" aria-live="polite">{% for message in messages %}<p class="dash-alert{% if 'error' in message.tags %} is-error{% endif %}">{{ message }}</p>{% endfor %}</div>{% endif %}
+  <nav class="buyer-page-actions"><a class="buyer-quiet-cta" href="{% url 'buyer-order-list' %}">&larr; Back to order history</a>{% if can_pay_online %}<a class="buyer-cta" href="{% url 'buyer-order-payment' order.order_id %}">Pay Now</a>{% elif order.order_status == 'DELIVERED' and not has_paid_payment %}<a class="buyer-quiet-cta" href="{% url 'buyer-order-payment' order.order_id %}">View payment status</a>{% endif %}{% if has_paid_payment and order.invoice_number %}<a class="buyer-quiet-cta" href="{% url 'buyer-order-invoice' order.order_id %}">View paid invoice</a><a class="buyer-cta" href="{% url 'buyer-order-invoice-pdf' order.order_id %}">Download PDF invoice</a>{% endif %}</nav>
+  <header class="buyer-page-top"><div><p class="buyer-page-kicker">Purchase order · {{ order.order_date|date:"d M Y" }}</p><h1>Order #{{ order.order_id }}</h1><p>{{ order.rate.material.material_name }} · Grade {{ order.rate.quality_grade }} · {{order.requested_quantity|quantity}} kg requested</p></div><span class="buyer-status buyer-status--{{ order.order_status|lower }}">{{ order.get_order_status_display }}</span></header>
+  <div class="buyer-order-progress" aria-label="Order progress"><span class="{% if order.order_status != 'PENDING' %}is-done{% else %}is-current{% endif %}">Order request</span><span class="{% if order.order_status == 'ASSIGNED' or order.order_status == 'OUT_FOR_DELIVERY' or order.order_status == 'DELIVERED' %}is-done{% elif order.order_status == 'READY_FOR_DRIVER' %}is-current{% endif %}">Driver assignment</span><span class="{% if order.order_status == 'DELIVERED' %}is-done{% elif order.order_status == 'OUT_FOR_DELIVERY' %}is-current{% endif %}">Delivery</span><span class="{% if has_paid_payment %}is-done{% elif order.order_status == 'DELIVERED' %}is-current{% endif %}">Payment</span></div>
+  <div class="buyer-main-grid">
+    <section class="buyer-panel"><p class="buyer-page-kicker">Order summary</p><h2>{{ order.rate.material.material_name }} / Grade {{ order.rate.quality_grade }}</h2><dl class="buyer-summary-list">
+      <div class="buyer-summary-row"><dt>Order status</dt><dd><span class="buyer-status buyer-status--{{ order.order_status|lower }}">{{ order.get_order_status_display }}</span></dd></div>
+      <div class="buyer-summary-row"><dt>Requested quantity</dt><dd>{{order.requested_quantity|quantity}} kg</dd></div>
+      <div class="buyer-summary-row"><dt>Reserved quantity</dt><dd>{% if order.approved_quantity %}{{order.approved_quantity|quantity}} kg{% else %}Awaiting stock review{% endif %}</dd></div>
+      {% if order.selling_rate %}<div class="buyer-summary-row"><dt>Selling rate</dt><dd>{{order.selling_rate|inr}} / kg</dd></div>{% endif %}
+      {% if order.total_amount %}<div class="buyer-summary-row"><dt>Current order total</dt><dd>{{order.total_amount|inr}}</dd></div>{% endif %}
+      <div class="buyer-summary-row"><dt>Requested by</dt><dd>{{ order.requested_by.name }}</dd></div>
+      <div class="buyer-summary-row"><dt>Requested on</dt><dd>{{ order.order_date|date:"d M Y, H:i" }}</dd></div>
+      <div class="buyer-summary-row"><dt>Delivery address</dt><dd>{{ order.delivery_address }}</dd></div>
+      {% if order.assigned_driver %}<div class="buyer-summary-row"><dt>Assigned driver</dt><dd>{{ order.assigned_driver.name }}</dd></div>{% endif %}
+      {% if order.instructions %}<div class="buyer-summary-row"><dt>Delivery instructions</dt><dd>{{ order.instructions }}</dd></div>{% endif %}
+      {% if order.rejection_reason %}<div class="buyer-summary-row"><dt>Review note</dt><dd>{{ order.rejection_reason }}</dd></div>{% endif %}
+    </dl></section>
+    <aside class="buyer-stack">
+      <section class="buyer-panel"><h2>Next step</h2>{% if order.order_status == 'READY_FOR_DRIVER' %}<div class="buyer-callout buyer-callout--warning">Your stock is reserved. An active driver can claim this delivery request.</div>{% elif order.order_status == 'ASSIGNED' %}<div class="buyer-callout buyer-callout--warning">A driver has claimed the order and is reviewing the assignment.</div>{% elif order.order_status == 'OUT_FOR_DELIVERY' %}<div class="buyer-callout buyer-callout--warning">The driver is delivering your order. You can inspect it after delivery details are submitted.</div>{% elif order.order_status == 'DELIVERED' and not has_paid_payment %}<div class="buyer-callout">Review payment details and follow the status here. Payment is not complete until verified or confirmed.</div>{% elif has_paid_payment %}<div class="buyer-callout">Payment is confirmed. Your paid invoice is ready.</div>{% elif order.order_status == 'CANCELLED' %}<div class="buyer-callout buyer-callout--error">This order was cancelled.</div>{% elif order.order_status == 'REJECTED' %}<div class="buyer-callout buyer-callout--error">This order request was rejected. Review the note in the order summary.</div>{% else %}<div class="buyer-callout">Your request is being processed.</div>{% endif %}
+        <div class="buyer-action-row" style="margin-top:14px">{% if can_pay_online %}<a class="buyer-cta" href="{% url 'buyer-order-payment' order.order_id %}">Pay Now</a>{% elif order.order_status == 'DELIVERED' and not has_paid_payment %}<a class="buyer-quiet-cta" href="{% url 'buyer-order-payment' order.order_id %}">Review payment status</a>{% endif %}{% if has_paid_payment and order.invoice_number %}<a class="buyer-quiet-cta" href="{% url 'buyer-order-invoice' order.order_id %}">Open invoice</a><a class="buyer-quiet-cta" href="{% url 'buyer-order-invoice-pdf' order.order_id %}">Download PDF</a>{% endif %}</div>
+      </section>
+      <section class="buyer-panel"><h2>Delivery</h2>{% if order.delivery %}<p class="buyer-panel-lead">{{ order.delivery.get_delivery_status_display }} · Buyer confirmation: {{ order.delivery.get_buyer_confirmation_display }}</p>{% if order.delivery.delivered_quantity %}<p><strong>Delivered:</strong> {{order.delivery.delivered_quantity|quantity}} kg</p>{% endif %}<a class="buyer-quiet-cta" href="{% url 'buyer-delivery-detail' order.order_id %}">View delivery details</a>{% else %}<p class="buyer-panel-lead">Delivery details will appear after a driver claims this order.</p>{% endif %}</section>
+    </aside>
+  </div>
+  <section class="buyer-panel" style="margin-top:16px"><p class="buyer-page-kicker">Payments</p><h2>Payment history</h2>{% if payments %}<div class="buyer-payment-history">{% for payment in payments %}<article class="buyer-payment-record"><header><div><strong>Payment #{{ payment.payment_id }}</strong><p>{{ payment.get_payment_method_display }} · {{payment.amount|inr}}{% if payment.payment_date %} · {{ payment.payment_date|date:"d M Y, H:i" }}{% endif %}</p></div><span class="buyer-status buyer-status--{{ payment.payment_status|lower }}">{{ payment.get_payment_status_display }}</span></header>{% if payment.transaction_reference %}<p>Reference: {{ payment.transaction_reference }}</p>{% endif %}{% if payment.remarks %}<p>Note: {{ payment.remarks }}</p>{% endif %}</article>{% endfor %}</div>{% else %}<p class="buyer-panel-lead">No payment has been recorded for this order.</p>{% endif %}</section>
+</div></main>
 {% endblock %}

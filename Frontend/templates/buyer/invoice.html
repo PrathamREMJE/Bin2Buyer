@@ -1,70 +1,18 @@
 {% extends 'layouts/authenticated_base.html' %}
+{% load static %}
 {% block title %}Invoice {{ order.invoice_number }} | Bin2Buyer{% endblock %}
 {% block page_heading %}Invoice {{ order.invoice_number }}{% endblock %}
-{% block extra_css %}{{ block.super }}
-<style>
-  .invoice-page { max-width: 900px; margin: 2rem auto; padding: 1.5rem; color: #17202a; }
-  .invoice-sheet { background: #fff; border: 1px solid #d8dee5; border-radius: 12px; padding: 2.5rem; }
-  .invoice-heading, .invoice-meta, .invoice-total { display: flex; justify-content: space-between; gap: 2rem; }
-  .invoice-heading { align-items: flex-start; border-bottom: 2px solid #17202a; padding-bottom: 1.5rem; }
-  .invoice-heading h1 { margin: 0 0 .5rem; font-size: 2rem; }
-  .invoice-muted { color: #596579; }
-  .invoice-section { margin-top: 1.75rem; }
-  .invoice-section h2 { font-size: 1rem; margin-bottom: .5rem; }
-  .invoice-table { width: 100%; border-collapse: collapse; margin-top: 1.5rem; }
-  .invoice-table th, .invoice-table td { border-bottom: 1px solid #d8dee5; padding: .8rem .5rem; text-align: left; }
-  .invoice-table th:last-child, .invoice-table td:last-child { text-align: right; }
-  .invoice-total { justify-content: flex-end; margin-top: 1.25rem; font-size: 1.25rem; font-weight: 700; }
-  .invoice-actions { display: flex; gap: .75rem; margin: 1rem 0; }
-  .invoice-button { background: #176b54; color: #fff; border: 0; border-radius: 6px; padding: .65rem 1rem; cursor: pointer; text-decoration: none; }
-  @media print {
-    body { background: #fff !important; }
-    .b2b-app-sidebar, .b2b-app-header, .b2b-app-footer, .b2b-app-mobile-nav { display: none !important; }
-    .b2b-app-workspace, .b2b-app-content { display: block; width: 100%; padding: 0; }
-    .invoice-page { margin: 0; max-width: none; padding: 0; }
-    .invoice-sheet { border: 0; border-radius: 0; padding: 0; }
-    .invoice-actions { display: none; }
-  }
-  @media (max-width: 600px) {
-    .invoice-sheet { padding: 1.25rem; }
-    .invoice-heading, .invoice-meta { flex-direction: column; gap: .75rem; }
-  }
-</style>
-{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/buyer-portal.css' %}">{% endblock %}
 {% block dashboard_content %}
-<main class="invoice-page">
-  <div class="invoice-actions">
-    <button class="invoice-button" type="button" onclick="window.print()">Print / Save as PDF</button>
-    <a class="invoice-button" href="{% url 'buyer-order-detail' order.order_id %}">Back to order</a>
-  </div>
-  <article class="invoice-sheet">
-    <header class="invoice-heading">
-      <div><h1>Buyer Invoice</h1><p class="invoice-muted">Bin2Buyer order fulfillment</p></div>
-      <div><strong>{{ order.invoice_number }}</strong><br>Invoice date: {{ invoice_date|date:"d M Y" }}<br>Order reference: #{{ order.order_id }}</div>
-    </header>
-
-    <section class="invoice-meta invoice-section">
-      <div><h2>Bill to</h2><strong>{{ order.organization.company_name }}</strong><br>{{ order.organization.business_type }}<br>{{ order.organization.company_address }}<br>{{ order.organization.company_email }}<br>{{ order.organization.company_phone }}</div>
-      <div><h2>Order details</h2>Order date: {{ order.order_date|date:"d M Y" }}<br>Delivery address: {{ order.delivery_address }}<br>Accepted by: {{ delivery.inspected_by.name|default:"Buyer organization" }}<br>Accepted on: {{ delivery.inspected_at|date:"d M Y, H:i" }}</div>
-    </section>
-
-    <table class="invoice-table">
-      <thead><tr><th>Material / grade</th><th>Approved quantity</th><th>Unit selling rate</th><th>Line total</th></tr></thead>
-      <tbody><tr><td>{{ order.rate.material.material_name }} / {{ order.rate.quality_grade }}</td><td>{{ order.approved_quantity }} kg</td><td>&#8377;{{ order.selling_rate }} per kg</td><td>&#8377;{{ order.total_amount }}</td></tr></tbody>
-    </table>
-    <div class="invoice-total"><span>Total due: &#8377;{{ order.total_amount }}</span></div>
-
-    <section class="invoice-section">
-      <h2>Delivery acceptance</h2>
-      <p>Delivered quantity: {{ delivery.delivered_quantity|default:order.approved_quantity }} kg · Delivery date: {{ delivery.delivery_date|date:"d M Y, H:i" }}</p>
-    </section>
-    <section class="invoice-section">
-      <h2>Payment</h2>
-      {% if payment %}
-        <p>Status: {{ payment.get_payment_status_display }}{% if payment.payment_method %} · Method: {{ payment.get_payment_method_display }}{% endif %}{% if payment.transaction_reference %} · Reference: {{ payment.transaction_reference }}{% endif %}{% if payment.payment_date %} · Paid on: {{ payment.payment_date|date:"d M Y, H:i" }}{% endif %}</p>
-      {% else %}<p>No payment has been submitted for this order.</p>{% endif %}
-    </section>
-    <p class="invoice-muted invoice-section">This invoice reflects the persisted order amount and delivery acceptance details.</p>
+<main class="dash-main buyer-workspace"><div class="dash-wrap buyer-invoice">
+  <div class="buyer-action-row buyer-print-hide" style="margin-bottom:14px"><a class="buyer-cta" href="{% url 'buyer-order-invoice-pdf' order.order_id %}">Download PDF invoice</a><button class="buyer-quiet-cta" type="button" onclick="window.print()">Print invoice</button><a class="buyer-quiet-cta" href="{% url 'buyer-order-detail' order.order_id %}">Back to order</a></div>
+  <article class="buyer-invoice-sheet">
+    <header class="buyer-invoice-head"><div><p class="buyer-page-kicker">Bin2Buyer · Buyer invoice</p><h1>Invoice</h1><p class="buyer-panel-lead">Material delivery and payment record</p></div><div><p><strong>{{ order.invoice_number }}</strong></p><p>Invoice date: {{ invoice_date|date:"d M Y, H:i" }}</p><p>Order reference: #{{ order.order_id }}</p><span class="buyer-status buyer-status--paid">{{ payment.get_payment_status_display }}</span></div></header>
+    <section class="buyer-invoice-meta"><div><h2>Bill to</h2><p><strong>{{ order.organization.company_name }}</strong></p><p>{{ order.organization.business_type }}</p><p>{{ order.organization.company_address }}</p><p>{{ order.organization.company_email }} · {{ order.organization.company_phone }}</p></div><div><h2>Delivery</h2><p>Order date: {{ order.order_date|date:"d M Y" }}</p><p>Address: {{ order.delivery_address }}</p><p>Accepted by: {{ delivery.inspected_by.name|default:"Buyer organization" }}</p><p>Accepted: {{ delivery.inspected_at|date:"d M Y, H:i" }}</p></div></section>
+    <div class="buyer-table-shell"><table class="buyer-table"><thead><tr><th>Material / grade</th><th>Description</th><th>Quantity ordered</th><th>Delivered quantity</th><th>Rate per kg</th><th>Line total</th></tr></thead><tbody><tr><td>{{ order.rate.material.material_name }} / {{ order.rate.quality_grade }}</td><td>{{ order.rate.material.description|default:"-" }}</td><td>{{order.requested_quantity|quantity}} kg</td><td>{{delivery.delivered_quantity|quantity}} kg</td><td>{{order.selling_rate|inr}}</td><td>{{order.total_amount|inr}}</td></tr></tbody></table></div>
+    <div class="buyer-price-total"><span>Total paid</span><strong>{{order.total_amount|inr}}</strong></div>
+    <section class="buyer-invoice-meta"><div><h2>Payment method</h2><p>{{ payment.get_payment_method_display }}</p>{% if payment.transaction_reference %}<p>Reference: {{ payment.transaction_reference }}</p>{% endif %}</div><div><h2>Payment status</h2><p><span class="buyer-status buyer-status--{{ payment.payment_status|lower }}">{{ payment.get_payment_status_display }}</span></p>{% if payment.payment_date %}<p>Paid on {{ payment.payment_date|date:"d M Y, H:i" }}</p>{% endif %}</div></section>
+    <p class="buyer-panel-lead" style="margin:18px 0 0">This invoice reflects the persisted accepted delivery and confirmed payment details.</p>
   </article>
-</main>
+</div></main>
 {% endblock %}

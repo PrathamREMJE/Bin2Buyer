@@ -300,10 +300,13 @@ class BuyerPaymentAdmin(admin.ModelAdmin):
         'order',
         'organization',
         'paid_by',
+        'collected_by',
         'amount',
         'payment_method',
         'payment_status',
         'payment_date',
+        'buyer_confirmed_by',
+        'buyer_confirmed_at',
         'verified_by',
         'verified_at',
     )
@@ -318,6 +321,7 @@ class BuyerPaymentAdmin(admin.ModelAdmin):
         'transaction_reference',
         'organization__company_name',
         'paid_by__email',
+        'collected_by__email',
     )
 
     readonly_fields = tuple(field.name for field in BuyerPayment._meta.fields)

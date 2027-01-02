@@ -33,8 +33,8 @@
       </section>
 
       <section class="seller-dashboard-summary" aria-label="Seller earnings">
-        <article class="seller-dashboard-stat"><span class="seller-dashboard-stat-label">Money received</span><strong>Ã¢â€šÂ¹{{ received_earnings }}</strong><small>Confirmed waste sale payments</small></article>
-        <article class="seller-dashboard-stat"><span class="seller-dashboard-stat-label">Money to receive</span><strong>Ã¢â€šÂ¹{{ awaiting_payment_amount }}</strong><small>{{ payments_awaiting_confirmation }} payment{{ payments_awaiting_confirmation|pluralize }} awaiting your confirmation</small>{% if payments_awaiting_confirmation %}<a class="seller-dashboard-payment-action" href="{% url 'seller-payment-history' %}?status=PENDING_SELLER_CONFIRMATION">Review and confirm payments</a>{% endif %}</article>
+        <article class="seller-dashboard-stat"><span class="seller-dashboard-stat-label">Money received</span><strong>{{ received_earnings|inr }}</strong><small>Confirmed waste sale payments</small></article>
+        <article class="seller-dashboard-stat"><span class="seller-dashboard-stat-label">Money to receive</span><strong>{{ awaiting_payment_amount|inr }}</strong><small>{{ payments_awaiting_confirmation }} payment{{ payments_awaiting_confirmation|pluralize }} awaiting your confirmation</small>{% if payments_awaiting_confirmation %}<a class="seller-dashboard-payment-action" href="{% url 'seller-payment-history' %}?status=PENDING_SELLER_CONFIRMATION">Review and confirm payments</a>{% endif %}</article>
         <article class="seller-dashboard-stat"><span class="seller-dashboard-stat-label">Payment disputes</span><strong>{{ disputed_payment_count }}</strong><small>Awaiting admin review</small>{% if disputed_payment_count %}<a class="seller-dashboard-payment-action seller-dashboard-payment-action-secondary" href="{% url 'seller-payment-history' %}?status=DISPUTED">Review reported issues</a>{% endif %}</article>
         <article class="seller-dashboard-stat"><span class="seller-dashboard-stat-label">Payment history</span><strong><a href="{% url 'seller-payment-history' %}">View</a></strong><small>Review each pickup payment</small></article>
       </section>
@@ -48,7 +48,7 @@
           <div class="seller-dashboard-request-list">
             {% for pickup in recent_requests %}
               <a class="seller-dashboard-request" href="{% url 'seller_pickup_detail' pickup.request_id %}">
-                <span class="seller-dashboard-request-main"><strong>Request #{{ pickup.request_id }}</strong><small>{{ pickup.material.material_name }} Ã‚Â· {{ pickup.preferred_date|date:"d M Y" }} Ã‚Â· Workers Required: {{ pickup.workers_required }}{% if pickup.assigned_driver %} · Driver: {{ pickup.assigned_driver.name }}{% endif %}</small></span>
+                <span class="seller-dashboard-request-main"><strong>Request #{{ pickup.request_id }}</strong><small>{{ pickup.material.material_name }} · {{ pickup.preferred_date|date:"d M Y" }} · Workers Required: {{ pickup.workers_required }}{% if pickup.assigned_driver %} · Driver: {{ pickup.assigned_driver.name }}{% endif %}</small></span>
                 <span class="seller-dashboard-status seller-dashboard-status-{{ pickup.request_status|lower }}">{% if pickup.request_status == 'PENDING' and pickup.assigned_driver_id %}Assigned{% else %}{{ pickup.get_request_status_display }}{% endif %}</span>
                 <span class="seller-dashboard-request-arrow" aria-hidden="true">&rarr;</span>
               </a>

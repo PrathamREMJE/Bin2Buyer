@@ -6,7 +6,7 @@
 {% block dashboard_content %}
 <main class="dash-main">
     <div class="dash-wrap driver-page driver-pickup-list">
-      <a class="sp-text-link driver-back-link" href="{% url 'driver-dashboard' %}"><span aria-hidden="true">â†</span> Driver dashboard</a>
+      <a class="sp-text-link driver-back-link" href="{% url 'driver-dashboard' %}"><span aria-hidden="true">←</span> Driver dashboard</a>
 
       <section class="dash-hero driver-list-hero">
         <div>
@@ -25,6 +25,23 @@
         </div>
       {% endif %}
 
+      <form class="driver-pickup-filters{% if available %} is-available{% else %} is-assigned{% endif %}" method="get" action="{% if available %}{% url 'driver-pickup-available-list' %}{% else %}{% url 'driver-pickup-assigned-list' %}{% endif %}" aria-label="Filter and sort pickup requests">
+        <label class="driver-pickup-filter-sort">Sort by
+          <select name="sort">
+            {% for value, label in sort_options %}<option value="{{ value }}"{% if sort == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </label>
+        {% if not available %}<label>Status
+          <select name="status"><option value="">All statuses</option>{% for value, label in status_choices %}<option value="{{ value }}"{% if selected_status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        </label>{% endif %}
+        <label>Material
+          <select name="material"><option value="">All materials</option>{% for material in materials %}<option value="{{ material.pk }}"{% if selected_material == material.pk|stringformat:"s" %} selected{% endif %}>{{ material.material_name }}</option>{% endfor %}</select>
+        </label>
+        <div class="driver-pickup-filter-actions"><button class="sp-primary" type="submit">Apply Filter</button><a class="sp-text-link" href="{% if available %}{% url 'driver-pickup-available-list' %}{% else %}{% url 'driver-pickup-assigned-list' %}{% endif %}">Reset</a></div>
+      </form>
+      {% if not available %}<p class="driver-pickup-filter-note">Assignment recency uses request creation time because assignment timestamps are not stored.</p>{% endif %}
+      {% if filter_errors %}<div class="dash-alert is-error" role="alert">{% for error in filter_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+
       <section class="dash-card driver-list-card">
         <div class="sp-section-heading">
           <div>
@@ -38,8 +55,8 @@
             {% for pickup in pickups %}
               <a class="sp-request-row driver-pickup-row{% if not available %} is-assigned{% endif %}" href="{% if available %}{% url 'driver-pickup-available-detail' pickup.request_id %}{% else %}{% url 'driver-pickup-assigned-detail' pickup.request_id %}{% endif %}">
                 <span class="driver-row-main">
-                  <strong>Request #{{ pickup.request_id }} Â· {{ pickup.material.material_name }}</strong>
-                  <small>{{ pickup.estimated_weight }} kg Â· {{ pickup.preferred_date|date:"d M Y" }} Â· {{ pickup.pickup_address }}</small>
+                  <strong>Request #{{ pickup.request_id }} · {{ pickup.material.material_name }}</strong>
+                  <small>{{pickup.estimated_weight|quantity}} kg · {{ pickup.preferred_date|date:"d M Y" }} · {{ pickup.pickup_address }}</small>
                   <small>Workers Required by Seller: {{ pickup.workers_required }}</small>
                   {% if available %}<small>You are responsible for arranging the required workers.</small>{% endif %}
                 </span>
@@ -49,7 +66,7 @@
           </div>
         {% else %}
           <div class="sp-empty">
-            {% if available %}No pickup requests are currently available.{% else %}You have no assigned pickups.{% endif %}
+            {% if filters_applied %}No pickup requests match the selected filters.{% elif available %}No pickup requests are currently available.{% else %}You have no assigned pickups.{% endif %}
           </div>
         {% endif %}
       </section>

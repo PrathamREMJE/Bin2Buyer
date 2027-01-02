@@ -27,14 +27,14 @@
       <dl class="seller-receipt-details">
         <div><dt>Pickup reference</dt><dd>Request #{{ payment.collection.request.request_id }}</dd></div>
         <div><dt>Material</dt><dd>{{ payment.collection.request.material.material_name }}</dd></div>
-        <div><dt>Actual collected weight</dt><dd>{{ payment.collection.actual_weight }} kg</dd></div>
-        <div><dt>Accepted purchase rate</dt><dd>&#8377;{{ payment.collection.purchase_rate }} / kg</dd></div>
+        <div><dt>Actual collected weight</dt><dd>{{payment.collection.actual_weight|quantity}} kg</dd></div>
+        <div><dt>Accepted purchase rate</dt><dd>{{payment.collection.purchase_rate|inr}} / kg</dd></div>
         <div><dt>Driver</dt><dd>{{ payment.collection.driver.name }}</dd></div>
       </dl>
     </section>
 
     <section class="seller-receipt-total" aria-label="Payment amount">
-      <span>Total amount paid to seller</span><strong>&#8377;{{ payment.amount }}</strong>
+      <span>Total amount paid to seller</span><strong>{{payment.amount|inr}}</strong>
     </section>
 
     <section class="seller-receipt-section" aria-labelledby="receipt-payment-heading">

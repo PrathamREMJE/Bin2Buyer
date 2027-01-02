@@ -7,8 +7,8 @@
 <div class="seller-portal-page seller-account-page">
   <section class="dash-hero seller-account-hero"><div><p class="dash-eyebrow">Money to receive</p><h2>Payment History</h2><p>Drivers record payments to you after paying for accepted waste material. Confirm receipt only after the money arrives.</p></div></section>
   <section class="seller-dashboard-summary" aria-label="Seller payment summary">
-    <article class="seller-dashboard-stat"><span class="seller-dashboard-stat-label">Payments awaiting confirmation</span><strong>₹{{ payment_totals.awaiting }}</strong><small>Confirm or report a problem below</small></article>
-    <article class="seller-dashboard-stat"><span class="seller-dashboard-stat-label">Money received</span><strong>₹{{ payment_totals.received }}</strong><small>Seller-confirmed or admin-resolved payments</small></article>
+    <article class="seller-dashboard-stat"><span class="seller-dashboard-stat-label">Payments awaiting confirmation</span><strong>{{payment_totals.awaiting|inr}}</strong><small>Confirm or report a problem below</small></article>
+    <article class="seller-dashboard-stat"><span class="seller-dashboard-stat-label">Money received</span><strong>{{payment_totals.received|inr}}</strong><small>Seller-confirmed or admin-resolved payments</small></article>
     <article class="seller-dashboard-stat"><span class="seller-dashboard-stat-label">Disputes under review</span><strong>{{ payment_totals.disputed_count }}</strong><small>Not counted as received</small></article>
   </section>
   <section class="dash-card seller-payment-history-card" aria-labelledby="payment-history-heading">
@@ -33,7 +33,7 @@
             {% for payment in page_obj %}
               <tr>
                 <td data-label="Pickup"><a href="{% url 'seller_pickup_detail' payment.collection.request.request_id %}">Request #{{ payment.collection.request.request_id }}</a><small>{{ payment.collection.request.material.material_name }}</small></td>
-                <td data-label="Amount"><strong>₹{{ payment.amount }}</strong></td>
+                <td data-label="Amount"><strong>{{payment.amount|inr}}</strong></td>
                 <td data-label="Method &amp; reference">{{ payment.get_payment_method_display }}{% if payment.transaction_reference %}<small>Ref: {{ payment.transaction_reference }}</small>{% endif %}</td>
                 <td data-label="Status"><span class="seller-payment-status seller-payment-status-{{ payment.payment_status|lower }}">{{ payment.get_payment_status_display }}</span>{% if payment.verified_by %}<small>Admin reviewed by {{ payment.verified_by.name }}</small>{% elif payment.seller_confirmed_at %}<small>You confirmed receipt</small>{% endif %}{% if payment.remarks %}<small>{{ payment.remarks }}</small>{% endif %}</td>
                 <td data-label="Submitted by">{% if payment.submitted_by %}{{ payment.submitted_by.name }}{% else %}Recorded before confirmation workflow{% endif %}{% if payment.submitted_at %}<small>{{ payment.submitted_at|date:"d M Y, H:i" }}</small>{% endif %}</td>

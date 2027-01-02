@@ -24,6 +24,12 @@ class Inventory(models.Model):
         default=0
     )
 
+    reserved_quantity = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        default=0,
+    )
+
     last_updated = models.DateTimeField(
         auto_now=True
     )
@@ -41,5 +47,9 @@ class Inventory(models.Model):
             models.CheckConstraint(
                 condition=models.Q(available_quantity__gte=0),
                 name="inventory_available_quantity_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(reserved_quantity__gte=0),
+                name="inventory_reserved_quantity_nonnegative",
             ),
         ]
