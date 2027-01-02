@@ -1,35 +1,15 @@
 {% extends 'layouts/authenticated_base.html' %}
 {% load static %}
-
 {% block title %}Add Buyer Manager | Bin2Buyer{% endblock %}
 {% block page_heading %}Add buyer manager{% endblock %}
-{% block extra_css %}{{ block.super }}{% endblock %}
-
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/buyer-portal.css' %}">{% endblock %}
 {% block dashboard_content %}
-<main class="dash-main">
-    <div class="dash-wrap">
-      {% if messages %}
-        <div class="dash-alerts">{% for message in messages %}<div class="dash-alert">{{ message }}</div>{% endfor %}</div>
-      {% endif %}
-      {% if form.non_field_errors %}<div class="dash-alert is-error">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
-      <section class="dash-card">
-        <h1>Add Buyer Manager</h1>
-        <p class="dash-card-sub">New managers for {{ organization.company_name }} will be assigned automatically.</p>
-        <form method="post" class="buyer-form">
-          {% csrf_token %}
-          {% for field in form %}
-            <div class="buyer-field">
-              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-              {{ field }}
-              {% for error in field.errors %}<p class="buyer-error">{{ error }}</p>{% endfor %}
-            </div>
-          {% endfor %}
-          <div class="buyer-actions">
-            <button class="buyer-primary-btn" type="submit">Create Manager</button>
-            <a class="buyer-secondary-btn" href="{% url 'buyer-dashboard' %}">Cancel</a>
-          </div>
-        </form>
-      </section>
-    </div>
-</main>
+<main class="dash-main buyer-workspace"><div class="dash-wrap">
+  <nav class="buyer-page-actions"><a class="buyer-quiet-cta" href="{% url 'buyer-dashboard' %}">&larr; Back to dashboard</a></nav>
+  {% if messages %}<div class="dash-alerts" role="status" aria-live="polite">{% for message in messages %}<p class="dash-alert{% if 'error' in message.tags %} is-error{% endif %}">{{ message }}</p>{% endfor %}</div>{% endif %}
+  {% if form.non_field_errors %}<div class="dash-alert is-error" role="alert">{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>{% endif %}
+  <div class="buyer-main-grid"><section class="buyer-panel"><p class="buyer-page-kicker">Organization access</p><h1>Add a buyer manager</h1><p class="buyer-panel-lead">The manager will be linked to {{ organization.company_name }} and can work with its catalogue requests and orders.</p>
+    <form method="post" class="buyer-form-grid">{% csrf_token %}{% for field in form %}<div class="buyer-form-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<p class="buyer-form-hint">{{ field.help_text }}</p>{% endif %}{% for error in field.errors %}<p class="buyer-form-error">{{ error }}</p>{% endfor %}</div>{% endfor %}<div class="buyer-action-row"><button class="buyer-cta" type="submit">Create manager</button><a class="buyer-quiet-cta" href="{% url 'buyer-dashboard' %}">Cancel</a></div></form>
+  </section><aside class="buyer-panel"><h2>Organization</h2><dl class="buyer-summary-list"><div class="buyer-summary-row"><dt>Name</dt><dd>{{ organization.company_name }}</dd></div><div class="buyer-summary-row"><dt>Business type</dt><dd>{{ organization.business_type }}</dd></div><div class="buyer-summary-row"><dt>Status</dt><dd>{{ organization.status|title }}</dd></div></dl></aside></div>
+</div></main>
 {% endblock %}

@@ -136,20 +136,16 @@ class WarehouseWorkflowBase:
 
 
 class WarehouseServiceTests(WarehouseWorkflowBase, TestCase):
-    def test_approval_creates_one_inventory_from_persisted_collection_values_and_audits(self):
+    def test_approval_verifies_collection_but_defers_inventory_until_seller_payment(self):
         before = self.evidence_snapshot(self.pickup, self.collection)
 
         result = approve_warehouse_collection(self.collection.pk, self.admin_user.pk)
 
         self.assertEqual(result.outcome, WAREHOUSE_APPROVED)
         self.collection.refresh_from_db()
-        inventory = Inventory.objects.get(collection=self.collection)
-        self.assertEqual(Inventory.objects.count(), 1)
-        self.assertEqual(inventory.collection_id, self.collection.pk)
-        self.assertEqual(inventory.rate_id, self.rate.pk)
-        self.assertEqual(inventory.available_quantity, Decimal("2.500"))
+        self.assertFalse(Inventory.objects.filter(collection=self.collection).exists())
         self.assertEqual(self.collection.warehouse_verification_status, "VERIFIED")
-        self.assertEqual(self.collection.collection_status, "COMPLETED")
+        self.assertEqual(self.collection.collection_status, "WAREHOUSE_PENDING")
         self.assertEqual(self.collection.warehouse_reviewed_by_id, self.admin_user.pk)
         self.assertIsNotNone(self.collection.warehouse_reviewed_at)
         self.assertEqual(self.collection.warehouse_rejection_reason, "")
@@ -286,13 +282,13 @@ class WarehouseServiceTests(WarehouseWorkflowBase, TestCase):
         self.assertEqual(approve_warehouse_collection(self.collection.pk, self.admin_user.pk).outcome, WAREHOUSE_APPROVED)
         self.assertEqual(approve_warehouse_collection(self.collection.pk, self.admin_user.pk).outcome, WAREHOUSE_STALE)
         self.assertEqual(reject_warehouse_collection(self.collection.pk, self.admin_user.pk, "late").outcome, WAREHOUSE_STALE)
-        self.assertEqual(Inventory.objects.filter(collection=self.collection).count(), 1)
+        self.assertEqual(Inventory.objects.filter(collection=self.collection).count(), 0)
 
     def test_multiple_collection_batches_can_share_rate(self):
         _pickup, second_collection = self.make_collection(receipt="WAREHOUSE-SHARED-RATE-2")
         self.assertEqual(approve_warehouse_collection(self.collection.pk, self.admin_user.pk).outcome, WAREHOUSE_APPROVED)
         self.assertEqual(approve_warehouse_collection(second_collection.pk, self.admin_user.pk).outcome, WAREHOUSE_APPROVED)
-        self.assertEqual(Inventory.objects.filter(rate=self.rate).count(), 2)
+        self.assertEqual(Inventory.objects.filter(rate=self.rate).count(), 0)
 
     def test_payment_states_do_not_block_or_change_warehouse_decisions(self):
         for index, payment_status in enumerate(("PENDING_SELLER_CONFIRMATION", "PAID", "FAILED")):
@@ -311,7 +307,7 @@ class WarehouseServiceTests(WarehouseWorkflowBase, TestCase):
                 self.assertEqual(approve_warehouse_collection(collection.pk, self.admin_user.pk).outcome, WAREHOUSE_APPROVED)
                 payment.refresh_from_db()
                 self.assertEqual((payment.amount, payment.payment_status, payment.payment_date, payment.verified_by_id, payment.verified_at, payment.remarks), before)
-                self.assertEqual(Inventory.objects.filter(collection=collection).count(), 1)
+                self.assertEqual(Inventory.objects.filter(collection=collection).count(), 0)
 
     def test_rejection_does_not_change_payment(self):
         payment = SellerPayment.objects.create(
@@ -325,15 +321,15 @@ class WarehouseServiceTests(WarehouseWorkflowBase, TestCase):
         payment.refresh_from_db()
         self.assertEqual((payment.amount, payment.payment_method, payment.transaction_reference, payment.payment_status, payment.payment_date, payment.verified_by_id, payment.verified_at, payment.remarks), before)
 
-    def test_inventory_failure_rolls_back_decision(self):
+    def test_approval_does_not_attempt_inventory_write_before_payment(self):
         from unittest.mock import patch
-        from django.db import IntegrityError
 
-        with patch("waste_collection.services.Inventory.objects.create", side_effect=IntegrityError("inventory write failed")):
-            with self.assertRaises(IntegrityError):
-                approve_warehouse_collection(self.collection.pk, self.admin_user.pk)
+        with patch("waste_collection.services.Inventory.objects.create") as create_inventory:
+            result = approve_warehouse_collection(self.collection.pk, self.admin_user.pk)
+        self.assertEqual(result.outcome, WAREHOUSE_APPROVED)
+        create_inventory.assert_not_called()
         self.collection.refresh_from_db()
-        self.assertEqual(self.collection.warehouse_verification_status, "PENDING")
+        self.assertEqual(self.collection.warehouse_verification_status, "VERIFIED")
         self.assertEqual(self.collection.collection_status, "WAREHOUSE_PENDING")
         self.assertFalse(Inventory.objects.filter(collection=self.collection).exists())
 
@@ -396,7 +392,7 @@ class WarehouseAdminTests(WarehouseWorkflowBase, TestCase):
         self.assertEqual(response.status_code, 200)
         self.collection.refresh_from_db()
         self.assertEqual(self.collection.warehouse_verification_status, "VERIFIED")
-        self.assertEqual(Inventory.objects.filter(collection=self.collection).count(), 1)
+        self.assertEqual(Inventory.objects.filter(collection=self.collection).count(), 0)
 
     def test_review_post_rejects_with_trimmed_reason_and_requires_reason(self):
         response = self.client.post(self.review_url, {"action": "reject", "rejection_reason": "  "})
@@ -507,7 +503,7 @@ class WarehouseConcurrencyTests(WarehouseWorkflowBase, TransactionTestCase):
         outcomes = [result.outcome for result in results]
         self.assertEqual(outcomes.count(WAREHOUSE_APPROVED), 1)
         self.assertEqual(outcomes.count(WAREHOUSE_STALE), 1)
-        self.assertEqual(Inventory.objects.filter(collection=self.collection).count(), 1)
+        self.assertEqual(Inventory.objects.filter(collection=self.collection).count(), 0)
 
     def test_simultaneous_approval_and_rejection_have_one_terminal_winner(self):
         results = self._run_simultaneous("REJECT")
@@ -516,8 +512,8 @@ class WarehouseConcurrencyTests(WarehouseWorkflowBase, TransactionTestCase):
         self.assertEqual(outcomes.count(WAREHOUSE_STALE), 1)
         self.collection.refresh_from_db()
         if self.collection.warehouse_verification_status == "VERIFIED":
-            self.assertEqual(self.collection.collection_status, "COMPLETED")
-            self.assertEqual(Inventory.objects.filter(collection=self.collection).count(), 1)
+            self.assertEqual(self.collection.collection_status, "WAREHOUSE_PENDING")
+            self.assertEqual(Inventory.objects.filter(collection=self.collection).count(), 0)
         else:
             self.assertEqual(self.collection.warehouse_verification_status, "REJECTED")
             self.assertEqual(self.collection.collection_status, "REJECTED")

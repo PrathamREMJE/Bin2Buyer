@@ -36,8 +36,8 @@
       <dl>
         <dt>Material</dt><dd>{{ order.rate.material.material_name }}</dd>
         <dt>Grade</dt><dd>{{ order.rate.quality_grade }}</dd>
-        <dt>Requested quantity</dt><dd>{{ order.requested_quantity }} kg</dd>
-        <dt>Current selling rate</dt><dd>₹{{ order.rate.selling_rate }} / kg</dd>
+        <dt>Requested quantity</dt><dd>{{order.requested_quantity|quantity}} kg</dd>
+        <dt>Current selling rate</dt><dd>{{order.rate.selling_rate|inr}} / kg</dd>
         <dt>Requested on</dt><dd>{{ order.order_date|date:"d M Y, H:i" }}</dd>
       </dl>
     </section>
@@ -45,9 +45,9 @@
     <section class="warehouse-review-card">
       <h2>Stock availability</h2>
       <dl>
-        <dt>Total eligible stock</dt><dd>{{ snapshot.total_eligible }} kg</dd>
-        <dt>Other pending soft holds</dt><dd>{{ snapshot.pending_holds }} kg</dd>
-        <dt>Remaining orderable stock</dt><dd>{{ snapshot.remaining }} kg</dd>
+        <dt>Total eligible stock</dt><dd>{{snapshot.total_eligible|quantity}} kg</dd>
+        <dt>Other pending soft holds</dt><dd>{{snapshot.pending_holds|quantity}} kg</dd>
+        <dt>Remaining orderable stock</dt><dd>{{snapshot.remaining|quantity}} kg</dd>
       </dl>
     </section>
 

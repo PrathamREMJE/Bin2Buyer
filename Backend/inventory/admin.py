@@ -10,6 +10,7 @@ class InventoryAdmin(admin.ModelAdmin):
         'inventory_id',
         'rate',
         'available_quantity',
+        'reserved_quantity',
         'last_updated',
     )
 

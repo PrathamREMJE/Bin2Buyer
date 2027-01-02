@@ -1,0 +1,15 @@
+{% extends 'layouts/authenticated_base.html' %}
+{% load static %}
+{% block title %}{{ rate.material.material_name }} · Grade {{ rate.quality_grade }} | Bin2Buyer{% endblock %}
+{% block page_heading %}Material details{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/buyer-portal.css' %}">{% endblock %}
+{% block dashboard_content %}
+<main class="dash-main buyer-workspace"><div class="dash-wrap">
+  <nav class="buyer-page-actions" aria-label="Material navigation"><a class="buyer-quiet-cta" href="{% url 'buyer-catalogue' %}">&larr; Back to catalogue</a></nav>
+  <header class="buyer-page-top">{% if rate.material.image %}<img class="buyer-material-image buyer-material-image--detail" src="{{ rate.material.image.url }}" alt="{{ rate.material.material_name }}">{% endif %}<div><p class="buyer-page-kicker">{% if rate.material.category %}{{ rate.material.category }} · {% endif %}Material details</p><h1>{{ rate.material.material_name }}</h1><p>Grade {{ rate.quality_grade }} · {{ rate.quality_criteria }}</p></div><span class="buyer-status {% if can_order %}buyer-status--paid{% else %}buyer-status--failed{% endif %}">{% if can_order %}Available{% else %}Currently unavailable{% endif %}</span></header>
+  <div class="buyer-main-grid">
+    <section class="buyer-panel"><h2>About this material</h2>{% if rate.material.description %}<p class="buyer-panel-lead">{{ rate.material.description }}</p>{% else %}<p class="buyer-panel-lead">No additional material description is provided.</p>{% endif %}<dl class="buyer-summary-list"><div class="buyer-summary-row"><dt>Category</dt><dd>{{ rate.material.category|default:"Not specified" }}</dd></div><div class="buyer-summary-row"><dt>Quality grade</dt><dd>{{ rate.get_quality_grade_display }}</dd></div><div class="buyer-summary-row"><dt>Quality criteria</dt><dd>{{ rate.quality_criteria }}</dd></div>{% if rate.age_band %}<div class="buyer-summary-row"><dt>Age band</dt><dd>{{ rate.age_band }}</dd></div>{% endif %}<div class="buyer-summary-row"><dt>Selling rate</dt><dd>{{rate.selling_rate|inr}} / kg</dd></div></dl></section>
+    <aside class="buyer-panel"><p class="buyer-page-kicker">Live inventory</p><h2>Availability</h2><dl class="buyer-summary-list"><div class="buyer-summary-row"><dt>Total inventory</dt><dd>{{total_quantity|quantity}} kg</dd></div><div class="buyer-summary-row"><dt>Reserved</dt><dd>{{reserved_quantity|quantity}} kg</dd></div><div class="buyer-summary-row"><dt>Available quantity</dt><dd>{{available_quantity|quantity}} kg</dd></div></dl><p class="buyer-panel-lead">Stock reflects active inventory batches from confirmed seller collections. Reserved material remains in inventory until delivery and payment are complete.</p>{% if can_order %}<a class="buyer-cta" href="{% url 'buyer-order-create' %}?rate={{ rate.rate_id }}">Place an order</a>{% else %}<div class="buyer-callout buyer-callout--warning">There is no available stock for this grade at the moment. Check the catalogue again later.</div>{% endif %}</aside>
+  </div>
+</div></main>
+{% endblock %}

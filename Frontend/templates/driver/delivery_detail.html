@@ -1,6 +1,105 @@
-{% extends 'layouts/authenticated_base.html' %}{% load static %}{% block title %}Delivery #{{ delivery.order_id }} | Bin2Buyer{% endblock %}{% block extra_css %}{{ block.super }}{% endblock %}
-{% block page_heading %}Delivery #{{ delivery.order_id }}{% endblock %}
-{% block dashboard_content %}<div class="dash-wrap driver-page"><p><a href="{% url 'driver-delivery-list' %}">Back to deliveries</a></p>{% if messages %}<div class="dash-alerts">{% for message in messages %}<p class="dash-alert">{{ message }}</p>{% endfor %}</div>{% endif %}<section class="dash-card"><h1>Order #{{ delivery.order_id }}</h1><p>{{ delivery.order.rate.material.material_name }} &middot; {{ delivery.order.approved_quantity }} kg</p><p>{{ delivery.order.delivery_address }}</p><p>Status: {{ delivery.order.get_order_status_display }}</p>
-{% if delivery.order.order_status == 'ASSIGNED' %}<form method="post">{% csrf_token %}<button name="action" value="accept">Accept assignment</button></form><form method="post">{% csrf_token %}{{ decision_form.as_p }}<button name="action" value="reject">Reject assignment</button></form>{% endif %}
-{% if delivery.order.order_status == 'OUT_FOR_DELIVERY' and delivery.delivery_status == 'OUT_FOR_DELIVERY' %}<form method="post" enctype="multipart/form-data">{% csrf_token %}{{ submission_form.as_p }}<button name="action" value="submit">Submit delivery evidence</button></form>{% endif %}
-{% if delivery.delivered_quantity %}<p>Submitted quantity: {{ delivery.delivered_quantity }} kg</p>{% endif %}{% if delivery.delivery_photo %}<img src="{{ delivery.delivery_photo.url }}" alt="Delivery evidence" style="max-width: 32rem">{% endif %}{% if delivery.rejection_reason %}<p>Rejection reason: {{ delivery.rejection_reason }}</p>{% endif %}</section></div>{% endblock %}
+{% extends 'layouts/authenticated_base.html' %}
+{% load static %}
+{% block title %}Buyer Delivery #{{ delivery.order_id }} | Bin2Buyer{% endblock %}
+{% block page_heading %}Buyer delivery #{{ delivery.order_id }}{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/driver-pickups.css' %}?v=delivery-actions-payment-2">{% endblock %}
+{% block dashboard_content %}
+<main class="dash-main"><div class="dash-wrap driver-page">
+  <p><a class="sp-text-link" href="{% url 'driver-delivery-list' %}">&larr; Back to my deliveries</a></p>
+  {% if messages %}<div class="dash-alerts" role="status" aria-live="polite">{% for message in messages %}<p class="dash-alert{% if 'error' in message.tags %} is-error{% endif %}">{{ message }}</p>{% endfor %}</div>{% endif %}
+
+  <section class="dash-hero"><div><p class="dash-eyebrow">Buyer delivery</p><h1>Order #{{ delivery.order_id }}</h1><p>{{ delivery.order.rate.material.material_name }} · Grade {{ delivery.order.rate.quality_grade }}</p></div><span class="dash-status-pill">{{ delivery.get_delivery_status_display }}</span></section>
+
+  <div class="dash-grid">
+    <section class="dash-card"><h2>Buyer and delivery details</h2><dl class="dash-dl">
+      <div class="dash-dl-row"><dt>Buyer organization</dt><dd>{{ delivery.order.organization.company_name }}</dd></div>
+      <div class="dash-dl-row"><dt>Requested by</dt><dd>{{ delivery.order.requested_by.name }}</dd></div>
+      <div class="dash-dl-row"><dt>Buyer contact</dt><dd>{{ delivery.order.requested_by.email }}{% if delivery.order.requested_by.phone %} · {{ delivery.order.requested_by.phone }}{% endif %}</dd></div>
+      <div class="dash-dl-row"><dt>Delivery address</dt><dd>{{ delivery.order.delivery_address }}</dd></div>
+      {% if delivery.order.instructions %}<div class="dash-dl-row"><dt>Instructions</dt><dd>{{ delivery.order.instructions }}</dd></div>{% endif %}
+    </dl></section>
+
+    <section class="dash-card"><h2>Order summary</h2><dl class="dash-dl">
+      <div class="dash-dl-row"><dt>Order ID</dt><dd>#{{ delivery.order_id }}</dd></div>
+      <div class="dash-dl-row"><dt>Material</dt><dd>{{ delivery.order.rate.material.material_name }} · Grade {{ delivery.order.rate.quality_grade }}</dd></div>
+      <div class="dash-dl-row"><dt>Requested quantity</dt><dd>{{ delivery.order.requested_quantity|quantity }} kg</dd></div>
+      <div class="dash-dl-row"><dt>Reserved quantity</dt><dd>{{ reserved_quantity|quantity }} kg</dd></div>
+      <div class="dash-dl-row"><dt>Selling rate</dt><dd>{{ delivery.order.selling_rate|inr }}/kg</dd></div>
+      {% if delivery.delivered_quantity != None %}<div class="dash-dl-row"><dt>Actual delivered</dt><dd>{{ delivery.delivered_quantity|quantity }} kg</dd></div>{% endif %}
+    </dl></section>
+  </div>
+
+  <section class="dash-card driver-delivery-actions-card" aria-labelledby="delivery-actions-heading"><h2 id="delivery-actions-heading">Delivery actions</h2>
+    {% if delivery.order.order_status == 'ASSIGNED' and delivery.delivery_status == 'PENDING' %}
+      <p class="driver-delivery-actions-lead">This request is assigned to you. Start delivery or reject it with a reason to return it to the available driver queue.</p>
+      <div class="driver-delivery-action-grid">
+        <article class="driver-delivery-action-card driver-delivery-action-card--primary">
+          <p class="driver-delivery-action-kicker">Next step</p><h3>Start this delivery</h3>
+          <p>Confirm the assignment to begin the delivery and record the quantity received by the buyer.</p>
+          <form class="driver-delivery-action-form" method="post">{% csrf_token %}<button class="sp-primary driver-delivery-action-button" name="action" value="accept" type="submit">Start Delivery</button></form>
+        </article>
+        <article class="driver-delivery-action-card driver-delivery-action-card--danger">
+          <p class="driver-delivery-action-kicker">Can’t complete this request?</p><h3>Return to driver queue</h3>
+          <p>Provide a reason so the request can be reassigned to another available driver.</p>
+          <form method="post" class="buyer-form driver-delivery-reject-form">{% csrf_token %}
+            <label for="{{ decision_form.rejection_reason.id_for_label }}">Reason for rejecting</label>
+            {{ decision_form.rejection_reason }}
+            {% for error in decision_form.rejection_reason.errors %}<p class="buyer-error">{{ error }}</p>{% endfor %}
+            <button class="buyer-secondary-btn driver-delivery-action-button driver-delivery-action-button--danger" name="action" value="reject" type="submit">Reject Delivery</button>
+          </form>
+        </article>
+      </div>
+    {% elif delivery.order.order_status == 'OUT_FOR_DELIVERY' and delivery.delivery_status == 'OUT_FOR_DELIVERY' %}
+      <article class="driver-delivery-action-card driver-delivery-action-card--wide driver-delivery-action-card--primary">
+        <p class="driver-delivery-action-kicker">Delivery in progress</p><h3>Record the delivered quantity</h3>
+        <p>The buyer will be asked to confirm receipt after you submit the actual quantity.</p>
+        <form method="post" class="buyer-form driver-delivery-submit-form">{% csrf_token %}
+          {% for field in submission_form %}<div class="buyer-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<p class="buyer-error">{{ error }}</p>{% endfor %}</div>{% endfor %}
+          <button class="sp-primary driver-delivery-action-button" name="action" value="submit" type="submit">Submit Delivery Details to Buyer</button>
+        </form>
+      </article>
+    {% elif delivery.delivery_status == 'DELIVERED' and delivery.buyer_confirmation == 'PENDING' %}
+      <div class="driver-delivery-status-panel"><span>Awaiting buyer</span><p>Delivery is marked complete. Wait for the buyer to confirm receipt or report an issue.</p></div>
+    {% elif delivery.buyer_confirmation == 'REJECTED' %}
+      <div class="driver-delivery-status-panel driver-delivery-status-panel--warning"><span>Buyer reported an issue</span><p>The delivery is awaiting authorized resolution.</p>{% if delivery.rejection_reason %}<p>Buyer issue: {{ delivery.rejection_reason }}</p>{% endif %}</div>
+    {% elif delivery.delivery_status == 'REJECTED' %}
+      <div class="driver-delivery-status-panel driver-delivery-status-panel--warning"><span>Assignment returned</span><p>This assignment was rejected and returned to the available driver queue.</p>{% if delivery.rejection_reason %}<p>Reason: {{ delivery.rejection_reason }}</p>{% endif %}</div>
+    {% elif delivery.buyer_confirmation == 'ACCEPTED' %}
+      <div class="driver-delivery-status-panel driver-delivery-status-panel--complete"><span>Delivery confirmed</span><p>The buyer confirmed the delivered material.</p></div>
+    {% else %}<div class="driver-delivery-status-panel"><p>No delivery action is available in the current status.</p></div>{% endif %}
+  </section>
+
+  <section class="dash-card driver-payment-summary-card" aria-labelledby="driver-payment-summary-heading">
+    <header class="driver-payment-summary-heading">
+      <div><p class="driver-delivery-action-kicker">Payment overview</p><h2 id="driver-payment-summary-heading">Buyer payment</h2></div>
+      {% if payment %}<span class="driver-payment-status driver-payment-status--{{ payment.payment_status|lower }}">{{ payment.get_payment_status_display }}</span>
+      {% elif delivery.order.order_status == 'DELIVERED' and delivery.delivery_status == 'DELIVERED' and delivery.buyer_confirmation == 'ACCEPTED' %}<span class="driver-payment-status driver-payment-status--pending">Awaiting buyer payment</span>
+      {% else %}<span class="driver-payment-status driver-payment-status--not-submitted">Awaiting confirmation</span>{% endif %}
+    </header>
+    {% if payment %}
+      <div class="driver-payment-summary-grid">
+        <div class="driver-payment-summary-amount"><span>Payment amount</span><strong>{{ payment.amount|inr }}</strong></div>
+        <div><span>Method</span><strong>{{ payment.get_payment_method_display }}{% if payment.razorpay_method %} · {{ payment.razorpay_method|title }}{% endif %}</strong></div>
+        {% if payment.transaction_reference %}<div><span>Transaction reference</span><strong>{{ payment.transaction_reference }}</strong></div>{% endif %}
+        {% if payment.payment_date %}<div><span>Paid on</span><strong>{{ payment.payment_date|date:"d M Y, H:i" }}</strong></div>{% elif payment.submitted_at %}<div><span>Submitted</span><strong>{{ payment.submitted_at|date:"d M Y, H:i" }}</strong></div>{% endif %}
+      </div>
+      {% if payment.payment_method == 'RAZORPAY' %}
+        {% if payment.payment_status == 'PAID' %}<p class="driver-payment-guidance driver-payment-guidance--success">Online payment is verified automatically. No driver approval is required.</p>
+        {% elif payment.payment_status == 'FAILED' %}<p class="driver-payment-guidance driver-payment-guidance--danger">Razorpay reported a failed payment. Driver verification is not available for online payments.</p>
+        {% else %}<p class="driver-payment-guidance">Razorpay updates online payment status automatically. No driver approval is required.</p>{% endif %}
+      {% elif delivery.order.order_status == 'DELIVERED' and delivery.delivery_status == 'DELIVERED' and delivery.buyer_confirmation == 'ACCEPTED' %}
+        {% if payment.payment_status == 'PENDING' or payment.payment_status == 'PENDING_BUYER_CONFIRMATION' or payment.payment_status == 'DISPUTED' %}
+          <div class="driver-payment-review-row"><p class="driver-payment-guidance{% if payment.payment_status == 'DISPUTED' %} driver-payment-guidance--danger{% endif %}">{% if payment.payment_status == 'DISPUTED' %}The buyer reported a payment issue. Review the submitted details before updating its status.{% else %}Check that the funds reached your account before confirming the buyer’s submitted payment.{% endif %}</p><a class="driver-payment-review-link" href="{% url 'driver-buyer-payment-verification' payment.payment_id %}">Review submitted payment</a></div>
+        {% elif payment.payment_status == 'PAID' %}<p class="driver-payment-guidance driver-payment-guidance--success">Payment receipt has been verified.</p>
+        {% elif payment.payment_status == 'FAILED' %}<p class="driver-payment-guidance driver-payment-guidance--danger">The submitted payment was not verified.</p>{% endif %}
+      {% endif %}
+    {% elif delivery.order.order_status == 'DELIVERED' and delivery.delivery_status == 'DELIVERED' and delivery.buyer_confirmation == 'ACCEPTED' %}
+      <div class="driver-payment-summary-grid"><div class="driver-payment-summary-amount"><span>Amount due</span><strong>{{ delivery.order.total_amount|inr }}</strong></div></div>
+      <p class="driver-payment-guidance">The buyer can submit payment after confirming the delivered quantity. You do not need to collect payment; manual submissions will appear for verification here and on your dashboard.</p>
+    {% else %}
+      <p class="driver-payment-guidance">Payment is available after the buyer confirms the delivered quantity. No payment collection is needed from you here.</p>
+    {% endif %}
+  </section>
+</div></main>
+{% endblock %}
+{% block extra_js %}{{ block.super }}{% endblock %}

@@ -1,3 +1,29 @@
-{% extends 'layouts/authenticated_base.html' %}{% load static %}{% block title %}Deliveries | Bin2Buyer{% endblock %}{% block extra_css %}{{ block.super }}{% endblock %}
-{% block page_heading %}Deliveries{% endblock %}
-{% block dashboard_content %}<main class="dash-main"><div class="dash-wrap"><section class="dash-hero"><div><p class="dash-eyebrow">Organisation deliveries</p><h1>Order deliveries</h1></div></section><section class="dash-card buyer-section-spaced"><div class="buyer-delivery-list">{% for delivery in deliveries %}<a class="buyer-delivery-row" href="{% url 'buyer-delivery-detail' delivery.order_id %}"><span><strong>Order #{{ delivery.order_id }}</strong><small>{{ delivery.order.rate.material.material_name }} · {{ delivery.get_delivery_status_display }}</small></span><span class="dash-status-pill">{{ delivery.get_buyer_confirmation_display }}</span></a>{% empty %}<div class="buyer-empty"><h2>No delivery records yet</h2><p>Organisation deliveries appear after an order is assigned and submitted.</p></div>{% endfor %}</div></section></div></main>{% endblock %}
+{% extends 'layouts/authenticated_base.html' %}
+{% load static %}
+{% block title %}Deliveries | Bin2Buyer{% endblock %}
+{% block page_heading %}Order deliveries{% endblock %}
+{% block extra_css %}{{ block.super }}<link rel="stylesheet" href="{% static 'css/pages/buyer-portal.css' %}?v=delivery-pay-1">{% endblock %}
+{% block dashboard_content %}
+<main class="dash-main buyer-workspace"><div class="dash-wrap">
+  <header class="buyer-page-top"><div><p class="buyer-page-kicker">Delivery tracking</p><h1>Order deliveries</h1><p>Review driver assignment, submitted quantities, and your delivery confirmation status.</p></div><a class="buyer-quiet-cta" href="{% url 'buyer-order-list' %}">View all orders</a></header>
+  {% if deliveries %}<section class="buyer-panel"><div class="buyer-delivery-list">{% for delivery in deliveries %}
+    <article class="buyer-history-row buyer-delivery-row">
+      <span class="buyer-delivery-summary">
+        <a href="{% url 'buyer-delivery-detail' delivery.order_id %}"><strong>Order #{{ delivery.order_id }} · {{ delivery.order.rate.material.material_name }}</strong></a>
+        <small>{{ delivery.order.approved_quantity|quantity }} kg reserved{% if delivery.delivered_quantity %} · {{ delivery.delivered_quantity|quantity }} kg delivered{% endif %}</small>
+        <small>{% if delivery.order.total_amount %}Final amount {{ delivery.order.total_amount|inr }} · {% endif %}{% if delivery.driver %}Driver {{ delivery.driver.name }}{% if delivery.driver.phone %} · {{ delivery.driver.phone }}{% endif %}{% else %}Driver not assigned{% endif %}</small>
+      </span>
+      <span class="buyer-status buyer-status--{{ delivery.delivery_status|lower }}">{{ delivery.get_delivery_status_display }}</span>
+      <span class="buyer-delivery-statuses">
+        <span class="buyer-status buyer-status--{{ delivery.buyer_confirmation|lower }}">{{ delivery.get_buyer_confirmation_display }}</span>
+        <span class="buyer-status buyer-status--{{ delivery.payment_state }}">{{ delivery.payment_label }}</span>
+      </span>
+      <span class="buyer-delivery-actions">
+        {% if delivery.can_start_payment %}<a class="buyer-cta buyer-delivery-pay-now" href="{% url 'buyer-order-payment' delivery.order_id %}">Pay Now</a>{% endif %}
+        {% if delivery.delivery_status == 'DELIVERED' and delivery.buyer_confirmation == 'PENDING' %}<a class="buyer-quiet-cta" href="{% url 'buyer-delivery-detail' delivery.order_id %}">Confirm quantity</a>{% else %}<a class="buyer-quiet-cta" href="{% url 'buyer-delivery-detail' delivery.order_id %}">View details</a>{% endif %}
+      </span>
+    </article>
+  {% endfor %}</div></section>
+  {% else %}<section class="buyer-empty-state"><p class="buyer-page-kicker">Delivery tracking</p><h2>No delivery updates yet</h2><p>Once a driver claims an order, its assignment and delivery progress will appear here.</p><a class="buyer-cta" href="{% url 'buyer-order-list' %}">Review orders</a></section>{% endif %}
+</div></main>
+{% endblock %}
